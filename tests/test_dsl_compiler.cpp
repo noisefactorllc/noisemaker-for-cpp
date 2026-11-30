@@ -263,6 +263,39 @@ TEST(dsl_compiler_lets_follow_statement_order_and_reassignment) {
   REQUIRE(param_value(effect_step(plan.chains[1], 0), "scaleX").number == 90.0);
 }
 
+TEST(dsl_compiler_value_lets_do_not_shadow_effect_calls) {
+  const auto direct = catalog_plan("search synth\nlet noise = 5\nnoise(scaleX: noise).write(o0)\n");
+  REQUIRE(effect_step(direct.chains[0], 0).effect.id == "synth/noise");
+  REQUIRE(param_value(effect_step(direct.chains[0], 0), "scaleX").number == 5.0);
+
+  for (const std::string& body : {
+      "let invert = 2\nnoise(scaleX: invert).invert().write(o0)",
+      "let solid = #ff0000\nsolid(color: solid).write(o0)",
+      "let noise = noise(scaleX: 2)\nlet noise = 5\nnoise(scaleX: noise).write(o0)",
+      "let noise = 5\nfrom(synth, noise(scaleX: noise)).write(o0)",
+      "let solid = #ff0000\nnoise().blendMode(tex: solid(color: solid)).write(o0)",
+      "let invert = 2\nnoise().subchain('s'){.invert()}.write(o0)"}) {
+    const auto plan = catalog_plan(std::string("search synth, filter, mixer\n") + body + "\n");
+    REQUIRE(plan.chains.size() == 1);
+  }
+}
+
+TEST(dsl_compiler_value_let_does_not_shadow_builtin_read) {
+  const auto plan = catalog_plan("search synth, filter\nnoise().write(o0)\nlet read = 5\nread(o0).invert().write(o1)\n");
+  REQUIRE(plan.chains.size() == 2);
+  REQUIRE(std::holds_alternative<noisemaker::graph::ReadStep>(plan.chains[1].steps[0]));
+  REQUIRE(effect_step(plan.chains[1], 1).effect.id == "filter/invert");
+}
+
+TEST(dsl_compiler_shadowed_calls_preserve_callable_bindings_and_unknown_errors) {
+  const auto partial = catalog_plan("search synth\nlet p = noise(scaleX: 2)\np().write(o0)\n");
+  REQUIRE(param_value(effect_step(partial.chains[0], 0), "scaleX").number == 2.0);
+  const auto alias = catalog_plan("search synth\nlet p = noise\np(scaleX: 3).write(o0)\n");
+  REQUIRE(param_value(effect_step(alias.chains[0], 0), "scaleX").number == 3.0);
+  REQUIRE_THROWS_AS(catalog_plan("search synth\nlet foo = 5\nfoo().write(o0)\n"),
+                    noisemaker::dsl::DslError);
+}
+
 TEST(dsl_compiler_lets_reject_pending_reads_in_inline_chains) {
   try {
     static_cast<void>(catalog_plan("search synth, mixer\nnoise().blendMode(tex: noise(scaleX: x)).write(o0)\nlet x = 20\nrender(o0)\n"));

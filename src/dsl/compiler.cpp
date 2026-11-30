@@ -769,9 +769,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     if (found_binding != scope.bindings.end()) {
       if (const auto* alias = std::get_if<Alias>(&found_binding->second)) {
         call.name = alias->name;
-      } else {
-        const auto* partial = std::get_if<Partial>(&found_binding->second);
-        if (partial == nullptr) throw DslError("Binding \"" + call.name + "\" is not callable", call.loc);
+      } else if (const auto* partial = std::get_if<Partial>(&found_binding->second)) {
         auto result = merge_partial(*partial, call);
         color_splat_limit = result.color_splat_limit;
         call = std::move(result.call);
