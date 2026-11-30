@@ -11679,7 +11679,7 @@ synth/subdivide:subdivide""".splitlines())
         # re-captures the scatterJitter math-slice row and the craquelure Task 15
         # defaults row from the authority.
         self.assertEqual(
-            "00f031055ba8913b98d9a7436f87ac35cffb927c5145549b4abe1471200b71c1",
+            "784db90b5032fa00da524767f41ee2bab14a7393fdc33c5e0d17a439c21dd577",
             hashlib.sha256((REPOSITORY / "tests/test_typed_slice.cpp").read_bytes()
                            ).hexdigest())
 
