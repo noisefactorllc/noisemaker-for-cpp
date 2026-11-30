@@ -633,82 +633,158 @@ struct BindingAbiSections {
   return nullptr;
 }
 
-// canonicalDestination selects the viewport before the texture specification.
-// Resolve inputOverride in the pass's resource map, which includes volume routes.
+// textureDimension(spec, axis, ctx, min = 1) as of renderer.js 38a0ffa: `min`
+// clamps the resolved dimension after rounding. Destination sizing passes the
+// default 1; authored viewport origins pass 0 so an omitted or null origin
+// stays 0. `ctx.resources` is null in the box path, so an inputOverride spec
+// resolves nothing there (the lookup receives the pass resource map and the
+// box caller passes a null-returning lookup).
 template <typename Lookup>
-[[nodiscard]] std::size_t destination_dimension(
-    const effects::PassDefinition& pass, const effects::TextureDefinition* texture,
-    const EffectStep& step, const ResourceArena& arena, std::size_t extent,
-    bool width, Lookup lookup) {
-  const effects::Value* spec = nullptr;
-  if (pass.viewport.has_value()) {
-    if (pass.viewport->kind != effects::ValueKind::object)
-      throw std::invalid_argument("viewport is not an object");
-    spec = object_field(*pass.viewport, width ? "w" : "h");
-    if (spec == nullptr || spec->kind == effects::ValueKind::null_value)
-      spec = object_field(*pass.viewport, width ? "width" : "height");
+[[nodiscard]] std::size_t texture_spec_dimension(
+    const effects::Value& spec, const EffectStep& step, std::size_t extent,
+    std::size_t minimum, bool is_width, Lookup lookup) {
+  if (spec.kind == effects::ValueKind::number) {
+    return checked_dimension(std::max(static_cast<double>(minimum),
+                                      std::floor(spec.number + 0.5)));
   }
-  if (spec == nullptr || spec->kind == effects::ValueKind::null_value) {
-    if (!texture) return extent;
-    const auto& axis = width ? texture->width : texture->height;
-    if (!axis.input_override.empty()) {
-      if (const auto* surface = lookup(axis.input_override)) return width ? surface->width() : surface->height();
-    }
-    if (!axis.input_override.empty()) return resolve_dimension(axis, step, ResourceArena{}, extent, width);
-    return resolve_dimension(axis, step, arena, extent, width);
+  if (spec.kind == effects::ValueKind::string) {
+    if (spec.string == "input" || spec.string == "screen" ||
+        spec.string == "auto" || spec.string == "resolution") return extent;
+    return checked_dimension(std::max(
+        static_cast<double>(minimum),
+        std::floor(static_cast<double>(extent) * parse_percentage(spec.string) / 100.0 + 0.5)));
   }
-  if (spec->kind == effects::ValueKind::number) return rounded_dimension(spec->number);
-  if (spec->kind == effects::ValueKind::string) {
-    if (spec->string == "input" || spec->string == "screen" ||
-        spec->string == "auto" || spec->string == "resolution") return extent;
-    return rounded_dimension(static_cast<double>(extent) * parse_percentage(spec->string) / 100.0);
-  }
-  if (spec->kind != effects::ValueKind::object)
+  if (spec.kind != effects::ValueKind::object)
     throw std::invalid_argument("unsupported viewport dimension");
-  if (const auto* input = object_field(*spec, "inputOverride"); input != nullptr &&
+  if (const auto* input = object_field(spec, "inputOverride"); input != nullptr &&
       input->kind == effects::ValueKind::string && !input->string.empty()) {
     if (const auto* surface = lookup(input->string); surface != nullptr)
-      return width ? surface->width() : surface->height();
+      return is_width ? surface->width() : surface->height();
   }
   const auto numeric = [&](std::string_view name, double fallback) {
-    const auto* field = object_field(*spec, name);
+    const auto* field = object_field(spec, name);
     return field == nullptr || field->kind == effects::ValueKind::null_value
                ? fallback : catalog_number(*field);
   };
-  if (const auto* param = object_field(*spec, "param"); param != nullptr) {
+  if (const auto* param = object_field(spec, "param"); param != nullptr) {
     if (param->kind != effects::ValueKind::string)
       throw std::invalid_argument("viewport parameter name is invalid");
     const auto* bound = parameter(step, param->string);
     const bool has_bound = bound != nullptr && bound->kind != PlanValue::Kind::null_value;
     double value = has_bound ? number(*bound, param->string)
                             : numeric("paramDefault", numeric("default", 64.0));
-    const auto* multiply = object_field(*spec, "multiply");
-    const auto* power = object_field(*spec, "power");
+    const auto* multiply = object_field(spec, "multiply");
+    const auto* power = object_field(spec, "power");
     if (multiply != nullptr) value *= catalog_number(*multiply);
     if (power != nullptr) value = noisemaker::fdlibm::pow(value, catalog_number(*power));
     if (!has_bound && (multiply != nullptr || power != nullptr) &&
-        object_field(*spec, "default") != nullptr) value = numeric("default", 64.0);
-    return rounded_dimension(value);
+        object_field(spec, "default") != nullptr) value = numeric("default", 64.0);
+    return checked_dimension(std::max(static_cast<double>(minimum),
+                                      std::floor(value + 0.5)));
   }
-  if (const auto* divide = object_field(*spec, "screenDivide"); divide != nullptr) {
+  if (const auto* divide = object_field(spec, "screenDivide"); divide != nullptr) {
     if (divide->kind != effects::ValueKind::string)
       throw std::invalid_argument("viewport divisor parameter is invalid");
     const auto* bound = parameter(step, divide->string);
     const double divisor = bound == nullptr || bound->kind == PlanValue::Kind::null_value
         ? numeric("default", 1.0) : number(*bound, divide->string);
-    return rounded_dimension(std::ceil(static_cast<double>(extent) / std::max(1.0, divisor)));
+    return checked_dimension(std::max(
+        static_cast<double>(minimum),
+        std::ceil(static_cast<double>(extent) / std::max(1.0, divisor))));
   }
-  if (object_field(*spec, "scale") != nullptr) {
+  if (object_field(spec, "scale") != nullptr) {
     double value = std::floor(static_cast<double>(extent) * numeric("scale", 1.0));
-    if (const auto* clamp = object_field(*spec, "clamp"); clamp != nullptr) {
-      if (const auto* minimum = object_field(*clamp, "min"); minimum != nullptr)
-        value = std::max(catalog_number(*minimum), value);
-      if (const auto* maximum = object_field(*clamp, "max"); maximum != nullptr)
-        value = std::min(catalog_number(*maximum), value);
+    if (const auto* clamp = object_field(spec, "clamp"); clamp != nullptr) {
+      if (const auto* clamped_min = object_field(*clamp, "min"); clamped_min != nullptr)
+        value = std::max(catalog_number(*clamped_min), value);
+      if (const auto* clamped_max = object_field(*clamp, "max"); clamped_max != nullptr)
+        value = std::min(catalog_number(*clamped_max), value);
     }
-    return rounded_dimension(value);
+    return checked_dimension(std::max(static_cast<double>(minimum), value));
   }
   throw std::invalid_argument("unsupported viewport dimension");
+}
+
+// canonicalDestination sizes every destination from its own texture spec;
+// an authored pass viewport no longer takes part in destination sizing
+// (renderer.js 38a0ffa): it only scopes the pass's pixel loop to its box.
+// Resolve inputOverride in the pass's resource map, which includes volume routes.
+template <typename Lookup>
+[[nodiscard]] std::size_t destination_dimension(
+    const effects::PassDefinition& pass, const effects::TextureDefinition* texture,
+    const EffectStep& step, const ResourceArena& arena, std::size_t extent,
+    bool width, Lookup lookup) {
+  (void)pass;
+  if (!texture) return extent;
+  const auto& axis = width ? texture->width : texture->height;
+  if (!axis.input_override.empty()) {
+    if (const auto* surface = lookup(axis.input_override)) return width ? surface->width() : surface->height();
+  }
+  if (!axis.input_override.empty()) return resolve_dimension(axis, step, ResourceArena{}, extent, width);
+  return resolve_dimension(axis, step, arena, extent, width);
+}
+
+// renderer.js passViewportBox (38a0ffa): resolves an authored pass viewport to
+// attachment pixels. Authored y=0 addresses the bottom row of the presented
+// image; omitted and zero origins resolve to 0. Omitted extents default to the
+// attachment's own extent; ctx width/height are the full render extent.
+template <typename Lookup>
+[[nodiscard]] std::optional<noisemaker::PassViewportBox> pass_viewport_box(
+    const effects::PassDefinition& pass, std::size_t attachment_width,
+    std::size_t attachment_height, std::size_t render_width, std::size_t render_height,
+    const EffectStep& step, Lookup lookup) {
+  if (!pass.viewport.has_value()) return std::nullopt;
+  const auto& spec = *pass.viewport;
+  if (spec.kind != effects::ValueKind::object) return std::nullopt;
+  const auto origin = [&](const char* axis) -> std::size_t {
+    const auto* field = object_field(spec, axis);
+    if (field == nullptr || field->kind == effects::ValueKind::null_value) return 0;
+    const std::size_t render_extent = std::string_view(axis) == "x" ? render_width : render_height;
+    return texture_spec_dimension(*field, step, render_extent, 0U,
+                                  std::string_view(axis) == "x", lookup);
+  };
+  const auto extent_field = [&](std::string_view short_axis, std::string_view long_axis,
+                                std::size_t attachment, bool is_width) -> std::size_t {
+    const std::size_t render_extent = is_width ? render_width : render_height;
+    if (const auto* field = object_field(spec, short_axis); field != nullptr)
+      return texture_spec_dimension(*field, step, render_extent, 1U, is_width, lookup);
+    if (const auto* field = object_field(spec, long_axis); field != nullptr)
+      return texture_spec_dimension(*field, step, render_extent, 1U, is_width, lookup);
+    return attachment;
+  };
+  noisemaker::PassViewportBox box;
+  box.x = origin("x");
+  box.y = origin("y");
+  box.w = extent_field("w", "width", attachment_width, true);
+  box.h = extent_field("h", "height", attachment_height, false);
+  return box;
+}
+
+// renderer.js restorePassBackdrop (38a0ffa): a pass declaring `clear` starts
+// its attachments transparent black, matching the render-pass colour loadOp;
+// otherwise an equal-length previous surface is restored and anything else
+// starts cleared. The generated catalog carries undeclared pass fields in
+// `raw`, so `clear` is read from there.
+[[nodiscard]] bool pass_clears_backdrop(const effects::PassDefinition& pass) {
+  for (const auto& entry : pass.raw) {
+    if (entry.first == "clear")
+      return entry.second.kind == effects::ValueKind::boolean && entry.second.boolean;
+  }
+  return false;
+}
+
+void restore_pass_backdrop(const effects::PassDefinition& pass,
+                           noisemaker::Surface& destination,
+                           const noisemaker::Surface* previous) {
+  if (pass_clears_backdrop(pass)) {
+    destination.clear();
+    return;
+  }
+  if (previous != nullptr && previous->data().size() == destination.data().size()) {
+    std::copy(previous->data().begin(), previous->data().end(), destination.data().begin());
+    return;
+  }
+  destination.clear();
 }
 
 [[nodiscard]] bool same_catalog_value(const effects::Value& left, const effects::Value& right) {
@@ -4180,11 +4256,29 @@ struct GroupIterationBundle {
                                        pass);
           apply_classic_noisedeck_palette_override(bindings, state.effective_step, definition);
           auto kernel = bind_factory_route_mrt(state.effective_step, admission, definition, bindings);
+          // renderer.js:1387 -- the authored pass viewport scopes the MRT
+          // pixel loop, and a boxed pass restores every destination's
+          // backdrop (clear or previous contents) before the kernel runs.
+          const auto group_viewport = pass_viewport_box(
+              pass, mrt_width, mrt_height, iteration_inputs.width,
+              iteration_inputs.height, state.effective_step,
+              [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
+          std::vector<noisemaker::PassBackdropRestore> group_backdrops;
+          if (group_viewport.has_value()) {
+            group_backdrops.reserve(destinations.size());
+            for (const auto& entry : destinations) {
+              group_backdrops.push_back(
+                  {pass_clears_backdrop(pass),
+                   lookup_group_step_route(&route_context, entry.route)});
+            }
+          }
           auto rendered = noisemaker::detail::run_fragment_attachments(kernel, mrt_width, mrt_height,
-                                                    noisemaker::f32(iteration_inputs.time),
-                                                    noisemaker::f32(iteration_inputs.seed),
-                                                    iteration_inputs.frame,
-                                                    noisemaker::f32(iteration_inputs.delta_time), destinations.size());
+                                                   noisemaker::f32(iteration_inputs.time),
+                                                   noisemaker::f32(iteration_inputs.seed),
+                                                   iteration_inputs.frame,
+                                                   noisemaker::f32(iteration_inputs.delta_time), destinations.size(),
+                                                   group_viewport ? &*group_viewport : nullptr,
+                                                   group_viewport ? &group_backdrops : nullptr);
           // renderer.js:1286 -- lastOutput = surfaceList[surfaceList.length
           // - 1]: the group step's own returned/threaded surface is
           // whichever slot ran last, by list position, matching the
@@ -4264,14 +4358,12 @@ struct GroupIterationBundle {
                              state.effective_step.effect.id, pass_index, pass.name,
                              admission.identity.program_key);
           }
-          const auto* previous = lookup_group_step_route(&route_context, output_route);
-          if (previous != nullptr && previous->data().size() == destination.data().size()) {
-            const auto source = previous->data();
-            const auto target = destination.data();
-            std::copy(source.begin(), source.end(), target.begin());
-          } else {
-            destination.clear();
-          }
+          // renderer.js:1358 -- restorePassBackdrop: a pass declaring
+          // `clear` starts its attachment transparent black; otherwise an
+          // equal-length previous surface is restored and anything else
+          // starts cleared.
+          restore_pass_backdrop(pass, destination,
+                                lookup_group_step_route(&route_context, output_route));
           const noisemaker::scatter::ScatterPass scatter_pass = scatter_pass_from_definition(pass, format);
           adapter(bindings, scatter_pass, destination);
           noisemaker::quantize_texture(destination, format);
@@ -4282,11 +4374,23 @@ struct GroupIterationBundle {
                                        pass);
           apply_classic_noisedeck_palette_override(bindings, state.effective_step, definition);
           auto kernel = bind_factory_route(state.effective_step, admission, definition, bindings);
+          // renderer.js:1418 -- the authored pass viewport scopes the pass's
+          // pixel writes, and a boxed pass restores its backdrop before the
+          // kernel runs (clear or the output route's previous contents).
+          const auto group_viewport = pass_viewport_box(
+              pass, width, height, iteration_inputs.width, iteration_inputs.height,
+              state.effective_step,
+              [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
+          const noisemaker::PassBackdropRestore group_backdrop{
+              pass_clears_backdrop(pass),
+              lookup_group_step_route(&route_context, output_route)};
           destination = noisemaker::run_pass(kernel, width, height,
                                              noisemaker::f32(iteration_inputs.time),
                                              noisemaker::f32(iteration_inputs.seed),
                                              iteration_inputs.frame,
-                                             noisemaker::f32(iteration_inputs.delta_time));
+                                             noisemaker::f32(iteration_inputs.delta_time),
+                                             group_viewport ? &*group_viewport : nullptr,
+                                             group_viewport ? &group_backdrop : nullptr);
           if (pass.blend) noisemaker::blend_pass_output(*pass.blend, destination, lookup_group_step_route(&route_context, output_route));
           noisemaker::quantize_texture(destination, format);
         }
@@ -5327,13 +5431,29 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                                                        snapshot.definition);
               auto kernel = bind_factory_route_mrt(step, admission, snapshot.definition,
                                                    bindings);
+              // renderer.js:1498 -- the authored pass viewport scopes the MRT
+              // pixel loop, and a boxed pass restores every destination's
+              // backdrop (clear or previous contents) before the kernel runs.
+              const auto iterated_viewport = pass_viewport_box(
+                  pass, mrt_width, mrt_height, inputs.width, inputs.height, step,
+                  [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
+              std::vector<noisemaker::PassBackdropRestore> iterated_backdrops;
+              if (iterated_viewport.has_value()) {
+                iterated_backdrops.reserve(destinations.size());
+                for (const auto& entry : destinations) {
+                  iterated_backdrops.push_back(
+                      {pass_clears_backdrop(pass), lookup_resource(entry.route)});
+                }
+              }
               // Render and quantize off-route, exactly like the
               // single-output path: a failed factory or kernel must never
               // publish a partially initialized destination.
               auto rendered = noisemaker::detail::run_fragment_attachments(
                   kernel, mrt_width, mrt_height, noisemaker::f32(inputs.time),
                   noisemaker::f32(inputs.seed), inputs.frame,
-                  noisemaker::f32(inputs.delta_time), destinations.size());
+                  noisemaker::f32(inputs.delta_time), destinations.size(),
+                  iterated_viewport ? &*iterated_viewport : nullptr,
+                  iterated_viewport ? &iterated_backdrops : nullptr);
               for (std::size_t slot = 0; slot < destinations.size(); ++slot) {
                 if (pass.blend) noisemaker::blend_pass_output(*pass.blend, rendered[slot], lookup_resource(destinations[slot].route));
                 noisemaker::quantize_texture(rendered[slot], destinations[slot].format);
@@ -5425,10 +5545,11 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                                  admission.identity.program_key);
               }
               noisemaker::Surface destination(width, height);
-              const auto* previous = lookup_resource(output_route);
-              if (previous && previous->data().size() == destination.data().size()) {
-                std::copy(previous->data().begin(), previous->data().end(), destination.data().begin());
-              }
+              // renderer.js:1478 -- restorePassBackdrop: a pass declaring
+              // `clear` starts its attachment transparent black; otherwise an
+              // equal-length previous surface is restored and anything else
+              // starts cleared.
+              restore_pass_backdrop(pass, destination, lookup_resource(output_route));
               const noisemaker::scatter::ScatterPass scatter_pass = scatter_pass_from_definition(pass, format);
               adapter(bindings, scatter_pass, destination);
               noisemaker::quantize_texture(destination, format);
@@ -5470,10 +5591,21 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
               return destination;
             }
             auto kernel = bind_factory_route(step, admission, snapshot.definition, bindings);
+            // renderer.js:1537 -- the authored pass viewport scopes the
+            // pass's pixel writes, and a boxed pass restores its backdrop
+            // before the kernel runs (clear or the output route's previous
+            // contents).
+            const auto iterated_viewport = pass_viewport_box(
+                pass, width, height, inputs.width, inputs.height, step,
+                [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
+            const noisemaker::PassBackdropRestore iterated_backdrop{
+                pass_clears_backdrop(pass), lookup_resource(output_route)};
             return noisemaker::run_pass(kernel, width, height,
                                                  noisemaker::f32(inputs.time),
                                                  noisemaker::f32(inputs.seed), inputs.frame,
-                                                 noisemaker::f32(inputs.delta_time));
+                                                 noisemaker::f32(inputs.delta_time),
+                                                 iterated_viewport ? &*iterated_viewport : nullptr,
+                                                 iterated_viewport ? &iterated_backdrop : nullptr);
             }();
             if (pass.blend && !mesh_adapter_available(admission)) noisemaker::blend_pass_output(*pass.blend, rendered, lookup_resource(output_route));
             noisemaker::quantize_texture(rendered, format);

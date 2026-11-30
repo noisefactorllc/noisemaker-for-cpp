@@ -1,5 +1,5 @@
 {
-  "metadata_sha256": "3247e301f90546a0289534ac26371d6fc62846d84f9fe0266097dc54b4f890ec",
+  "metadata_sha256": "6ec1051fbbb7f558d9e8a63b5697776c448b01dcc64fa3948bcde5ddd42da84f",
   "programs": [
     {
       "effect_id": "classicNoisedeck/bitEffects",
@@ -4919,8 +4919,8 @@
     },
     {
       "effect_id": "render/renderLandscape3d",
-      "normalized_bytes": 8681,
-      "normalized_sha256": "56932fe65b3c60959dcc070cebce7249e2b2b4b19fa93ae3c7302f1fafe4e13e",
+      "normalized_bytes": 11111,
+      "normalized_sha256": "4db088be8cbe15078ec0d744da14293ba7fdd94415a93822e6cdc7797f891af3",
       "outputs": [
         "fragColor",
         "geoOut"
@@ -4929,8 +4929,8 @@
       "pass_name": "render",
       "program": "landscape",
       "program_key": "render/renderLandscape3d:landscape",
-      "raw_bytes": 14915,
-      "raw_sha256": "179f6394c13db68de0b2c0f07551c7a661380b7335421c36c4a3389792ac5f43",
+      "raw_bytes": 17970,
+      "raw_sha256": "2d902696294c96a9d96094102ffe40d537fa6b2d010168d10b7f5678acd66d4c",
       "runtime_key": "render/renderLandscape3d:landscape",
       "source": "sources/render/renderLandscape3d/landscape.glsl",
       "status": "generated",
@@ -5808,6 +5808,6 @@
       "varyings": []
     }
   ],
-  "revision": "e9b3713380e14e1bc847f1ff7b78c373cad83906",
+  "revision": "3d79815078ffa15d72d775cf403617df68c83cac",
   "schema": 1
 }

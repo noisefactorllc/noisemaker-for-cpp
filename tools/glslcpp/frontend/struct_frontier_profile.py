@@ -2335,13 +2335,13 @@ def _authenticate_landscape_structs(
     parameters = _derive_parameters(program)
     locals_out, members_out, constructors_out, nodes, assigns = _derive_census(program)
     if (_sha(structs) != '21a1f432092140d416502d565e40233f1e8ad02a8fa615d88a195322946db01a'
-            or _sha(returns) != 'fe1755d2f7d3c1103c6ff5dfe5288708248547a3431ae2bdfae8e0aca9856982'
-            or _sha(parameters) != '27cad1a126e6a828dac5eb76a3a5c03f87f317b9a6c64ca6741352a2550d036f'
+            or _sha(returns) != '9062429c9ed783e3ef9e4428e798571fb781f556e832b809712a6f7766589e62'
+            or _sha(parameters) != '6686792e6c959543396fb4b7c9987cf15236a03857441e1a0af00bced3911ede'
             or _sha((locals_out, members_out, constructors_out, nodes, assigns))
-            != '2e41ad93fb3f55f1023efe89f2828ae7beb9133f183fcadf9e013fa46a848643'
+            != '6fc2393f175abeb01d84a3730a3ca9e1f1ed3aca5660fe00d90c7571db8d388f'
             or len(program.structs) != 2 or len(locals_out) != 4
             or len(members_out) != 12 or len(constructors_out) != 5
-            or (nodes, assigns) != (1596, 53)):
+            or (nodes, assigns) != (1924, 55)):
         raise _profile_fail(LANDSCAPE_PROFILE, 'struct plumbing census mismatch')
     struct_names = tuple(item.name for item in program.structs)
     if struct_names != ('AtlasCoords', 'IsoHit'):

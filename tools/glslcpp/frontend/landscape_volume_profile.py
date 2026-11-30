@@ -10,13 +10,13 @@ from .typed_ir import TypedExpression, TypedProgram, TypedStatement
 
 
 KEY = "render/renderLandscape3d:landscape"
-RAW_SHA256 = "179f6394c13db68de0b2c0f07551c7a661380b7335421c36c4a3389792ac5f43"
-RAW_BYTES = 14915
-NORMALIZED_SHA256 = "970f67e868874f0d4d6e48a6fc4f0af2e968c61304223cd96804c146223cd01d"
-NORMALIZED_BYTES = 13112
-FUNCTIONS_SHA256 = "835fbd6c1a06f71265511937733d693e2e4bc0bab9bb873893ae8dbd48a0e2ab"
-WHOLE_SHA256 = "7915d55c283ff64f6530e0073a4efb28737bb8ad2b16c9f95537435a53d7ed89"
-INTERFACE_SHA256 = "c5480b4a64521870509f69752f34b78bcb102ef2c8a6c7f272f9daa0fc87362c"
+RAW_SHA256 = "2d902696294c96a9d96094102ffe40d537fa6b2d010168d10b7f5678acd66d4c"
+RAW_BYTES = 17970
+NORMALIZED_SHA256 = "001f0b0375e8ada1d5cdf54f77d8b5d565eea26c02054bba0e3e3cec196c0a74"
+NORMALIZED_BYTES = 15616
+FUNCTIONS_SHA256 = "934c7daaa7d4bf878747061b3482158afb35c51cb8839a7486f4c1644b4f5464"
+WHOLE_SHA256 = "976e805156542c34e4c6aa736b104afb6a6c3ca77b92a6db66494be7a2d00ea5"
+INTERFACE_SHA256 = "54e0ac1100a3511b9c33fba62f7e9649e945829cb044ba272f45a3e6e1335ce5"
 TAN_SHA256 = "2f8abe2850875b9165098fe176c164919954aed3de7cdb7e1a8c281e1eedd404"
 VOLUME_SIZE_MAX = 256
 
@@ -63,7 +63,7 @@ def authenticate(program: TypedProgram, source_hash: str | None):
             or hashlib.sha256(program.source.encode("utf-8")).hexdigest() != NORMALIZED_SHA256
             or defines != (("FILTERING", "str", "int"), ("VIEW_MODE", "str", "int"))
             or program.body_status != "analyzed"
-            or len(functions) != 15
+            or len(functions) != 19
             or _sha(functions) != FUNCTIONS_SHA256
             or _sha(whole) != WHOLE_SHA256
             or _sha(interface) != INTERFACE_SHA256):
@@ -125,7 +125,7 @@ def relational_nodes(program: TypedProgram, source_hash: str | None) -> Relation
                     if node.kind == "builtin" and node.callee in callees)
     if (len(entries) != 12
             or _sha(tuple(entry[:-1] for entry in entries))
-            != "a6f60b063739098f9f2171d7b102f46a5769ed654927443189cc42dd2dcd7b57"
+            != "3961137a65efe8885ba92edc670fe6788413aa7e526698c920f8fcd52dc5e580"
             or sum(entry[1] == "any" for entry in entries) != 5
             or sum(entry[1] == "lessThanEqual" for entry in entries) != 2):
         raise ValueError(f"{KEY}: relational/reduction census mismatch")
@@ -139,7 +139,7 @@ def relational_nodes(program: TypedProgram, source_hash: str | None) -> Relation
                          and node.type.display() == "bvec3")
     if (len(declarations) != 2
             or _sha(tuple((_span(item), _sha(item)) for item in declarations))
-            != "8f7b238cb275ed2d3c93adf0627b8c1f5e96a468666aac771086715740797535"):
+            != "58d49d431cdd0209d44e6df2668f519b1028161cf5205def7f3429b58c70fed2"):
         raise ValueError(f"{KEY}: relational local census mismatch")
     swizzles = tuple(node for _function, _statement, node, _parent
                      in _program_nodes(program)
@@ -148,7 +148,7 @@ def relational_nodes(program: TypedProgram, source_hash: str | None) -> Relation
     if (len(swizzles) != 10
             or _sha(tuple((_span(item), _sha(item), item.member)
                           for item in swizzles))
-            != "7f14c80334c137f314bbc536f8fa78d20e8008a1481d265c255e20a158bdfee2"):
+            != "ea66b9cf781e70b97ec4f10bb0b6a96ae234a1f13ab2963e6e8d53abc63e8eb4"):
         raise ValueError(f"{KEY}: relational swizzle census mismatch")
     return RelationalRecord(reductions, relationals, declarations, swizzles)
 
@@ -165,11 +165,11 @@ def axis_indexes(program: TypedProgram, source_hash: str | None) -> tuple[TypedE
                     if node.kind == "index")
     if (len(entries) != 19
             or _sha(tuple(entry[:-1] for entry in entries))
-            != "caf73c99a49023e5b64b1812a68f4c1e4a3ae146a968a30685fbbb5eee42d414"
+            != "6f33f293ec8c303963613399b4b25c3d0ddc87d70e0185edd18f52abb43624b5"
             or any(entry[0] != "renderPerspective"
                    or entry[4] not in {"vec3", "ivec3"}
                    or entry[6] != "id"
-                   or entry[-1].children[1].symbol_id not in {125, 133}
+                   or entry[-1].children[1].symbol_id not in {175, 183}
                    for entry in entries)):
         raise ValueError(f"{KEY}: bounded axis-index census mismatch")
     return tuple(entry[-1] for entry in entries)
@@ -252,7 +252,7 @@ def exposed_face_parameter(program: TypedProgram, source_hash: str | None) -> Ex
                                 in _program_nodes(program) if candidate is node),
                            _span(node), _sha(node))
                           for node in constructs))
-            != "ece84957aee16a63878125322668ee38991f4253bfbaa765e3dc5a727c2d6ec1"):
+            != "9613f073773cda74da5f64b1b761b985f5f018a867fb0b9b0c1ac8fff56ecdf8"):
         raise ValueError(f"{KEY}: exposed-face constructor census mismatch")
     assigns = tuple(node for _function, _statement, node, _parent
                     in _program_nodes(program)
@@ -262,7 +262,7 @@ def exposed_face_parameter(program: TypedProgram, source_hash: str | None) -> Ex
                                 in _program_nodes(program) if candidate is node),
                            _span(node), _sha(node))
                           for node in assigns))
-            != "1cb82c282dcb0be520356b0deb7638187d96d3093baf00c042f30875de7d0432"):
+            != "7dc70d643456be41c13f6f726bc61a9b320886879fdf5cea0f58fb72110548c2"):
         raise ValueError(f"{KEY}: exposed-face assign census mismatch")
     return ExposureParameter(rows[0], objects[0], uses, constructs, assigns)
 
@@ -276,9 +276,25 @@ def perspective_call(program: TypedProgram, source_hash: str | None) -> TypedExp
                   if node.kind == "call" and node.type.display() == "void")
     if (len(calls) != 1
             or _sha(tuple(item[:-1] for item in calls))
-            != "999345123b8b67188430ac3bd13aadb2bd9f4e6d546dccc7c212e3a555df146e"):
+            != "765c166d100e94ed2780f20c38d270a2ef9b1bbb87e05633db876be7b4f80fd3"):
         raise ValueError(f"{KEY}: perspective call census mismatch")
     return calls[0][-1]
+
+
+def uint_bits_nodes(program: TypedProgram,
+                    source_hash: str | None) -> tuple[TypedExpression, ...]:
+    """The pinned binary32-constant uint bit-cast sites (3d798150)."""
+    authenticate(program, source_hash)
+    from .struct_frontier_profile import _span
+    nodes = tuple(node for function in program.functions
+                  for statement in function.body
+                  for node in _expressions(statement)
+                  if node.kind == "builtin" and node.callee == "uintBitsToFloat")
+    if (len(nodes) != 8
+            or _sha(tuple((_span(node), _sha(node)) for node in nodes))
+            != "ead4d7df92e774967b46c75620d860fb2bc91b06620c4e1d4f9295e2a0fbf260"):
+        raise ValueError(f"{KEY}: pinned binary32 constant census mismatch")
+    return nodes
 
 
 def validate_metadata(effect: dict) -> None:

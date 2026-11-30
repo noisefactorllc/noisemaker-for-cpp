@@ -1921,6 +1921,10 @@ class _Emitter:
     authorized_landscape_samplers: object = field(init=False, default=None)
     authorized_landscape_perspective_call: TypedExpression | None = field(
         init=False, default=None)
+    authorized_landscape_uint_bits_nodes: tuple[TypedExpression, ...] = field(
+        init=False, default=())
+    emitted_landscape_uint_bits_nodes: list[TypedExpression] = field(
+        init=False, default_factory=list)
     emitted_any_relational_reductions: list[TypedExpression] = field(
         init=False, default_factory=list)
     emitted_prng_mixes: list[TypedExpression] = field(
@@ -2680,6 +2684,8 @@ class _Emitter:
         self.authorized_landscape_indexes = ()
         self.authorized_landscape_samplers = None
         self.authorized_landscape_perspective_call = None
+        self.authorized_landscape_uint_bits_nodes = ()
+        self.emitted_landscape_uint_bits_nodes = []
         self.emitted_any_relational_reductions = []
         self.emitted_any_relational_relationals = []
         self.emitted_prng_relationals = []
@@ -4243,7 +4249,7 @@ class _Emitter:
         if self.program.key == "render/renderLandscape3d:landscape":
             from .frontend.landscape_volume_profile import (
                 axis_indexes, borrowed_samplers, perspective_call,
-                relational_nodes)
+                relational_nodes, uint_bits_nodes)
             try:
                 self.authorized_any_relational_proof = relational_nodes(
                     self.program, self.source_hash)
@@ -4252,6 +4258,8 @@ class _Emitter:
                 self.authorized_landscape_samplers = borrowed_samplers(
                     self.program, self.source_hash)
                 self.authorized_landscape_perspective_call = perspective_call(
+                    self.program, self.source_hash)
+                self.authorized_landscape_uint_bits_nodes = uint_bits_nodes(
                     self.program, self.source_hash)
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
@@ -8907,7 +8915,7 @@ class _Emitter:
                 if (len(value.children) != 2
                         or value.children[0].type.display() not in {"vec3", "ivec3"}
                         or value.children[1].kind != "id"
-                        or value.children[1].symbol_id not in {125, 133}):
+                        or value.children[1].symbol_id not in {175, 183}):
                     raise _error(self.program, value,
                                  "malformed bounded Landscape axis index")
                 return (f"{self.expression(value.children[0])}["
@@ -10887,13 +10895,19 @@ class _Emitter:
                     return f"glsl::cross({', '.join(arguments)})"
                 if value.callee == "uintBitsToFloat":
                     # Emitted only for the exact nodes this emitter itself
-                    # authenticated (dla-bit-ingress-admission-v1). The
+                    # authenticated (dla-bit-ingress-admission-v1, plus the
+                    # landscape profile's pinned binary32-constant sites). The
                     # authority reinterprets the uint bits through a shared
                     # Float32Array/Uint32Array view pair; noisemaker::
                     # uint_bits_to_float is the exact std::bit_cast analog.
-                    if not any(value is item
-                               for item in (self.authorized_dla_bit_ingress_sites
-                                            or ())):
+                    landscape_site = any(
+                        value is item
+                        for item in (self.authorized_landscape_uint_bits_nodes
+                                     or ()))
+                    if not (landscape_site
+                            or any(value is item
+                                   for item in (self.authorized_dla_bit_ingress_sites
+                                                or ()))):
                         raise _error(self.program, value,
                                      "unsupported builtin uintBitsToFloat")
                     if len(arguments) != 1:
@@ -10902,11 +10916,20 @@ class _Emitter:
                             or value.children[0].type.display() != "uint"):
                         raise _error(self.program, value,
                                      "malformed authenticated DLA bit-ingress site")
-                    if any(value is item
-                           for item in self.emitted_dla_bit_ingress_sites):
-                        raise _error(self.program, value,
-                                     "authenticated DLA bit-ingress site emitted twice")
-                    self.emitted_dla_bit_ingress_sites.append(value)
+                    if landscape_site:
+                        if any(value is item
+                               for item in self.emitted_landscape_uint_bits_nodes):
+                            raise _error(
+                                self.program, value,
+                                "authenticated DLA bit-ingress site emitted twice")
+                        self.emitted_landscape_uint_bits_nodes.append(value)
+                    else:
+                        if any(value is item
+                               for item in self.emitted_dla_bit_ingress_sites):
+                            raise _error(
+                                self.program, value,
+                                "authenticated DLA bit-ingress site emitted twice")
+                        self.emitted_dla_bit_ingress_sites.append(value)
                     return f"noisemaker::uint_bits_to_float({arguments[0]})"
                 if value.callee == "tan":
                     from .frontend.landscape_volume_profile import tangent_node
@@ -10961,7 +10984,7 @@ class _Emitter:
                 + ([frame_contract_here.instance_name]
                    if frame_contract_here is not None else []))
             if (self.program.key == "render/renderLandscape3d:landscape"
-                    and value.signature_id == 76
+                    and value.signature_id == 87
                     and value is self.authorized_landscape_perspective_call):
                 prefix += ", fragColor, geoOut"
             arguments = self._lattice_call_arguments(value, arguments)
@@ -12702,7 +12725,7 @@ class _Emitter:
                       "[[maybe_unused]] const glsl::PixelContext& context"]
         if (self.program.key == "render/renderLandscape3d:landscape"
                 and function is not None and function.name == "renderPerspective"
-                and function.signature.id == 76):
+                and function.signature.id == 87):
             parameters.extend(("glsl::Vec4& fragColor", "glsl::Vec4& geoOut"))
         contract = getattr(self, "authorized_frame_contract", None)
         if contract is not None:
