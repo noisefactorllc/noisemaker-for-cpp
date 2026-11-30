@@ -922,7 +922,7 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   if (provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
       provenance_.corpus_revision != "3d79815078ffa15d72d775cf403617df68c83cac" ||
-      provenance_.generated_payload_sha256 != "124863677f1158eb643e3175228bc49bb53dccfff6638f44097ae3cf63f912fa" ||
+      provenance_.generated_payload_sha256 != "20a0ae41e65350b8f43216cfb39c0d3d29d112a7589c744c98d84cf0f25a2bc1" ||
       provenance_.normalized_record_stream_sha256 != "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" ||
       provenance_.compatibility_sha256 != "0eb9086b75b5b478a476e1cf3c5b3d14d73ab374d8fe39406869371c141a5ba8" ||
       provenance_.cpu_behavioral_lock != "f8a7d9dcdd3cd1b92e8acb7d6cd15782f83eaced0602bec24c8031782ce5a099" ||
