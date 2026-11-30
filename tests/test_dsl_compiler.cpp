@@ -486,6 +486,38 @@ TEST(dsl_compiler_rejects_quoted_oscillator_type_source_form) {
   REQUIRE(valid.chains.size() == 1);
 }
 
+TEST(dsl_compiler_rejects_cached_quoted_numeric_source_after_reassignment) {
+  REQUIRE_THROWS_AS(catalog_plan(
+      "search synth, filter\nlet a = \"simplex\"\nlet b = a\n"
+      "solid().text(text: b).write(o0)\nlet a = 1\n"
+      "noise(type: b).write(o1)\nrender(o1)\n"), noisemaker::dsl::DslError);
+}
+
+TEST(dsl_compiler_rejects_cached_quoted_oscillator_type_after_reassignment) {
+  REQUIRE_THROWS_AS(catalog_plan(
+      "search synth, filter\nlet a = \"tri\"\nlet b = a\n"
+      "solid().text(text: b).write(o0)\nlet a = 0\n"
+      "noise(scaleX: osc(type: b)).write(o1)\nrender(o1)\n"), noisemaker::dsl::DslError);
+}
+
+TEST(dsl_compiler_accepts_cached_numeric_source_after_reassignment_to_string) {
+  const auto plan = catalog_plan(
+      "search synth\nlet a = 1\nlet b = a\n"
+      "noise(type: b).write(o0)\nlet a = \"simplex\"\n"
+      "noise(type: b).write(o1)\nrender(o1)\n");
+  REQUIRE(plan.chains.size() == 2);
+  REQUIRE(param_value(effect_step(plan.chains[1], 0), "type").number == 1.0);
+}
+
+TEST(dsl_compiler_accepts_cached_quoted_text_after_alias_reassignment) {
+  const auto plan = catalog_plan(
+      "search synth, filter\nlet a = \"hello\"\nlet b = a\n"
+      "solid().text(text: b).write(o0)\nlet a = noise\n"
+      "solid().text(text: b).write(o1)\nrender(o1)\n");
+  REQUIRE(plan.chains.size() == 2);
+  REQUIRE(param_value(effect_step(plan.chains[1], 1), "text").string == "hello");
+}
+
 TEST(dsl_compiler_preserves_scatter_and_rejects_an_unknown_program) {
   noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
   const auto scatter = noisemaker::dsl::compile(

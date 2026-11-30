@@ -329,7 +329,8 @@ using graph::ExecutionPlan;
 using graph::PlanValue;
 using graph::SurfaceReference;
 
-struct ResolvedArgument { std::optional<std::string> name; PlanValue value; SourceLocation loc{}; };
+struct SourceForm { Value::Kind kind; SourceLocation loc{}; };
+struct ResolvedArgument { std::optional<std::string> name; PlanValue value; SourceForm source; SourceLocation loc{}; };
 
 // The authority's `let` bindings: a partial keeps its call unresolved (its
 // arguments resolve where it is called), an alias names an effect function,
@@ -339,6 +340,7 @@ struct Alias { std::string name; };
 struct LazyValue {
   std::variant<Value, Call> expression;
   std::optional<PlanValue> value;
+  std::optional<SourceForm> source;
 };
 using InternalBinding = std::variant<LazyValue, Partial, Alias>;
 
@@ -365,6 +367,7 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth = 0,
                    const std::vector<std::string>& resolving = {});
 ExecutionChain compile_chain(const Chain& chain, Scope& scope, bool inline_chain);
 const Value& bound_expression(const Value& value, const Scope& scope);
+SourceForm source_form(const Value& value, const Scope& scope);
 
 // Mirrors upstream std_enums.js oscKind (sine..noise2d; noise/noise1d alias kind
 // 5, noise2d is the two-stage periodic noise).
@@ -410,12 +413,12 @@ PlanValue compile_oscillator(const Call& call, Scope& scope, int depth,
 
   int osc_type = 0;
   if (fields[0] != nullptr) {
-    const Value& source = bound_expression(*fields[0], scope);
+    const PlanValue raw = evaluate(*fields[0], scope, depth + 1, resolving);
+    const SourceForm source = source_form(*fields[0], scope);
     if (source.kind == Value::Kind::string) {
-      throw DslError("String literal not allowed for osc() type: '" + source.string_value() + "'",
+      throw DslError("String literal not allowed for osc() type: '" + raw.string + "'",
                      source.loc, "S001");
     }
-    const PlanValue raw = evaluate(*fields[0], scope, depth + 1, resolving);
     if (raw.kind == PlanValue::Kind::number) {
       if (!(std::isfinite(raw.number) && raw.number == std::trunc(raw.number) && raw.number >= 0 &&
             raw.number <= 6)) {
@@ -512,9 +515,12 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
       auto next = resolving;
       next.push_back(identifier.name);
       if (const auto* call = std::get_if<Call>(&binding.expression)) {
+        binding.source = SourceForm{Value::Kind::call, call->loc};
         binding.value = call->name == "osc" ? compile_oscillator(*call, scope, osc_depth, next) : ignore_input(*call);
       } else {
-        binding.value = evaluate(std::get<Value>(binding.expression), scope, osc_depth, next);
+        const auto& expression = std::get<Value>(binding.expression);
+        binding.source = source_form(expression, scope);
+        binding.value = evaluate(expression, scope, osc_depth, next);
       }
       return *binding.value;
     }
@@ -568,6 +574,24 @@ const Value& bound_expression(const Value& value, const Scope& scope) {
   return *current;
 }
 
+SourceForm source_form(const Value& value, const Scope& scope) {
+  const Value* current = &value;
+  std::set<std::string_view> seen;
+  while (current->kind == Value::Kind::identifier) {
+    const auto& name = current->identifier_value().name;
+    if (!seen.insert(name).second) break;
+    const auto found = scope.bindings.find(name);
+    if (found == scope.bindings.end()) break;
+    const auto* binding = std::get_if<LazyValue>(&found->second);
+    if (!binding) break;
+    if (binding->source.has_value()) return *binding->source;
+    const auto* expression = std::get_if<Value>(&binding->expression);
+    if (!expression) break;
+    current = expression;
+  }
+  return {current->kind, current->loc};
+}
+
 void capture_call_colors(Call& call, const Scope& scope);
 
 void capture_hex_colors(Value& value, const Scope& scope) {
@@ -594,9 +618,7 @@ std::string canonical_name(const effects::EffectDefinition& definition, const st
   return name;
 }
 
-void validate_argument_source_form(const Value& value, const effects::ParameterDefinition& parameter,
-                                   const Scope& scope) {
-  const Value& source = bound_expression(value, scope);
+void validate_argument_source_form(const SourceForm& source, const effects::ParameterDefinition& parameter) {
   if (source.kind == Value::Kind::string && parameter.type != "string") {
     std::string kind = parameter.type;
     if (kind == "int" || kind == "float") kind = "numeric";
@@ -626,7 +648,8 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                        "() may contain only effect calls", expr.chain().loc, "S001");
       }
     }
-    result.push_back({argument.name, evaluate(argument.value, scope), argument.loc});
+    PlanValue evaluated = evaluate(argument.value, scope);
+    result.push_back({argument.name, std::move(evaluated), source_form(argument.value, scope), argument.loc});
   }
   return result;
 }
@@ -903,7 +926,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
                                           [&](const auto& item) { return item.name == canonical; });
       const bool known = parameter != definition->parameters.end();
       if (argument.value.kind == PlanValue::Kind::null_value && known) continue;
-      if (known) validate_argument_source_form(call.arguments[argument_index].value, *parameter, scope);
+      if (known) validate_argument_source_form(argument.source, *parameter);
       parameter_args.push_back({supplied, argument.value});
     }
     effects::NormalizedArguments normalized;
@@ -1000,7 +1023,7 @@ void declare_binding(const Binding& binding, Scope& scope) {
       }
     }
   }
-  LazyValue lazy{binding.value, std::nullopt};
+  LazyValue lazy{binding.value, std::nullopt, std::nullopt};
   if (auto* value = std::get_if<Value>(&lazy.expression)) capture_hex_colors(*value, scope);
   else capture_call_colors(std::get<Call>(lazy.expression), scope);
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
