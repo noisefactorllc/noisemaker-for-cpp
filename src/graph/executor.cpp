@@ -4378,7 +4378,8 @@ struct GroupIterationBundle {
           // pixel writes, and a boxed pass restores its backdrop before the
           // kernel runs (clear or the output route's previous contents).
           const auto group_viewport = pass_viewport_box(
-              pass, width, height, iteration_inputs.width, iteration_inputs.height,
+              pass, iteration_inputs.width, iteration_inputs.height,
+              iteration_inputs.width, iteration_inputs.height,
               state.effective_step,
               [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
           const noisemaker::PassBackdropRestore group_backdrop{
@@ -5596,7 +5597,7 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
             // before the kernel runs (clear or the output route's previous
             // contents).
             const auto iterated_viewport = pass_viewport_box(
-                pass, width, height, inputs.width, inputs.height, step,
+                pass, inputs.width, inputs.height, inputs.width, inputs.height, step,
                 [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
             const noisemaker::PassBackdropRestore iterated_backdrop{
                 pass_clears_backdrop(pass), lookup_resource(output_route)};
