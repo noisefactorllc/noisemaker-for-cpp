@@ -268,7 +268,7 @@ TEST(dsl_compiler_value_lets_do_not_shadow_effect_calls) {
   REQUIRE(effect_step(direct.chains[0], 0).effect.id == "synth/noise");
   REQUIRE(param_value(effect_step(direct.chains[0], 0), "scaleX").number == 5.0);
 
-  for (const std::string& body : {
+  for (const char* body : {
       "let invert = 2\nnoise(scaleX: invert).invert().write(o0)",
       "let solid = #ff0000\nsolid(color: solid).write(o0)",
       "let noise = noise(scaleX: 2)\nlet noise = 5\nnoise(scaleX: noise).write(o0)",
@@ -294,6 +294,13 @@ TEST(dsl_compiler_shadowed_calls_preserve_callable_bindings_and_unknown_errors) 
   REQUIRE(param_value(effect_step(alias.chains[0], 0), "scaleX").number == 3.0);
   REQUIRE_THROWS_AS(catalog_plan("search synth\nlet foo = 5\nfoo().write(o0)\n"),
                     noisemaker::dsl::DslError);
+  try {
+    static_cast<void>(catalog_plan("search synth\nlet x = 1\nx(-true).write(o0)\n"));
+    REQUIRE(false);
+  } catch (const noisemaker::dsl::DslError& error) {
+    REQUIRE(error.detail() == "Binding \"x\" is not callable");
+    REQUIRE(error.line == 3 && error.column == 1);
+  }
 }
 
 TEST(dsl_compiler_lets_reject_pending_reads_in_inline_chains) {

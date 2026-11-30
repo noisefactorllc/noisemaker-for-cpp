@@ -794,6 +794,10 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     });
     const std::vector<std::string> namespaces = call.name_space.has_value() ? std::vector<std::string>{*call.name_space} : scope.search;
     const auto* definition = scope.registry->resolve(call.name, namespaces);
+    if (found_binding != scope.bindings.end() && std::holds_alternative<LazyValue>(found_binding->second) &&
+        definition == nullptr && call.name != "read" && call.name != "read3d") {
+      throw DslError("Binding \"" + call.name + "\" is not callable", call.loc);
+    }
     if (definition) bind_effect_arguments(call, *definition, scope, color_splat_limit, merged);
     // Chain arguments compile while the arguments resolve; they belong to this call.
     std::vector<graph::InlineChain> inline_chains;
