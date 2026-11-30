@@ -425,6 +425,67 @@ TEST(dsl_compiler_resolves_float_parameter_choice_names) {
   }
 }
 
+TEST(dsl_compiler_rejects_quoted_numeric_choice_source_form) {
+  REQUIRE_THROWS_AS(catalog_plan("search synth\nnoise(type: \"simplex\").write(o0)\nrender(o0)\n"),
+                    noisemaker::dsl::DslError);
+  REQUIRE_THROWS_AS(catalog_plan("search synth\nlet kind = \"simplex\"\nnoise(type: kind).write(o0)\nrender(o0)\n"),
+                    noisemaker::dsl::DslError);
+}
+
+TEST(dsl_compiler_rejects_quoted_non_string_parameter_source_forms) {
+  struct QuotedCase { const char* search; const char* body; const char* literal; };
+  for (const QuotedCase& item : {
+           QuotedCase{"search synth, filter", "noise().palette(rotation: @).write(o0)\nrender(o0)\n", "fwd"},
+           QuotedCase{"search synth, filter", "noise().channel(channel: @).write(o0)\nrender(o0)\n", "r"},
+           QuotedCase{"search classicNoisedeck", "cellNoise(palette: @).write(o0)\nrender(o0)\n", "none"},
+           QuotedCase{"search synth", "solid(color: @).write(o0)\nrender(o0)\n", "#ff0000"},
+           QuotedCase{"search synth, mixer", "noise().blendMode(tex: @).write(o0)\nrender(o0)\n", "none"},
+           QuotedCase{"search synth3d, render", "cellularAutomata3d(source: @).write3d(vol0, geo0)\nread3d(vol0, geo0).render3d().write(o0)\nrender(o0)\n", "vol0"},
+           QuotedCase{"search synth3d, render", "cellularAutomata3d(geoSource: @).write3d(vol0, geo0)\nread3d(vol0, geo0).render3d().write(o0)\nrender(o0)\n", "geo0"},
+       }) {
+    for (const bool bound : {false, true}) {
+      std::string body = item.body;
+      body.replace(body.find('@'), 1, bound ? "v" : std::string("\"") + item.literal + "\"");
+      const std::string source = std::string(item.search) + "\n" +
+          (bound ? std::string("let v = \"") + item.literal + "\"\n" : "") + body;
+      REQUIRE_THROWS_AS(catalog_plan(source), noisemaker::dsl::DslError);
+    }
+  }
+}
+
+TEST(dsl_compiler_requires_quoted_free_text_source_form) {
+  for (const auto& parameter : {"text", "style"}) {
+    const std::string source = std::string("search synth, filter\nsolid().text(") + parameter +
+        ": hello).write(o0)\nrender(o0)\n";
+    REQUIRE_THROWS_AS(catalog_plan(source), noisemaker::dsl::DslError);
+  }
+}
+
+TEST(dsl_compiler_rejects_quoted_enum_source_form) {
+  auto source = effect("source");
+  noisemaker::effects::ParameterDefinition mode;
+  mode.name = "mode";
+  mode.type = "enum";
+  mode.default_value = noisemaker::effects::Value::number_value(0);
+  mode.choices = {{"low", noisemaker::effects::Value::number_value(0)},
+                  {"high", noisemaker::effects::Value::number_value(1)}};
+  source.parameters.push_back(mode);
+  noisemaker::effects::EffectRegistry registry({source});
+  REQUIRE_THROWS_AS(noisemaker::dsl::compile("search fixture\nsource(mode: \"high\").write(o0)\n", registry),
+                    noisemaker::dsl::DslError);
+  REQUIRE_THROWS_AS(noisemaker::dsl::compile("search fixture\nlet m = \"high\"\nsource(mode: m).write(o0)\n", registry),
+                    noisemaker::dsl::DslError);
+}
+
+TEST(dsl_compiler_rejects_quoted_oscillator_type_source_form) {
+  REQUIRE_THROWS_AS(catalog_plan("search synth\nnoise(scaleX: osc(type: \"sine\")).write(o0)\nrender(o0)\n"),
+                    noisemaker::dsl::DslError);
+  REQUIRE_THROWS_AS(catalog_plan("search synth\nlet kind = \"sine\"\nnoise(scaleX: osc(type: kind)).write(o0)\nrender(o0)\n"),
+                    noisemaker::dsl::DslError);
+  const auto valid = catalog_plan("search synth\nnoise(scaleX: osc(type: oscKind.sine)).write(o0)\nrender(o0)\n");
+  REQUIRE(valid.chains.size() == 1);
+}
+
 TEST(dsl_compiler_preserves_scatter_and_rejects_an_unknown_program) {
   noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
   const auto scatter = noisemaker::dsl::compile(

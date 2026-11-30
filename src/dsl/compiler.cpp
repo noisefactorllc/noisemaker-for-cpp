@@ -364,6 +364,7 @@ struct Scope {
 PlanValue evaluate(const Value& value, Scope& scope, int osc_depth = 0,
                    const std::vector<std::string>& resolving = {});
 ExecutionChain compile_chain(const Chain& chain, Scope& scope, bool inline_chain);
+const Value& bound_expression(const Value& value, const Scope& scope);
 
 // Mirrors upstream std_enums.js oscKind (sine..noise2d; noise/noise1d alias kind
 // 5, noise2d is the two-stage periodic noise).
@@ -409,6 +410,11 @@ PlanValue compile_oscillator(const Call& call, Scope& scope, int depth,
 
   int osc_type = 0;
   if (fields[0] != nullptr) {
+    const Value& source = bound_expression(*fields[0], scope);
+    if (source.kind == Value::Kind::string) {
+      throw DslError("String literal not allowed for osc() type: '" + source.string_value() + "'",
+                     source.loc, "S001");
+    }
     const PlanValue raw = evaluate(*fields[0], scope, depth + 1, resolving);
     if (raw.kind == PlanValue::Kind::number) {
       if (!(std::isfinite(raw.number) && raw.number == std::trunc(raw.number) && raw.number >= 0 &&
@@ -586,6 +592,21 @@ std::string canonical_name(const effects::EffectDefinition& definition, const st
     if (alias == name) return canonical;
   }
   return name;
+}
+
+void validate_argument_source_form(const Value& value, const effects::ParameterDefinition& parameter,
+                                   const Scope& scope) {
+  const Value& source = bound_expression(value, scope);
+  if (source.kind == Value::Kind::string && parameter.type != "string") {
+    std::string kind = parameter.type;
+    if (kind == "int" || kind == "float") kind = "numeric";
+    else if (kind == "member" || kind == "enum" || kind == "palette") kind = "member/enum";
+    throw DslError("String literal not allowed for " + kind + " parameter '" + parameter.name + "'", source.loc, "S001");
+  }
+  if (source.kind == Value::Kind::identifier && parameter.type == "string" && parameter.choices.empty()) {
+    throw DslError("String parameter '" + parameter.name + "' requires a quoted string literal, got Ident",
+                   source.loc, "S001");
+  }
 }
 
 std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
@@ -877,8 +898,12 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     for (std::size_t argument_index = 0; argument_index < args.size(); ++argument_index) {
       const auto& argument = args[argument_index];
       const std::string supplied = argument.name.value_or(argument_index < definition->parameters.size() ? definition->parameters[argument_index].name : "argument " + std::to_string(argument_index + 1));
-      const bool known = std::any_of(definition->parameters.begin(), definition->parameters.end(), [&](const auto& parameter) { return parameter.name == supplied; });
+      const std::string canonical = canonical_name(*definition, supplied);
+      const auto parameter = std::find_if(definition->parameters.begin(), definition->parameters.end(),
+                                          [&](const auto& item) { return item.name == canonical; });
+      const bool known = parameter != definition->parameters.end();
       if (argument.value.kind == PlanValue::Kind::null_value && known) continue;
+      if (known) validate_argument_source_form(call.arguments[argument_index].value, *parameter, scope);
       parameter_args.push_back({supplied, argument.value});
     }
     effects::NormalizedArguments normalized;
