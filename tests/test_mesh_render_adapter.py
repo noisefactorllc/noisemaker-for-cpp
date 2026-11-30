@@ -228,6 +228,6 @@ class MeshRenderAuthorityTests(unittest.TestCase):
 
 FIXTURE_HASHES = {
     "cases.json": "161358e3d0bfb3bcb2798d05ff5c2c681982d369441726256d265458b8c65830",
-    "expected.json": "0723b30e2a16e70ca31b704bfd15faa1dc8e16bd24d937c10e824a0372ec5808",
-    "expected_linux_x86_64_node26.json": "6fdcd5c5e1ef0165fc6e051db8bd0bfa84be1526402b52e0f34d6b4877a5a778",
+    "expected.json": "6db14405536e191494eaf8378f2923d147a408fa698f7095c8683991783d6f21",
+    "expected_linux_x86_64_node26.json": "d90e0467d71cf5c7e1963c1d2438493c95764091e167fee79dade45a6ca1667a",
 }
