@@ -15,7 +15,7 @@ from tools.glslcpp.frontend.shape_positive_modulo_profile import authenticate_sh
 ROOT = Path(__file__).resolve().parents[1]
 KEY = 'synth/shape:shape'
 REVISIONS = ('d0ed94ae19cca7328bc7d6b28902712a0838e1a9',
-             '3d79815078ffa15d72d775cf403617df68c83cac')
+             '015fd5e2e1c1d19de8a531f073ef4d8483929848')
 
 class SyncShapeProfilesTests(unittest.TestCase):
     @classmethod
