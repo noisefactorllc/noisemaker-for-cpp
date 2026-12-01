@@ -1,5 +1,6 @@
 #include "noisemaker/dsl/compiler.hpp"
 #include "noisemaker/js_number.hpp"
+#include "noisemaker/renderer.hpp"
 #include "noisemaker/effects/catalog.hpp"
 
 #include "test_harness.hpp"
@@ -638,6 +639,137 @@ TEST(dsl_compiler_snapshot_authenticates_every_scatter_contract_field) {
   rejects([](auto& scatter) { scatter.outputs[0].physical_name = "changed"; });
   rejects([](auto& scatter) { scatter.outputs[0].logical_route = "changed"; });
   rejects([](auto& scatter) { scatter.outputs[0].cpp_type = "changed"; });
+}
+
+TEST(dsl_compiler_coerces_non_finite_bool_arguments_with_value_not_zero) {
+  for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+    const auto direct = catalog_plan(std::string("search synth\nnoise(ridges: ") + value + ").write(o0)\nrender(o0)\n");
+    const auto& direct_ridges = param_value(effect_step(direct.chains[0], 0), "ridges");
+    REQUIRE(direct_ridges.kind == noisemaker::graph::PlanValue::Kind::boolean);
+    REQUIRE(direct_ridges.boolean);
+    const auto curl = catalog_plan(std::string("search synth, filter\ncurl(ridges: ") + value + ").write(o0)\nrender(o0)\n");
+    const auto& curl_ridges = param_value(effect_step(curl.chains[0], 0), "ridges");
+    REQUIRE(curl_ridges.kind == noisemaker::graph::PlanValue::Kind::boolean);
+    REQUIRE(curl_ridges.boolean);
+    const auto bound = catalog_plan(std::string("search synth\nlet x = ") + value + "\nnoise(ridges: x).write(o0)\nrender(o0)\n");
+    REQUIRE(param_value(effect_step(bound.chains[0], 0), "ridges").boolean);
+  }
+  REQUIRE(!param_value(effect_step(catalog_plan("search synth\nnoise(ridges: 0).write(o0)\nrender(o0)\n").chains[0], 0), "ridges").boolean);
+  REQUIRE(param_value(effect_step(catalog_plan("search synth\nnoise(ridges: 2).write(o0)\nrender(o0)\n").chains[0], 0), "ridges").boolean);
+}
+
+namespace {
+const noisemaker::graph::PlanValue& step_param(const noisemaker::graph::ExecutionPlan& plan,
+                                               std::size_t chain, std::size_t step, std::string_view name) {
+  return param_value(effect_step(plan.chains.at(chain), step), name);
+}
+
+bool same_number(const noisemaker::graph::PlanValue& value, double expected) {
+  return value.kind == noisemaker::graph::PlanValue::Kind::number &&
+         (std::isnan(expected) ? std::isnan(value.number) : value.number == expected);
+}
+
+std::string replace_all(std::string text, const std::string& from, const std::string& to) {
+  std::size_t position = 0;
+  while ((position = text.find(from, position)) != std::string::npos) {
+    text.replace(position, from.size(), to);
+    position += to.size();
+  }
+  return text;
+}
+
+const std::vector<std::string>& nonfinite_case_templates() {
+  static const std::vector<std::string> templates = {
+      "search synth\nBINDINGnoise(ridges: ARG).write(o0)\nrender(o0)\n",
+      "search synth, filter\nBINDINGcurl(ridges: ARG).write(o0)\nrender(o0)\n",
+      "search synth, filter\nBINDINGnoise().channel(channel: ARG).write(o0)\nrender(o0)\n",
+      "search synth\nBINDINGosc2d(oscType: ARG).write(o0)\nrender(o0)\n",
+      "search synth, filter\nBINDINGnoise().palette(index: ARG).write(o0)\nrender(o0)\n",
+      "search synth3d, filter3d, render\nBINDINGnoise3d(seed: 1).palette3d(index: ARG).render3d().write(o0)\nrender(o0)\n",
+  };
+  return templates;
+}
+}  // namespace
+
+TEST(dsl_runtime_renders_non_finite_member_and_palette_values_without_throwing) {
+  noisemaker::Renderer renderer;
+  noisemaker::RenderOptions options;
+  options.width = 8U;
+  options.height = 8U;
+  options.time = 0.25;
+  options.frame = 0;
+  options.seed = 1.0;
+  for (const bool bound : {false, true}) {
+    for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+      const std::string binding = bound ? std::string("let x = ") + value + "\n" : "";
+      const std::string argument = bound ? "x" : value;
+      for (const auto& base : nonfinite_case_templates()) {
+        const std::string source = replace_all(replace_all(base, "BINDING", binding), "ARG", argument);
+        const std::string source3d = replace_all(
+            replace_all(replace_all(source, "noise3d(seed: 1)", "noise3d(seed: 1, volumeSize: x16)"),
+                        "palette3d(", "palette3d(volumeSize: x16, "),
+            "render3d()", "render3d(volumeSize: v16)");
+        const auto result = renderer.render(source3d, options, "dsl-nonfinite-params.dsl");
+        REQUIRE(result.width() == 8U);
+        for (const float channel : result.surface().data()) REQUIRE(std::isfinite(channel));
+      }
+    }
+  }
+}
+
+TEST(dsl_compiler_member_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
+  for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+    const double expected = std::string(value) == "1 / 0" ? std::numeric_limits<double>::infinity()
+                            : std::string(value) == "-1 / 0" ? -std::numeric_limits<double>::infinity()
+                                                             : std::numeric_limits<double>::quiet_NaN();
+    const auto direct = catalog_plan(std::string("search synth, filter\nnoise().channel(channel: ") + value + ").write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(direct, 0, 1, "channel"), expected));
+    const auto osc = catalog_plan(std::string("search synth\nosc2d(oscType: ") + value + ").write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(osc, 0, 0, "oscType"), expected));
+    const auto palette3d = catalog_plan(std::string("search synth3d, filter3d, render\nnoise3d(seed: 1).palette3d(index: ") + value + ").render3d().write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(palette3d, 0, 1, "index"), expected));
+    const auto bound = catalog_plan(std::string("search synth, filter\nlet x = ") + value + "\nnoise().channel(channel: x).write(o0)\nrender(o0)\n");
+    REQUIRE(step_param(bound, 0, 1, "channel").kind == noisemaker::graph::PlanValue::Kind::null_value);
+  }
+  const auto bound_zero = catalog_plan("search synth, filter\nlet x = -0\nnoise().channel(channel: x).write(o0)\nrender(o0)\n");
+  const auto& zero = step_param(bound_zero, 0, 1, "channel");
+  REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
+  REQUIRE(zero.number == 0.0);
+  REQUIRE(!std::signbit(zero.number));
+}
+
+TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
+  for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+    const double expected = std::string(value) == "1 / 0" ? std::numeric_limits<double>::infinity()
+                            : std::string(value) == "-1 / 0" ? -std::numeric_limits<double>::infinity()
+                                                             : std::numeric_limits<double>::quiet_NaN();
+    const auto direct = catalog_plan(std::string("search synth, filter\nnoise().palette(index: ") + value + ").write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(direct, 0, 1, "index"), expected));
+    const auto bound = catalog_plan(std::string("search synth, filter\nlet x = ") + value + "\nnoise().palette(index: x).write(o0)\nrender(o0)\n");
+    REQUIRE(step_param(bound, 0, 1, "index").kind == noisemaker::graph::PlanValue::Kind::null_value);
+  }
+  const auto bound_zero = catalog_plan("search synth, filter\nlet x = -0\nnoise().palette(index: x).write(o0)\nrender(o0)\n");
+  const auto& zero = step_param(bound_zero, 0, 1, "index");
+  REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
+  REQUIRE(zero.number == 0.0);
+  REQUIRE(!std::signbit(zero.number));
+}
+
+TEST(dsl_compiler_direct_registry_api_still_rejects_non_finite_member_and_numeric_bool_arguments) {
+  using noisemaker::graph::PlanValue;
+  noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto* channel = registry.get("filter", "channel");
+  REQUIRE(channel != nullptr);
+  REQUIRE_THROWS_AS(registry.normalize(*channel, {{"channel", PlanValue::number_value(std::numeric_limits<double>::infinity())}}),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS(registry.normalize(*channel, {{"channel", PlanValue::null()}}), std::invalid_argument);
+  const auto* noise = registry.get("synth", "noise");
+  REQUIRE(noise != nullptr);
+  REQUIRE_THROWS_AS(registry.normalize(*noise, {{"seed", PlanValue::number_value(1.0)}, {"ridges", PlanValue::number_value(2.0)}}),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS(registry.normalize(*noise, {{"seed", PlanValue::number_value(1.0)},
+                                                {"ridges", PlanValue::number_value(std::numeric_limits<double>::infinity())}}),
+                    std::invalid_argument);
 }
 
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN

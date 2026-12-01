@@ -820,7 +820,7 @@ PlanValue color_value(PlanValue value, const std::string& name) {
 }
 
 PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
-                          const std::string& name) {
+                          const std::string& name, bool allow_non_finite_number) {
   // An `osc(...)` automation value (numeric parameters only, matching
   // upstream's uniformSpecs contract) is kept as-is here and resolved to a
   // concrete number per render; static values validate as before.
@@ -837,6 +837,10 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
     if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number) ||
         std::trunc(value.number) != value.number) type_error(name, "must be an integer");
   } else if (parameter.type == "bool" || parameter.type == "boolean") {
+    if (allow_non_finite_number &&
+        (value.kind == PlanValue::Kind::number || value.kind == PlanValue::Kind::null_value)) {
+      value = PlanValue::boolean_value(value.kind == PlanValue::Kind::number ? value.number != 0.0 : true);
+    }
     if (value.kind != PlanValue::Kind::boolean) type_error(name, "must be boolean");
   } else if (parameter.type == "color") {
     value = color_value(std::move(value), name);
@@ -856,7 +860,11 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
     if (value.kind != PlanValue::Kind::number) type_error(name, "must be an enum value");
   } else if (parameter.type == "member" || parameter.type == "palette") {
     value = enum_value(parameter, std::move(value), name);
-    if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number) || std::trunc(value.number) != value.number) type_error(name, "must be an enum value");
+    if (!allow_non_finite_number || !(value.kind == PlanValue::Kind::null_value ||
+        (value.kind == PlanValue::Kind::number && !std::isfinite(value.number)))) {
+      if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number) ||
+          std::trunc(value.number) != value.number) type_error(name, "must be an enum value");
+    }
   } else if (parameter.type == "string") {
     if (value.kind != PlanValue::Kind::string) type_error(name, "must be a string");
     if (!choices_for(parameter).empty()) {
@@ -922,12 +930,12 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   if (provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
       provenance_.corpus_revision != "015fd5e2e1c1d19de8a531f073ef4d8483929848" ||
-      provenance_.generated_payload_sha256 != "e4d731820911ea0c9714f9c3a0cb96ed0223aa86da405fe261c75a503ea7802e" ||
+      provenance_.generated_payload_sha256 != "d6d600eec90675f607d4f12e1b5774b707fc66f322ec076c8f24c97e7d4689e8" ||
       provenance_.normalized_record_stream_sha256 != "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" ||
-      provenance_.compatibility_sha256 != "af7b75109a5774a935eda35cf609467def909c319c0a1ca8a4eb73a4819cfc06" ||
-      provenance_.cpu_behavioral_lock != "a583f5746251a9228f0610615adc77ae50889777b4fdc28491bcb04758cadd61" ||
+      provenance_.compatibility_sha256 != "e35ca350815976b68d7427f7c4f9439af30e23b876d1c0efdfe7ef8f294ee724" ||
+      provenance_.cpu_behavioral_lock != "3a136811cda0e781ab09b9847e452d99eb696dabf92f9d4a458b51925787ec5b" ||
       provenance_.cpu_behavioral_file_count != 98 ||
-      provenance_.cpu_revision != "a583f5746251a9228f0610615adc77ae50889777b4fdc28491bcb04758cadd61" ||
+      provenance_.cpu_revision != "3a136811cda0e781ab09b9847e452d99eb696dabf92f9d4a458b51925787ec5b" ||
       provenance_.source_lock_sha256 != "0141fa639612980c6f9afd33025677d0de4d1350d537789d3090019f669a9a11" ||
       provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
       provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
@@ -1225,13 +1233,14 @@ std::vector<const EffectDefinition*> EffectRegistry::list() const {
 }
 
 NormalizedArguments EffectRegistry::normalize(const EffectDefinition& definition,
-                                              const std::vector<ParameterArgument>& arguments) const {
+                                              const std::vector<ParameterArgument>& arguments,
+                                              bool allow_non_finite_number) const {
   std::vector<ParameterDefinition> params = definition.parameters;
   std::vector<std::pair<std::string, PlanValue>> values;
   std::vector<bool> present(params.size(), false);
   values.reserve(params.size());
   for (const auto& parameter : params) {
-    if (parameter.default_value.has_value()) values.emplace_back(parameter.name, normalize_value(parameter, copy_value(*parameter.default_value), parameter.name));
+    if (parameter.default_value.has_value()) values.emplace_back(parameter.name, normalize_value(parameter, copy_value(*parameter.default_value), parameter.name, allow_non_finite_number));
     else values.emplace_back(parameter.name, PlanValue::null());
   }
   const bool named = !arguments.empty() && arguments.front().name.has_value();
@@ -1267,13 +1276,13 @@ NormalizedArguments EffectRegistry::normalize(const EffectDefinition& definition
         std::cerr << "param '" << supplied_name << "' is deprecated, use '" << name
                   << "' instead. Aliases will be removed on " << kParameterAliasEolDate << ".\n";
         if (canonical_supplied.count(name) == 0U) {
-          values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, name);
+          values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, name, allow_non_finite_number);
           present[parameter_index] = true;
         }
       }
       continue;
     }
-    values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, supplied_name);
+    values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, supplied_name, allow_non_finite_number);
     present[parameter_index] = true;
   }
   for (std::size_t index = 0; index < params.size(); ++index) {

@@ -329,7 +329,7 @@ using graph::ExecutionPlan;
 using graph::PlanValue;
 using graph::SurfaceReference;
 
-struct ResolvedArgument { std::optional<std::string> name; PlanValue value; SourceLocation loc{}; };
+struct ResolvedArgument { std::optional<std::string> name; PlanValue value; SourceLocation loc{}; bool undefined_value = false; };
 
 // The authority's `let` bindings: a partial keeps its call unresolved (its
 // arguments resolve where it is called), an alias names an effect function,
@@ -588,6 +588,23 @@ std::string canonical_name(const effects::EffectDefinition& definition, const st
   return name;
 }
 
+PlanValue json_clone_number(double value) {
+  if (!std::isfinite(value)) return PlanValue::null();
+  return PlanValue::number_value(value == 0.0 ? 0.0 : value);
+}
+
+PlanValue resolve_arg_value(const Value& node, const Scope& scope, PlanValue value, bool* json_cloned) {
+  *json_cloned = false;
+  if (value.kind != PlanValue::Kind::number) return value;
+  const bool negative_zero = value.number == 0.0 && std::signbit(value.number);
+  if (std::isfinite(value.number) && !negative_zero) return value;
+  if (node.kind != Value::Kind::identifier) return value;
+  const auto found = scope.bindings.find(node.identifier_value().name);
+  if (found == scope.bindings.end() || !std::holds_alternative<LazyValue>(found->second)) return value;
+  *json_cloned = true;
+  return json_clone_number(value.number);
+}
+
 std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                                                 const effects::EffectDefinition* definition) {
   std::vector<ResolvedArgument> result;
@@ -605,7 +622,11 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                        "() may contain only effect calls", expr.chain().loc, "S001");
       }
     }
-    result.push_back({argument.name, evaluate(argument.value, scope), argument.loc});
+    const PlanValue evaluated = evaluate(argument.value, scope);
+    bool json_cloned = false;
+    const PlanValue resolved = resolve_arg_value(argument.value, scope, evaluated, &json_cloned);
+    result.push_back({argument.name, resolved, argument.loc,
+                      evaluated.kind == PlanValue::Kind::null_value && !json_cloned});
   }
   return result;
 }
@@ -876,11 +897,11 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       const auto& argument = args[argument_index];
       const std::string supplied = argument.name.value_or(argument_index < definition->parameters.size() ? definition->parameters[argument_index].name : "argument " + std::to_string(argument_index + 1));
       const bool known = std::any_of(definition->parameters.begin(), definition->parameters.end(), [&](const auto& parameter) { return parameter.name == supplied; });
-      if (argument.value.kind == PlanValue::Kind::null_value && known) continue;
+      if (argument.undefined_value && known) continue;
       parameter_args.push_back({supplied, argument.value});
     }
     effects::NormalizedArguments normalized;
-    try { normalized = scope.registry->normalize(*definition, parameter_args); }
+    try { normalized = scope.registry->normalize(*definition, parameter_args, true); }
     catch (const std::exception& error) { throw DslError(error.what(), call.loc); }
     graph::EffectStep step;
     step.id = std::move(id);
@@ -904,7 +925,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     for (std::size_t argument_index = 0; argument_index < args.size(); ++argument_index) {
       const auto& argument = args[argument_index];
       std::string supplied = argument.name.value_or(argument_index < definition->parameters.size() ? definition->parameters[argument_index].name : "argument " + std::to_string(argument_index + 1));
-      if (argument.value.kind == PlanValue::Kind::null_value) continue;
+      if (argument.undefined_value) continue;
       // A deprecated alias records its canonical name, once, as upstream's
       // post-resolution `seen` set does (compiler.js explicitParams).
       for (const auto& alias : definition->parameter_aliases) if (alias.first == supplied) { supplied = alias.second; break; }

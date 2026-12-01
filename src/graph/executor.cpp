@@ -2298,6 +2298,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
           raw_compared_int_uniform(admission.identity.program_key, binding_name)) {
         return static_cast<std::int32_t>(0);
       }
+      if (value.kind == PlanValue::Kind::null_value || !is_finite_plan_number(value)) {
+        return static_cast<std::int32_t>(0);
+      }
       return fail("expected int32");
     }
     return static_cast<std::int32_t>(value.number);
