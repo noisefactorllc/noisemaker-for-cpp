@@ -922,12 +922,12 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   if (provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
       provenance_.corpus_revision != "015fd5e2e1c1d19de8a531f073ef4d8483929848" ||
-      provenance_.generated_payload_sha256 != "01579c8cd70b9c9302676e49856237898384a5fde2b3e761ccc08e79aeb14c1c" ||
+      provenance_.generated_payload_sha256 != "e4d731820911ea0c9714f9c3a0cb96ed0223aa86da405fe261c75a503ea7802e" ||
       provenance_.normalized_record_stream_sha256 != "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" ||
-      provenance_.compatibility_sha256 != "c601f172b6805e47e1d65e4c76456aba24f589546531b6656c93fb99c75c9367" ||
-      provenance_.cpu_behavioral_lock != "e2b225f58c560492b886680187fb582fa2edc536096de6b6e2b29805d5db45e6" ||
+      provenance_.compatibility_sha256 != "af7b75109a5774a935eda35cf609467def909c319c0a1ca8a4eb73a4819cfc06" ||
+      provenance_.cpu_behavioral_lock != "a583f5746251a9228f0610615adc77ae50889777b4fdc28491bcb04758cadd61" ||
       provenance_.cpu_behavioral_file_count != 98 ||
-      provenance_.cpu_revision != "e2b225f58c560492b886680187fb582fa2edc536096de6b6e2b29805d5db45e6" ||
+      provenance_.cpu_revision != "a583f5746251a9228f0610615adc77ae50889777b4fdc28491bcb04758cadd61" ||
       provenance_.source_lock_sha256 != "0141fa639612980c6f9afd33025677d0de4d1350d537789d3090019f669a9a11" ||
       provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
       provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
