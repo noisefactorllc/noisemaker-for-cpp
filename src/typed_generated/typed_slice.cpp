@@ -38569,8 +38569,8 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   [[maybe_unused]] double effZoomDepth = state.zoomDepth;
   if (poiIdx > std::int32_t(0)) {
     [[maybe_unused]] POIData p = getPOI(state, context, poiIdx);
-    cHi = glsl::Vec2((glsl::swizzle<0, 1>(p.center) + glsl::FloatExpr<2>(state.centerHiX, state.centerHiY)));
-    cLo = glsl::Vec2((glsl::swizzle<2, 3>(p.center) + glsl::FloatExpr<2>(state.centerLoX, state.centerLoY)));
+    cHi = glsl::Vec2((glsl::swizzle<0, 1>(p.center) + glsl::Vec2(state.centerHiX, state.centerHiY)));
+    cLo = glsl::Vec2((glsl::swizzle<2, 3>(p.center) + glsl::Vec2(state.centerLoX, state.centerLoY)));
     effDegree = p.deg;
     effZoomDepth = glsl::component_min(state.zoomDepth, p.maxZoom);
   } else {

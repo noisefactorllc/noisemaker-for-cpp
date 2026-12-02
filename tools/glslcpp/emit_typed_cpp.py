@@ -1243,7 +1243,20 @@ def _authenticate_newton_lowering(program: TypedProgram):
     if (tuple((*_newton_span(item), item.callee) for item in logs)
             != expected_logs):
         raise _error(program, program, "Newton log builtin contract mismatch")
-    return root, indexes, logs
+    center_spans = ((176, 29, 176, 55), (177, 29, 177, 55))
+    centers = tuple(item for item in nodes
+                    if _newton_span(item) in center_spans)
+    if (tuple(_newton_span(item) for item in centers) != center_spans
+            or any(item.kind != "construct" or item.type.display() != "vec2"
+                   or item.constructor_type.display() != "vec2"
+                   or len(item.children) != 2
+                   or any(child.kind != "id" or child.type.display() != "float"
+                          for child in item.children)
+                   for item in centers)
+            or tuple(tuple(child.symbol_id for child in item.children)
+                     for item in centers) != ((11, 12), (13, 14))):
+        raise _error(program, program, "Newton center constructor contract mismatch")
+    return root, indexes, logs, centers
 
 
 def _newton_statement_nodes(value: TypedStatement):
@@ -1966,6 +1979,10 @@ class _Emitter:
         init=False, default=())
     authorized_newton_logs: tuple[TypedExpression, ...] = field(
         init=False, default=())
+    authorized_newton_centers: tuple[TypedExpression, ...] = field(
+        init=False, default=())
+    emitted_newton_centers: list[TypedExpression] = field(
+        init=False, default_factory=list)
     emitted_newton_root_indexes: list[TypedExpression] = field(
         init=False, default_factory=list)
     emitted_newton_logs: list[TypedExpression] = field(
@@ -2708,6 +2725,8 @@ class _Emitter:
         self.authorized_newton_roots_declaration = None
         self.authorized_newton_root_indexes = ()
         self.authorized_newton_logs = ()
+        self.authorized_newton_centers = ()
+        self.emitted_newton_centers = []
         self.emitted_newton_root_indexes = []
         self.emitted_newton_logs = []
         self.authorized_mandelbrot_logs = ()
@@ -4379,7 +4398,8 @@ class _Emitter:
                     struct_materialization_contract(self.program.key))
                 (self.authorized_newton_roots_declaration,
                  self.authorized_newton_root_indexes,
-                 self.authorized_newton_logs) = _authenticate_newton_lowering(
+                 self.authorized_newton_logs,
+                 self.authorized_newton_centers) = _authenticate_newton_lowering(
                      self.program)
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
@@ -8356,6 +8376,13 @@ class _Emitter:
                     + self.expression(round_value.children[0]) + "))")
         if value.kind == "construct":
             display = value.constructor_type.display()
+            if any(value is item for item in self.authorized_newton_centers):
+                # canonicalFactory272 materializes each center offset into a
+                # Float32Array before vec2.add combines it with the POI.
+                # A FloatExpr here would round only after the addition.
+                self.emitted_newton_centers.append(value)
+                return ("glsl::Vec2(" + ", ".join(
+                    self.expression(child) for child in value.children) + ")")
             if value is self.authorized_hatch_multiplier:
                 if (display != "vec2" or len(value.children) != 2
                         or self.emitted_hatch_multipliers):
@@ -16386,7 +16413,9 @@ def render_typed_cpp(program: TypedProgram, program_key: str, source_hash: str,
     if emitter.authorized_struct_declaration:
         expected_constructors = emitter.authorized_struct_declaration[1]
         expected_members = emitter.authorized_struct_declaration[2]
-        if (emitter.emitted_newton_struct_count != 1
+        if (not _same_object_sequence(emitter.emitted_newton_centers,
+                                      emitter.authorized_newton_centers)
+                or emitter.emitted_newton_struct_count != 1
                 or tuple(emitter.emitted_newton_struct_constructors)
                 != expected_constructors
                 or tuple(emitter.emitted_newton_members) != expected_members
