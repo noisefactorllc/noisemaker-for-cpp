@@ -17,10 +17,6 @@ SourceLocation location(const Token& token) {
   return token.location;
 }
 
-Value make_unary(char op, Value argument, SourceLocation loc) {
-  return Value::unary(op, std::move(argument), std::move(loc));
-}
-
 class Parser {
  public:
   explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
@@ -256,10 +252,10 @@ class Parser {
           throw DslError("write() requires a positional surface before _id", location(peek()));
         }
         const auto next_mode = named ? Call::ArgumentMode::named : Call::ArgumentMode::positional;
-        if (mode.has_value() && *mode != next_mode && name.lexeme != "midi" && name.lexeme != "audio") {
-          throw DslError("Cannot mix positional and named arguments", location(peek()));
-        }
-        mode = next_mode;
+        // Upstream's parseCall sets allowMixed = true for every call: keywords
+        // claim their own slots and positionals fill remaining unclaimed slots
+        // left to right.
+        mode = !mode.has_value() || *mode == next_mode ? next_mode : Call::ArgumentMode::mixed;
         CallArgument argument;
         if (named) {
           argument.name = identifier().lexeme;
@@ -302,6 +298,18 @@ class Parser {
     return result;
   }
 
+  // Upstream's parser evaluates arithmetic at parse time and requires numeric
+  // operands (toNumber in shaders/src/lang/parser.js). A value that is not a
+  // number fails here. The authority's primitive operands carry no location,
+  // so the operator's location reports them; a plain array (including a
+  // colour) has no location either. Structured nodes report their own.
+  static double to_number(const Value& value, const SourceLocation& operator_loc) {
+    if (value.kind == Value::Kind::number) return value.number();
+    const bool has_loc = value.kind != Value::Kind::string && value.kind != Value::Kind::boolean &&
+                         value.kind != Value::Kind::array && value.kind != Value::Kind::color;
+    throw DslError("Expected number", has_loc ? value.loc : operator_loc);
+  }
+
   Value value_expression(int min_precedence = 0) {
     Value left = value_unary();
     auto precedence = [](std::string_view op) {
@@ -312,16 +320,23 @@ class Parser {
     while (peek().type == TokenType::operator_token && precedence(peek().lexeme) >= min_precedence) {
       const Token operator_token = tokens_[current_++];
       Value right = value_expression(precedence(operator_token.lexeme) + 1);
-      left = Value::binary(operator_token.lexeme.front(), std::move(left), std::move(right),
-                           location(operator_token));
+      const double lhs = to_number(left, location(operator_token));
+      const double rhs = to_number(right, location(operator_token));
+      switch (operator_token.lexeme.front()) {
+        case '+': left = Value::number(lhs + rhs, location(operator_token)); break;
+        case '-': left = Value::number(lhs - rhs, location(operator_token)); break;
+        case '*': left = Value::number(lhs * rhs, location(operator_token)); break;
+        default: left = Value::number(lhs / rhs, location(operator_token)); break;
+      }
     }
     return left;
   }
 
   Value value_unary() {
-    if (match("-") || match("+")) {
+    if (match("+")) return value_unary();
+    if (match("-")) {
       const Token operator_token = previous();
-      return make_unary(operator_token.lexeme.front(), value_unary(), location(operator_token));
+      return Value::number(-to_number(value_unary(), location(operator_token)), location(operator_token));
     }
     return value_primary();
   }

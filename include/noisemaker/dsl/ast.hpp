@@ -130,7 +130,7 @@ struct CallArgument {
 };
 
 struct Call {
-  enum class ArgumentMode { none, positional, named };
+  enum class ArgumentMode { none, positional, named, mixed };
 
   std::string name;
   std::vector<CallArgument> arguments;

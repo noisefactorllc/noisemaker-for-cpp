@@ -45,7 +45,10 @@ TEST(dsl_parser_builds_precedence_unary_parentheses_and_vector_width) {
   REQUIRE(value.kind == Value::Kind::vector);
   REQUIRE(value.vector().width == 3);
   REQUIRE(value.vector().values.size() == 3);
-  REQUIRE(value.vector().values[0].kind == Value::Kind::binary);
+  // Upstream evaluates arithmetic at parse time and requires numeric operands,
+  // so the vector holds folded numbers, not operator nodes.
+  REQUIRE(value.vector().values[0].kind == Value::Kind::number);
+  REQUIRE(value.vector().values[0].number() == 13.0);
 }
 
 TEST(dsl_parser_preserves_vector_widths_and_expands_alpha_colors) {
@@ -63,15 +66,14 @@ TEST(dsl_parser_preserves_vector_widths_and_expands_alpha_colors) {
   REQUIRE(program.render->loc.column == 3);
 }
 
-TEST(dsl_parser_rejects_mixed_arguments_at_second_argument_location) {
-  try {
-    static_cast<void>(parse("search synth\nnoise(4, seed: 2)", "mixed.dsl"));
-  } catch (const DslError& error) {
-    REQUIRE(error.what() == std::string(
-                "mixed.dsl:2:10: Cannot mix positional and named arguments"));
-    return;
-  }
-  REQUIRE(false);
+TEST(dsl_parser_accepts_mixed_arguments_and_records_the_mode) {
+  // Upstream's parseCall sets allowMixed = true for every call: keywords
+  // claim their own slots and positionals fill remaining unclaimed slots.
+  const auto program = parse("search synth\nnoise(4, seed: 2)", "mixed.dsl");
+  const auto& call = std::get<noisemaker::dsl::Call>(program.chains[0].calls[0]);
+  REQUIRE(call.argument_mode == noisemaker::dsl::Call::ArgumentMode::mixed);
+  REQUIRE(call.arguments.size() == 2);
+  REQUIRE(call.arguments[1].name == "seed");
 }
 
 TEST(dsl_parser_accepts_named_read_forms_and_rejects_other_names) {
@@ -127,18 +129,22 @@ TEST(dsl_parser_rejects_arbitrarily_large_surface_suffix_with_dsl_error) {
 }
 
 TEST(dsl_parser_copies_nested_expression_values_independently) {
-  const auto program = parse("search synth\nsolid(1 + 2 * 3).write(o0)");
+  // Arithmetic folds at parse time now, so a nested vector of numbers stands
+  // in for the old operator tree: copies and moves stay independent.
+  const auto program = parse("search synth\nsolid(vec2(1 + 2 * 3, 4)).write(o0)");
   Value original = std::get<noisemaker::dsl::Call>(program.chains[0].calls[0]).arguments[0].value;
+  REQUIRE(original.kind == Value::Kind::vector);
+  REQUIRE(original.vector().values.size() == 2);
+  REQUIRE(original.vector().values[0].kind == Value::Kind::number);
+  REQUIRE(original.vector().values[0].number() == 7.0);
   Value copied = original;
-  auto& copied_binary = std::get<noisemaker::dsl::BinaryValue>(copied.data);
-  copied_binary.left->data = 9.0;
-  REQUIRE(std::get<noisemaker::dsl::BinaryValue>(original.data).left != copied_binary.left);
-  REQUIRE(std::get<double>(std::get<noisemaker::dsl::BinaryValue>(original.data).left->data) != 9.0);
+  std::get<double>(std::get<noisemaker::dsl::VectorValue>(copied.data).values[0].data) = 9.0;
+  REQUIRE(std::get<double>(original.vector().values[0].data) == 7.0);
 
   Value moved = std::move(copied);
-  auto& moved_binary = std::get<noisemaker::dsl::BinaryValue>(moved.data);
-  moved_binary.right->data = 11.0;
-  REQUIRE(std::get<double>(moved_binary.right->data) == 11.0);
+  std::get<double>(std::get<noisemaker::dsl::VectorValue>(moved.data).values[1].data) = 11.0;
+  REQUIRE(std::get<double>(moved.vector().values[1].data) == 11.0);
+  REQUIRE(std::get<double>(original.vector().values[1].data) == 4.0);
 }
 
 #ifdef NOISEMAKER_DSL_PARSER_ORACLE_MAIN
@@ -246,7 +252,8 @@ std::string value_json(const Value& value) {
 std::string call_json(const noisemaker::dsl::Call& call) {
   std::ostringstream out;
   const char* mode = call.argument_mode == noisemaker::dsl::Call::ArgumentMode::none ? "none" :
-                     call.argument_mode == noisemaker::dsl::Call::ArgumentMode::named ? "named" : "positional";
+                     call.argument_mode == noisemaker::dsl::Call::ArgumentMode::named ? "named" :
+                     call.argument_mode == noisemaker::dsl::Call::ArgumentMode::mixed ? "mixed" : "positional";
   out << "{\"kind\":\"Call\",\"name\":" << json_escape(call.name) << ",\"args\":[";
   for (std::size_t i = 0; i < call.arguments.size(); ++i) {
     if (i != 0) out << ',';

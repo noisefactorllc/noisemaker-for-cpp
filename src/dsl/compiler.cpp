@@ -334,13 +334,59 @@ struct ResolvedArgument { std::optional<std::string> name; PlanValue value; Sour
 // The authority's `let` bindings: a partial keeps its call unresolved (its
 // arguments resolve where it is called), an alias names an effect function,
 // and a value binding resolves its expression at its first use.
-struct Partial { Call call; std::size_t color_splat_limit = std::numeric_limits<std::size_t>::max(); };
+struct UnboundRef { std::string name; SourceLocation loc; };
+
+// Mirrors upstream validator.js substitute(clone(v.expr), [v.name]): the
+// unbound identifiers that survive declaration-time substitution, so partial
+// and call lets refuse direct and indirect cycles at declaration time.
+struct Partial {
+  Call call;
+  std::size_t color_splat_limit = std::numeric_limits<std::size_t>::max();
+  std::vector<std::vector<UnboundRef>> partial_positional;
+  std::map<std::string, std::vector<UnboundRef>> partial_named;
+  std::vector<UnboundRef> unbound_refs;
+};
 struct Alias { std::string name; };
 struct LazyValue {
   std::variant<Value, Call> expression;
   std::optional<PlanValue> value;
+  std::vector<UnboundRef> unbound_refs;
 };
 using InternalBinding = std::variant<LazyValue, Partial, Alias>;
+
+// Mirrors the authority's callArgsBySlot: positional arguments keep their
+// order; named arguments keep their first-occurrence order with the last
+// occurrence's value, so a duplicate keyword collapses to one entry.
+struct SlotArgs {
+  std::vector<const CallArgument*> positional;
+  std::vector<std::pair<std::string, const CallArgument*>> named;
+};
+
+SlotArgs call_args_by_slot(const Call& call) {
+  SlotArgs out;
+  std::map<std::string, std::size_t> index;
+  for (const auto& argument : call.arguments) {
+    if (!argument.name.has_value()) {
+      out.positional.push_back(&argument);
+      continue;
+    }
+    const auto found = index.find(*argument.name);
+    if (found == index.end()) {
+      index.emplace(*argument.name, out.named.size());
+      out.named.push_back({*argument.name, &argument});
+    } else {
+      out.named[found->second].second = &argument;
+    }
+  }
+  return out;
+}
+
+bool add_unique_ref(std::vector<UnboundRef>& refs, UnboundRef ref) {
+  for (const auto& item : refs) if (item.name == ref.name) return false;
+  refs.push_back(std::move(ref));
+  return true;
+}
+
 
 // The authority's CompileScope: the bindings of a program plus the compiler of
 // chain arguments. A chain in an argument compiles to its own chain that writes
@@ -392,19 +438,25 @@ PlanValue compile_oscillator(const Call& call, Scope& scope, int depth,
     value_error("Automation nesting exceeds the maximum depth of " + std::to_string(kMaxAutomationDepth), call.loc);
   }
   std::array<const Value*, kOscParamOrder.size()> fields{};
-  if (call.argument_mode == Call::ArgumentMode::named) {
-    for (const auto& argument : call.arguments) {
+  // Positional arguments fill the first unclaimed parameter slots left to
+  // right; named arguments claim their own slots and win over a positional
+  // that would fill the same slot.
+  std::vector<const Value*> positional;
+  for (const auto& argument : call.arguments) {
+    if (argument.name.has_value()) {
       const auto found = std::find(kOscParamOrder.begin(), kOscParamOrder.end(), *argument.name);
       if (found == kOscParamOrder.end()) {
         value_error("osc() unknown parameter '" + *argument.name + "'; valid: type, min, max, speed, offset, seed",
                     call.loc);
       }
       fields[static_cast<std::size_t>(found - kOscParamOrder.begin())] = &argument.value;
+    } else {
+      positional.push_back(&argument.value);
     }
-  } else {
-    for (std::size_t index = 0; index < call.arguments.size() && index < fields.size(); ++index) {
-      fields[index] = &call.arguments[index].value;
-    }
+  }
+  std::size_t positional_cursor = 0;
+  for (std::size_t slot = 0; slot < fields.size() && positional_cursor < positional.size(); ++slot) {
+    if (fields[slot] == nullptr) fields[slot] = positional[positional_cursor++];
   }
 
   int osc_type = 0;
@@ -457,6 +509,15 @@ PlanValue compile_inline_chain(const Chain& chain, Scope& scope) {
   scope.pending->push_back(graph::InlineChain{surface, std::move(compiled)});
   return PlanValue::surface_value(SurfaceReference::named(surface, 0, chain.loc));
 }
+
+// Collects the unbound identifiers of one node, declared before `evaluate` so
+// both walkers see each other.
+void collect_unbound_refs(const Value& node, Scope& scope,
+                          const std::vector<std::string>& resolving,
+                          bool throw_on_cycle, std::vector<UnboundRef>& out);
+std::vector<UnboundRef> collect_unbound_refs(const Call& call, Scope& scope,
+                                             const std::vector<std::string>& resolving,
+                                             bool throw_on_cycle);
 
 PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
                    const std::vector<std::string>& resolving) {
@@ -542,6 +603,120 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
     }
   }
   value_error("Unsupported DSL value", value.loc);
+}
+
+// Tracks the unbound identifiers that survive declaration-time substitution,
+// mirroring upstream validator.js substitute(clone(v.expr), [v.name]) so
+// partial and call lets refuse direct and indirect cycles at declaration time.
+// Plain arrays carry no refs, as the authority's array check returns early.
+void collect_unbound_refs(const Value& node, Scope& scope,
+                          const std::vector<std::string>& resolving,
+                          bool throw_on_cycle, std::vector<UnboundRef>& out) {
+  switch (node.kind) {
+    case Value::Kind::identifier: {
+      const std::string& name = node.identifier_value().name;
+      const auto found = std::find(resolving.begin(), resolving.end(), name);
+      if (found != resolving.end()) {
+        if (throw_on_cycle) {
+          std::string message = "Automation cycle detected: ";
+          for (auto it = found; it != resolving.end(); ++it) message += *it + " -> ";
+          throw DslError(message + name, node.loc, "S001");
+        }
+        return;
+      }
+      const auto bound = scope.bindings.find(name);
+      if (bound != scope.bindings.end()) {
+        std::vector<std::string> next = resolving;
+        next.push_back(name);
+        const std::vector<UnboundRef>* refs = nullptr;
+        if (const auto* partial = std::get_if<Partial>(&bound->second)) refs = &partial->unbound_refs;
+        else if (const auto* lazy = std::get_if<LazyValue>(&bound->second)) refs = &lazy->unbound_refs;
+        // Alias bindings carry no refs, as the authority's `?? []` says.
+        if (refs != nullptr) {
+          for (const auto& ref : *refs) {
+            collect_unbound_refs(Value::identifier(ref.name, {}, ref.loc), scope, next, throw_on_cycle, out);
+          }
+        }
+        return;
+      }
+      add_unique_ref(out, UnboundRef{name, node.loc});
+      return;
+    }
+    case Value::Kind::call:
+      {
+        std::vector<UnboundRef> refs = collect_unbound_refs(node.call(), scope, resolving, throw_on_cycle);
+        for (auto& ref : refs) add_unique_ref(out, std::move(ref));
+        return;
+      }
+    case Value::Kind::chain:
+      for (const auto& element : node.chain().calls) {
+        if (const auto* call = std::get_if<Call>(&element)) {
+          for (const auto& argument : call->arguments) {
+            collect_unbound_refs(argument.value, scope, resolving, throw_on_cycle, out);
+          }
+        }
+      }
+      return;
+    case Value::Kind::vector:
+      for (const auto& item : node.vector().values) collect_unbound_refs(item, scope, resolving, throw_on_cycle, out);
+      return;
+    case Value::Kind::unary:
+      collect_unbound_refs(*node.unary().argument, scope, resolving, throw_on_cycle, out);
+      return;
+    case Value::Kind::binary:
+      collect_unbound_refs(*node.binary().left, scope, resolving, throw_on_cycle, out);
+      collect_unbound_refs(*node.binary().right, scope, resolving, throw_on_cycle, out);
+      return;
+    default:
+      return;
+  }
+}
+
+std::vector<UnboundRef> collect_unbound_refs(const Value& node, Scope& scope,
+                                             const std::vector<std::string>& resolving,
+                                             bool throw_on_cycle) {
+  std::vector<UnboundRef> out;
+  collect_unbound_refs(node, scope, resolving, throw_on_cycle, out);
+  return out;
+}
+
+std::vector<UnboundRef> collect_unbound_refs(const Call& call, Scope& scope,
+                                             const std::vector<std::string>& resolving,
+                                             bool throw_on_cycle) {
+  std::vector<UnboundRef> out;
+  // Positional arguments first, then named ones in their first-occurrence
+  // order, with a duplicate keyword collapsed to its last occurrence.
+  const SlotArgs slots = call_args_by_slot(call);
+  for (const auto* argument : slots.positional) {
+    collect_unbound_refs(argument->value, scope, resolving, throw_on_cycle, out);
+  }
+  for (const auto& [name, argument] : slots.named) {
+    static_cast<void>(name);
+    collect_unbound_refs(argument->value, scope, resolving, throw_on_cycle, out);
+  }
+  return out;
+}
+
+std::vector<UnboundRef> resolve_ref_group(const std::vector<UnboundRef>& group, Scope& scope,
+                                          const std::vector<std::string>& resolving,
+                                          bool throw_on_cycle) {
+  std::vector<UnboundRef> out;
+  for (const auto& ref : group) {
+    collect_unbound_refs(Value::identifier(ref.name, {}, ref.loc), scope, resolving, throw_on_cycle, out);
+  }
+  return out;
+}
+
+std::vector<UnboundRef> flatten_partial_refs(const Partial& partial) {
+  std::vector<UnboundRef> refs;
+  for (const auto& group : partial.partial_positional) {
+    for (const auto& ref : group) add_unique_ref(refs, ref);
+  }
+  for (const auto& [name, group] : partial.partial_named) {
+    static_cast<void>(name);
+    for (const auto& ref : group) add_unique_ref(refs, ref);
+  }
+  return refs;
 }
 
 // Inspect aliases without evaluating an argument that might compile an inline chain.
@@ -656,20 +831,71 @@ Partial merge_partial(const Partial& stored, const Call& call) {
     return arg.name != "_id" && arg.name != "_skip";
   });
   for (const auto& arg : call.arguments) merge(arg);
-  if (!positional.empty() && earlier_keyword) {
+  // A call or a stored partial written with mixed forms keeps the mixed mode
+  // after the merge; a merged call keeps both forms without the written flag.
+  const bool written_mixed = stored.call.argument_mode == Call::ArgumentMode::mixed ||
+                             call.argument_mode == Call::ArgumentMode::mixed;
+  if (!positional.empty() && !written_mixed && earlier_keyword) {
     result.color_splat_limit = std::min(result.color_splat_limit, earlier_positionals);
   }
-  merged.argument_mode = positional.empty() ? Call::ArgumentMode::named : Call::ArgumentMode::positional;
+  merged.argument_mode = positional.empty() ? Call::ArgumentMode::named
+                        : written_mixed ? Call::ArgumentMode::mixed
+                        : Call::ArgumentMode::positional;
   merged.arguments = std::move(positional);
   merged.arguments.insert(merged.arguments.end(), named.begin(), named.end());
   return result;
 }
 
 void bind_effect_arguments(Call& call, const effects::EffectDefinition& definition,
-                           const Scope& scope, std::size_t color_splat_limit, bool merged) {
+                           const Scope& scope, std::size_t color_splat_limit, bool merged,
+                           bool mixed) {
   const auto& params = definition.parameters;
   std::vector<CallArgument> positional, named;
   for (auto& arg : call.arguments) (arg.name ? named : positional).push_back(std::move(arg));
+  if (mixed) {
+    // Keywords claim their own slots; positionals fill the remaining unclaimed
+    // slots left to right. Unknown keywords ride along after the bound slots.
+    std::vector<CallArgument> extra_named;
+    std::map<std::string, std::vector<CallArgument>> named_by_canonical;
+    for (auto& arg : named) {
+      const std::string canonical = canonical_name(definition, *arg.name);
+      const bool known = std::any_of(params.begin(), params.end(),
+                                     [&](const auto& parameter) { return parameter.name == canonical; });
+      if (!known) extra_named.push_back(std::move(arg));
+      else named_by_canonical[canonical].push_back(std::move(arg));
+    }
+    std::vector<CallArgument> bound;
+    std::size_t pos_cursor = 0;
+    const CallArgument* splat_arg = nullptr;
+    std::array<double, 3> splat_values{};
+    for (std::size_t i = 0; i < params.size(); ++i) {
+      const auto& param_name = params[i].name;
+      const bool from_keyword = named_by_canonical.contains(param_name);
+      if (pos_cursor < positional.size() && param_name == "r" && params[i].type != "color" &&
+          i + 2 < params.size() && params[i + 1].name == "g" && params[i + 2].name == "b") {
+        const auto& color = bound_expression(positional[pos_cursor].value, scope);
+        if (color.kind == Value::Kind::color && color.color_value().components.size() >= 3) {
+          splat_arg = &positional[pos_cursor++];
+          for (std::size_t c = 0; c < 3; ++c) splat_values[c] = color.color_value().components[c];
+        }
+      }
+      if (from_keyword) {
+        for (auto& arg : named_by_canonical[param_name]) bound.push_back(std::move(arg));
+      } else if (splat_arg != nullptr && (param_name == "r" || param_name == "g" || param_name == "b")) {
+        bound.push_back({param_name, Value::number(splat_values[param_name == "r" ? 0 : param_name == "g" ? 1 : 2], splat_arg->loc), splat_arg->loc});
+      } else if (pos_cursor < positional.size()) {
+        positional[pos_cursor].name = param_name;
+        bound.push_back(std::move(positional[pos_cursor++]));
+      }
+    }
+    if (pos_cursor < positional.size()) {
+      std::cerr << "Too many positional arguments for " << call.name << "(): '" << call.name
+                << "' takes " << params.size() << '\n';
+    }
+    for (auto& arg : extra_named) bound.push_back(std::move(arg));
+    call.arguments = std::move(bound);
+    return;
+  }
   if (positional.size() > params.size()) {
     std::cerr << "Too many positional arguments for " << call.name << "(): '" << call.name
               << "' takes " << params.size() << '\n';
@@ -801,7 +1027,8 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     const bool is_read = call.name == "read" || call.name == "read3d";
     std::optional<std::string> id;
     bool skip = false;
-    const bool merged = call.argument_mode == Call::ArgumentMode::positional &&
+    const bool mixed_mode = call.argument_mode == Call::ArgumentMode::mixed;
+    const bool merged = !mixed_mode && call.argument_mode == Call::ArgumentMode::positional &&
         std::any_of(call.arguments.begin(), call.arguments.end(), [](const auto& arg) { return arg.name.has_value(); });
     std::erase_if(call.arguments, [&](const auto& arg) {
       if (arg.name == "_id") {
@@ -817,7 +1044,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     });
     const std::vector<std::string> namespaces = call.name_space.has_value() ? std::vector<std::string>{*call.name_space} : scope.search;
     const auto* definition = scope.registry->resolve(call.name, namespaces);
-    if (definition) bind_effect_arguments(call, *definition, scope, color_splat_limit, merged);
+    if (definition) bind_effect_arguments(call, *definition, scope, color_splat_limit, merged, mixed_mode);
     // Chain arguments compile while the arguments resolve; they belong to this call.
     std::vector<graph::InlineChain> inline_chains;
     auto* const outer_pending = scope.pending;
@@ -970,20 +1197,62 @@ std::optional<InternalBinding> alias_binding(const Value& value, const Scope& sc
 void declare_binding(const Binding& binding, Scope& scope) {
   if (const auto* call = std::get_if<Call>(&binding.value)) {
     if (call->name != "osc" && !unsupported_input_name(call->name)) {
-      Partial partial{*call};
+      // Other partial arguments keep their existing use-site resolution, but
+      // their unbound identifiers are tracked now, so declaration-time cycles
+      // are refused as the authority refuses them.
+      const std::vector<std::string> resolving{binding.name};
+      const SlotArgs slots = call_args_by_slot(*call);
+      std::vector<std::vector<UnboundRef>> own_positional;
+      std::map<std::string, std::vector<UnboundRef>> own_named;
+      for (const auto* argument : slots.positional) {
+        own_positional.push_back(collect_unbound_refs(argument->value, scope, resolving, true));
+      }
+      for (const auto& [name, argument] : slots.named) {
+        own_named[name] = collect_unbound_refs(argument->value, scope, resolving, true);
+      }
+      Partial partial;
+      partial.call = *call;
       capture_call_colors(partial.call, scope);
       const auto previous = scope.bindings.find(partial.call.name);
       if (previous != scope.bindings.end()) {
-        if (const auto* stored = std::get_if<Partial>(&previous->second)) partial = merge_partial(*stored, partial.call);
-        else if (const auto* alias = std::get_if<Alias>(&previous->second)) partial.call.name = alias->name;
+        if (const auto* stored = std::get_if<Partial>(&previous->second)) {
+          partial = merge_partial(*stored, partial.call);
+          // The merged partial keeps the stored groups, then its own groups;
+          // a same-name own entry replaces the stored one.
+          partial.partial_positional = stored->partial_positional;
+          for (auto& group : own_positional) partial.partial_positional.push_back(std::move(group));
+          partial.partial_named = stored->partial_named;
+          for (auto& [name, group] : own_named) partial.partial_named[name] = std::move(group);
+        } else if (const auto* alias = std::get_if<Alias>(&previous->second)) {
+          partial.call.name = alias->name;
+          partial.partial_positional = std::move(own_positional);
+          partial.partial_named = std::move(own_named);
+        }
+      } else {
+        // A fresh partial keeps its own argument refs, so a later declaration
+        // that walks them refuses an indirect cycle at declaration time.
+        partial.partial_positional = std::move(own_positional);
+        partial.partial_named = std::move(own_named);
       }
+      partial.unbound_refs = flatten_partial_refs(partial);
       scope.bindings.insert_or_assign(binding.name, std::move(partial));
       return;
     }
   } else {
     const auto& value = std::get<Value>(binding.value);
     if (auto alias = alias_binding(value, scope); alias.has_value()) {
-      scope.bindings.insert_or_assign(binding.name, std::move(*alias));
+      if (auto* partial = std::get_if<Partial>(&*alias)) {
+        // An alias of a partial resolves the partial's own argument refs under
+        // the new name, so an indirect cycle is refused at declaration time.
+        std::vector<std::string> resolving{binding.name, value.identifier_value().name};
+        Partial resolved = std::move(*partial);
+        for (auto& group : resolved.partial_positional) group = resolve_ref_group(group, scope, resolving, true);
+        for (auto& [name, group] : resolved.partial_named) group = resolve_ref_group(group, scope, resolving, true);
+        resolved.unbound_refs = flatten_partial_refs(resolved);
+        scope.bindings.insert_or_assign(binding.name, std::move(resolved));
+      } else {
+        scope.bindings.insert_or_assign(binding.name, std::move(*alias));
+      }
       return;
     }
     if (value.kind == Value::Kind::identifier) {
@@ -994,9 +1263,15 @@ void declare_binding(const Binding& binding, Scope& scope) {
       }
     }
   }
-  LazyValue lazy{binding.value, std::nullopt};
-  if (auto* value = std::get_if<Value>(&lazy.expression)) capture_hex_colors(*value, scope);
-  else capture_call_colors(std::get<Call>(lazy.expression), scope);
+  LazyValue lazy{binding.value, std::nullopt, {}};
+  if (auto* value = std::get_if<Value>(&lazy.expression)) {
+    lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, false);
+    capture_hex_colors(*value, scope);
+  } else {
+    auto& call = std::get<Call>(lazy.expression);
+    lazy.unbound_refs = collect_unbound_refs(call, scope, {binding.name}, false);
+    capture_call_colors(call, scope);
+  }
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
 }
 
