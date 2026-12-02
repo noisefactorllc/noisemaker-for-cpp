@@ -641,6 +641,14 @@ TEST(dsl_compiler_snapshot_authenticates_every_scatter_contract_field) {
   rejects([](auto& scatter) { scatter.outputs[0].cpp_type = "changed"; });
 }
 
+// GAP-097. The pinned reference compiler (noisemaker, as recorded in the issue
+// 74 evidence: REF ridges=true / channel=Infinity / channel=null / index=Infinity
+// lines) evaluates a bool parameter from a Number argument with `value !== 0`,
+// passes a direct non-finite Number through member/palette validation, and
+// resolves a `let`-bound non-finite Number to its JSON-serialized form (null,
+// with -0 becoming 0). The port matched float/int handling this way and must
+// not throw DslError on these arguments either.
+
 TEST(dsl_compiler_coerces_non_finite_bool_arguments_with_value_not_zero) {
   for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
     const auto direct = catalog_plan(std::string("search synth\nnoise(ridges: ") + value + ").write(o0)\nrender(o0)\n");

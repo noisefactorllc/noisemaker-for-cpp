@@ -30,7 +30,7 @@ else:
 
 
 SCHEMA = 1
-REVISION = "015fd5e2e1c1d19de8a531f073ef4d8483929848"
+REVISION = "fbfd91bafd522b2c0abd9de4baff8b091a97afd7"
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _CORPUS_RELATIVE = pathlib.PurePosixPath("tools/glslcpp/corpus") / REVISION
 _ADAPTERS = frozenset({
