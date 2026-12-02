@@ -12,7 +12,6 @@ from tools.glslcpp import generate_typed_slice
 from tools.glslcpp import emit_typed_cpp
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
-from tests.gate import full_run_only
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -30,7 +29,6 @@ def _program():
 
 
 class NewtonEmitterLoweringTests(unittest.TestCase):
-    @full_run_only
     def test_poi_offsets_materialize_before_center_addition(self):
         # CPU 1627e68050f498a4a5ecdaa03f5e18291f0eaf25, canonicalFactory272:
         # each vec2(centerHi/LoX, centerHi/LoY) is a Float32Array before
