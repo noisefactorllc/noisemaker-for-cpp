@@ -24,27 +24,29 @@ from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.benchmark.corpus_lane import JS_RUNNER, record_flags, resolve_cpu_root, resolve_driver
 
 PROGRAMS = {
+    # GAP-100 makes a bare-name first positional a call to an effect named osc,
+    # so every nested automation osc() carries an explicit `type:` keyword.
     "pattern-mixed": (
         "search synth\n"
-        "pattern(scale: osc(sine, 0.2, 0.8, 2, 0.1, 7), "
-        "rotation: osc(type: tri, speed: osc(noise, 0.25, 0.75)), type: osc(square)).write(o0)\n"
+        "pattern(scale: osc(type: sine, 0.2, 0.8, 2, 0.1, 7), "
+        "rotation: osc(type: tri, speed: osc(type: noise, 0.25, 0.75)), type: osc(type: square)).write(o0)\n"
         "render(o0)\n"),
     "pattern-noise2d": (
         "search synth\n"
-        "pattern(speed: osc(noise2d, 0, 1, 1.5, 0, 42), "
-        "thickness: osc(sawInv, 0.1, 0.9, -3, 0.5)).write(o0)\nrender(o0)\n"),
+        "pattern(speed: osc(type: noise2d, 0, 1, 1.5, 0, 42), "
+        "thickness: osc(type: sawInv, 0.1, 0.9, -3, 0.5)).write(o0)\nrender(o0)\n"),
     "pattern-bound-nested": (
         "search synth\n"
-        "let wobble = osc(saw, 0, 1, osc(tri, 0.1, 0.4, 2), 0.25, 9)\n"
-        "pattern(scale: wobble, smoothness: osc(noise1d, 0.3, 0.6, 1, 0, 5), "
-        "skew: osc(type: oscKind.square, min: osc(sine), max: 1, speed: 4, offset: -0.3)).write(o0)\n"
+        "let wobble = osc(saw, 0, 1, osc(type: tri, 0.1, 0.4, 2), 0.25, 9)\n"
+        "pattern(scale: wobble, smoothness: osc(type: noise1d, 0.3, 0.6, 1, 0, 5), "
+        "skew: osc(type: oscKind.square, min: osc(type: sine), max: 1, speed: 4, offset: -0.3)).write(o0)\n"
         "render(o0)\n"),
 }
 TIMES = (0.0, 0.37, 0.91)
-# synth/noise `octaves` is an int without choices: the authority binds the
-# fractional resolved value, which the typed kernel's int32 cannot represent.
-REFUSED = ("search synth\nnoise(octaves: osc(sine, 0, 1, 1)).write(o0)\nrender(o0)\n", 0.37,
-           "octaves: expected int32")
+# GAP-100 turns a non-oscillator osc() argument into the parameter's default
+# with an S002 warning in both lanes, so the former int32-refusal case is now a
+# byte-parity render: `octaves` binds its default in JS and C++ alike.
+REFUSED = ("search synth\nnoise(octaves: osc(sine, 0, 1, 1)).write(o0)\nrender(o0)\n", 0.37, None)
 
 
 def _record(source: str, time: float) -> dict:
@@ -96,16 +98,17 @@ class OscAutomationParityTest(_BothLanes, unittest.TestCase):
                                              (scratch / f"cpp.{suffix}").read_bytes(), suffix)
 
     def test_fractional_int_without_choices_is_refused_not_approximated(self) -> None:
-        source, time, detail = REFUSED
-        with tempfile.TemporaryDirectory(prefix="noisemaker-osc-refusal-") as temporary:
+        # GAP-100 removed the refusal: a non-oscillator osc() argument binds the
+        # parameter default in both lanes, so this asserts byte parity instead.
+        source, time, _detail = REFUSED
+        with tempfile.TemporaryDirectory(prefix="noisemaker-osc-parity-") as temporary:
             scratch = pathlib.Path(temporary)
             js, cpp = self._render(scratch, source, time)
             self.assertEqual(0, js.returncode, js.stderr)
-            self.assertEqual(4, cpp.returncode, cpp.stdout + cpp.stderr)
-            # A refusal is reported as the driver's structured stdout document.
-            metadata = json.loads(cpp.stdout)
-            self.assertEqual("refused", metadata["status"])
-            self.assertEqual(detail, metadata["detail"])
+            self.assertEqual(0, cpp.returncode, cpp.stdout + cpp.stderr)
+            for suffix in ("f32", "rgba8"):
+                self.assertEqual((scratch / f"js.{suffix}").read_bytes(),
+                                 (scratch / f"cpp.{suffix}").read_bytes(), suffix)
 
 
 class UnsupportedRealtimeInputTest(unittest.TestCase):
