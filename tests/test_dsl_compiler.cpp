@@ -215,6 +215,22 @@ TEST(dsl_compiler_ignores_invalid_id_expressions_and_enforces_io_argument_forms)
   REQUIRE(param_value(effect_step(plan.chains[0],1),"tex").surface.name == "o1");
 }
 
+TEST(dsl_compiler_binds_let_variables_named_like_object_prototype_properties) {
+  // Lexer keyword lookup is limited to own keyword names, so a lexeme named
+  // like an Object prototype property lexes as an identifier and binds as a
+  // let variable.
+  auto noise = effect("noise");
+  noisemaker::effects::ParameterDefinition scale;
+  scale.name = "scale";
+  scale.type = "float";
+  scale.default_value = noisemaker::effects::Value::number_value(4.0);
+  noise.parameters.push_back(scale);
+  noisemaker::effects::EffectRegistry registry({noise});
+  const auto plan = noisemaker::dsl::compile(
+      "search fixture\nlet constructor = 2\nnoise(scale: constructor).write(o0)\nrender(o0)\n", registry);
+  REQUIRE(param_value(std::get<noisemaker::graph::EffectStep>(plan.chains[0].steps[0]), "scale").number == 2.0);
+}
+
 TEST(dsl_compiler_binds_stable_lists_discards_unused_expressions_and_captures_hex_colors) {
   for (std::string call : {"solid(color:[1,0.25,0.5,],)", "solid([1,0.25,0.5,/*end*/],)",
                             "solid(color:vec3(1,0.25,0.5,),)"}) {
