@@ -9,7 +9,7 @@ const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
 const COMPATIBILITY = path.join(ROOT, 'src/effects/generated/backend_compatibility.json')
 const PROVENANCE = path.join(ROOT, 'src/effects/generated/effect_catalog.provenance.json')
 const TYPED_MANIFEST = path.join(ROOT, 'src/typed_generated/typed_manifest.json')
-const BACKEND_SHA256 = 'cfc53b4bd8a9611a00a09fbed9809952581d3ec4a87550a5baa833e2a5df83c3'
+const BACKEND_SHA256 = '82249da9bf13ab2e4d06b8981d06c383b085047018d9c0ccac6abd159778f857'
 
 function usage(message) {
   if (message) console.error(`generate_executable_corpus: ${message}`)

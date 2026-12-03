@@ -929,21 +929,21 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
     throw std::invalid_argument("Production catalog requires the generated singleton");
   if (provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
-      provenance_.corpus_revision != "fbfd91bafd522b2c0abd9de4baff8b091a97afd7" ||
-      provenance_.generated_payload_sha256 != "b868aa98f9649f83af17ac599735bb99f2d4bd4d205c6d6809651e65b17ae808" ||
+      provenance_.corpus_revision != "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9" ||
+      provenance_.generated_payload_sha256 != "f45379ff2b367e5faee2fb49825095756721d82822336e032168679b36b796e7" ||
       provenance_.normalized_record_stream_sha256 != "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" ||
-      provenance_.compatibility_sha256 != "cfc53b4bd8a9611a00a09fbed9809952581d3ec4a87550a5baa833e2a5df83c3" ||
-      provenance_.cpu_behavioral_lock != "49c019d6ab33b93a9cc35177bfdb0f9efd08b904dd330b9cc8da00dece24c1ed" ||
+      provenance_.compatibility_sha256 != "82249da9bf13ab2e4d06b8981d06c383b085047018d9c0ccac6abd159778f857" ||
+      provenance_.cpu_behavioral_lock != "a012a07fe7cf5eda4d1e1d310d48fa314299c302f89e21e328ba9c69f24c0802" ||
       provenance_.cpu_behavioral_file_count != 98 ||
-      provenance_.cpu_revision != "49c019d6ab33b93a9cc35177bfdb0f9efd08b904dd330b9cc8da00dece24c1ed" ||
-      provenance_.source_lock_sha256 != "1f1a94b55a2b819b1062bdf682cb13bb20478985ede73bd00ba9208541896b6e" ||
+      provenance_.cpu_revision != "a012a07fe7cf5eda4d1e1d310d48fa314299c302f89e21e328ba9c69f24c0802" ||
+      provenance_.source_lock_sha256 != "ce17ee97dd5d4ec741851a6a3919719a7822757bc3c90d0042059e23e7f7cb5d" ||
       provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
       provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
-      provenance_.cpu_source_lock_sha256 != "c924fa013d6e214be6ac698b7e4aeebcf3bafd82234d7f19a99d10b8a7a8621f" ||
-      provenance_.upstream_revision != "fbfd91bafd522b2c0abd9de4baff8b091a97afd7" ||
-      provenance_.upstream_tree != "b3531cb8b70019d5c1c3a8281a312b5d7b635f01" ||
-      provenance_.upstream_package_sha256 != "fa18c63ab7b8569a1683338a51121a83e0d0ceccbaaa2e614c18b48e392d1e6e" ||
-      provenance_.upstream_package_lock_sha256 != "53e1dcf748c0a5ec19823353a29594fca2b16e6597e43d321a48f51b8595dbd8" ||
+      provenance_.cpu_source_lock_sha256 != "ee6e43c54c6220972310164cad69ffd554abccaa2f69585b5b1419f9dd3a9282" ||
+      provenance_.upstream_revision != "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9" ||
+      provenance_.upstream_tree != "8f4de76d4403b820a647f41e2459eee50a787d00" ||
+      provenance_.upstream_package_sha256 != "cd9ba832a08ef4558ecc781092c40eee0d444a8d0900f045ab30df6e8eb98869" ||
+      provenance_.upstream_package_lock_sha256 != "b7aa419cfd1b161e86cd6eb5708f02d959aa354e4c511463ec9a57da9a9d39cb" ||
       provenance_.first_effect_id != "classicNoisedeck/bitEffects" || provenance_.last_effect_id != "synth3d/shape3d")
     throw std::invalid_argument("Production catalog provenance authentication failed");
   manifest_backed_ = true;

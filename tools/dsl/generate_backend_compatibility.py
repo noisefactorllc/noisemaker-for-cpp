@@ -61,13 +61,13 @@ from tools.glslcpp.frontend.semantic import analyze_program
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "src/effects/generated/backend_compatibility.json"
-UPSTREAM_REVISION = "fbfd91bafd522b2c0abd9de4baff8b091a97afd7"
-UPSTREAM_TREE = "b3531cb8b70019d5c1c3a8281a312b5d7b635f01"
-SOURCE_LOCK_SHA256 = "1f1a94b55a2b819b1062bdf682cb13bb20478985ede73bd00ba9208541896b6e"
+UPSTREAM_REVISION = "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9"
+UPSTREAM_TREE = "8f4de76d4403b820a647f41e2459eee50a787d00"
+SOURCE_LOCK_SHA256 = "ce17ee97dd5d4ec741851a6a3919719a7822757bc3c90d0042059e23e7f7cb5d"
 CPU_PACKAGE_SHA256 = "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807"
 CPU_LOCK_SHA256 = "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d"
-UPSTREAM_PACKAGE_SHA256 = "fa18c63ab7b8569a1683338a51121a83e0d0ceccbaaa2e614c18b48e392d1e6e"
-UPSTREAM_LOCK_SHA256 = "53e1dcf748c0a5ec19823353a29594fca2b16e6597e43d321a48f51b8595dbd8"
+UPSTREAM_PACKAGE_SHA256 = "cd9ba832a08ef4558ecc781092c40eee0d444a8d0900f045ab30df6e8eb98869"
+UPSTREAM_LOCK_SHA256 = "b7aa419cfd1b161e86cd6eb5708f02d959aa354e4c511463ec9a57da9a9d39cb"
 CORPUS_REVISION = check_corpus.REVISION
 SCATTER_KEY = "filter/wormhole:deposit"
 # Particle-family deposit programs executed through registered C++ scatter
