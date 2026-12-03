@@ -327,7 +327,7 @@ class DefineEnablingContextTest(unittest.TestCase):
     """Isolated define cases hold the parameter values that switch the define on."""
 
     # Each of these renders the same bytes for every value at the effect's
-    # defaults (GAP-006), so its isolated cases need an enabling context.
+    # defaults, so its isolated cases need an enabling context.
     DEFAULT_DISABLED = {
         ("classicNoisedeck/bitEffects", "colorScheme"), ("classicNoisedeck/bitEffects", "formula"),
         ("classicNoisedeck/bitEffects", "interp"), ("classicNoisedeck/cellRefract", "kernel"),

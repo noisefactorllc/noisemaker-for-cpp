@@ -705,8 +705,8 @@ TEST(dsl_compiler_snapshot_authenticates_every_scatter_contract_field) {
   rejects([](auto& scatter) { scatter.outputs[0].cpp_type = "changed"; });
 }
 
-// GAP-097. The pinned reference compiler (noisemaker, as recorded in the issue
-// 74 evidence: REF ridges=true / channel=Infinity / channel=null / index=Infinity
+// The pinned reference compiler (noisemaker, as recorded in its reference
+// evidence: REF ridges=true / channel=Infinity / channel=null / index=Infinity
 // lines) evaluates a bool parameter from a Number argument with `value !== 0`,
 // passes a direct non-finite Number through member/palette validation, and
 // resolves a `let`-bound non-finite Number to its JSON-serialized form (null,

@@ -24,8 +24,9 @@ from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.benchmark.corpus_lane import JS_RUNNER, record_flags, resolve_cpu_root, resolve_driver
 
 PROGRAMS = {
-    # GAP-100 makes a bare-name first positional a call to an effect named osc,
-    # so every nested automation osc() carries an explicit `type:` keyword.
+    # The authority treats a bare-name first positional as a call to an effect
+    # named osc, so every nested automation osc() carries an explicit `type:`
+    # keyword.
     "pattern-mixed": (
         "search synth\n"
         "pattern(scale: osc(type: sine, 0.2, 0.8, 2, 0.1, 7), "
@@ -43,9 +44,9 @@ PROGRAMS = {
         "render(o0)\n"),
 }
 TIMES = (0.0, 0.37, 0.91)
-# GAP-100 turns a non-oscillator osc() argument into the parameter's default
-# with an S002 warning in both lanes, so the former int32-refusal case is now a
-# byte-parity render: `octaves` binds its default in JS and C++ alike.
+# The authority binds a non-oscillator osc() argument to the parameter's
+# default with an S002 warning in both lanes, so the former int32-refusal case
+# is now a byte-parity render: `octaves` binds its default in JS and C++ alike.
 REFUSED = ("search synth\nnoise(octaves: osc(sine, 0, 1, 1)).write(o0)\nrender(o0)\n", 0.37, None)
 
 
@@ -98,8 +99,9 @@ class OscAutomationParityTest(_BothLanes, unittest.TestCase):
                                              (scratch / f"cpp.{suffix}").read_bytes(), suffix)
 
     def test_fractional_int_without_choices_is_refused_not_approximated(self) -> None:
-        # GAP-100 removed the refusal: a non-oscillator osc() argument binds the
-        # parameter default in both lanes, so this asserts byte parity instead.
+        # The authority no longer refuses this input: a non-oscillator osc()
+        # argument binds the parameter default in both lanes, so this asserts
+        # byte parity instead.
         source, time, _detail = REFUSED
         with tempfile.TemporaryDirectory(prefix="noisemaker-osc-parity-") as temporary:
             scratch = pathlib.Path(temporary)
