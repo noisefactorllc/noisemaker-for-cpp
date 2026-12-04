@@ -61,6 +61,36 @@ TEST(scatter_points_render_direct_call_matches_js_oracle_flat_view) {
   }
 }
 
+// action-2 particle-family contract: repeated deposit calls accumulate into
+// nonzero state exactly as the JS adapter does (points-deposit.js adds each
+// pass into the destination), so a second identical call doubles every
+// recorded component exactly in float32 (dyadic values, no rounding).
+TEST(scatter_points_render_repeated_call_accumulates_nonzero_state) {
+  const std::vector<std::uint32_t> xyz_bits{0x3f000000, 0x3f000000, 0x00000000, 0x3f800000};
+  const std::vector<std::uint32_t> rgba_bits{0x3f800000, 0x3f000000, 0x3e800000, 0x3f800000};
+  std::vector<std::uint32_t> dest_bits(64, 0x00000000);
+  std::vector<std::uint32_t> expected_bits(64, 0x00000000);
+  expected_bits[24] = 0x40000000;
+  expected_bits[25] = 0x3f800000;
+  expected_bits[26] = 0x3f000000;
+  expected_bits[27] = 0x40000000;
+
+  noisemaker::Surface xyz_tex(1, 1, bits_to_floats(xyz_bits));
+  noisemaker::Surface rgba_tex(1, 1, bits_to_floats(rgba_bits));
+  noisemaker::Surface destination(4, 4, bits_to_floats(dest_bits));
+  noisemaker::scatter::points_render::Uniforms uniforms;
+  uniforms.density = 100;
+  uniforms.view_mode = 0;
+  uniforms.view_scale = 1;
+
+  REQUIRE(noisemaker::scatter::points_render::run_deposit(xyz_tex, rgba_tex, uniforms, destination) == 1U);
+  REQUIRE(noisemaker::scatter::points_render::run_deposit(xyz_tex, rgba_tex, uniforms, destination) == 1U);
+  const auto got = destination.data();
+  for (std::size_t i = 0; i < expected_bits.size(); ++i) {
+    REQUIRE(noisemaker::float_bits_to_uint(got[i]) == expected_bits[i]);
+  }
+}
+
 // oracle case index 1: pos.w = 0.1 < 0.5 -- dead, skip entirely.
 TEST(scatter_points_render_direct_call_skips_dead_agent) {
   const std::vector<std::uint32_t> xyz_bits{0x3f000000, 0x3f000000, 0x00000000, 0x3dcccccd};
