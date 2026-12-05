@@ -12,17 +12,17 @@ ROTATE_KEY = "filter/rotate:rot"
 
 _RAW_BYTES = 1197
 _RAW_SHA256 = "c23e8462e8240f25a715fa3eb05e567269c8d410d27943ba346ebccdd0de1f8f"
-_NORMALIZED_BYTES = 964
-_NORMALIZED_SHA256 = "e0e2b723289b08cbfcd6f1fc0a8481869e674de3cfedc0ec5df6d96f64748bb5"
-_FUNCTIONS_SHA256 = "f5b9f47764c12f05a55925aaca0cf99027ef0b78f67d0122df657f068ba23d56"
-_WHOLE_SHA256 = "3e4312d4c94a8d8b207aa351f8974f417cb5acd63d45a70b1f4a8e606ed2e1b6"
-_INTERFACE_SHA256 = "bfdeb36f89cb3dd84ec4339564e5d830f0f18c9f011d4b563f3cca45973e28df"
-_PROFILE_SHA256 = "2cfd54eca913518997b359a75e179eb45a323bf50c635b8d2d70874a1dfec76c"
+_NORMALIZED_BYTES = 991
+_NORMALIZED_SHA256 = "5accbed7641359641ab5454fe6bd7387f50eddccdba535cedc682aeb4d8a353a"
+_FUNCTIONS_SHA256 = "1ee8598c292c871e30f05703e5bb9a26489444cf22c076f6bf09bd1440448a53"
+_WHOLE_SHA256 = "c97089c5650e4e53777874b3361a2170a50752ca56bef1d1c60b9c92a55a83d9"
+_INTERFACE_SHA256 = "7fec47e88076782bb51667c13552c10560af4de0a60168c753f5ffc0d6bf0b15"
+_PROFILE_SHA256 = "79f8e67ebb2ee8e9fdc6ef4162c80d05f975c8c160de064faf4d2b1c23d5824e"
 _HELPER_SIGNATURE_SHA256 = "a04f91d3f994b30e78f97d04ca5b572c1a94425c25150c6af69345ec8119fd8f"
 _HELPER_SHA256 = "f88f6345a607d84afbe28d4859e3afd70f0c75c0c0e51e4de42cc7f1e2051006"
 _CONSTRUCTOR_SHA256 = "e663648e5aadc5bbaf20fe171459a9a64e2deb713a46665e63e3a6c08d416796"
-_CALL_SHA256 = "5328e90c21b68b353d8c9ab9caf2a1f3ba59d9de557d72729978670f851ff1b1"
-_PARENT_SHA256 = "4e166653131410b87db5123dfe23746cd54e3096b4728e7ea22cd908607d766f"
+_CALL_SHA256 = "3e87a2365ff50e80cd343c269bf4be219e70a96fec144dcec7c0e719c5a6986d"
+_PARENT_SHA256 = "8300a8e7a8519949ad1614fe681fd6feab24a39b031e577a0f00dba1fce5f190"
 _CHILDREN = (
     ("id", "float", None, 17, None, "17:17-17:18",
      "75c1efb26380f681fdb7d200802991dd855d454356d3f0ee1ad70c8bf84b47c3"),
@@ -88,9 +88,9 @@ def _profile_tuple() -> tuple[object, ...]:
         (10, "rotate2D", _HELPER_SIGNATURE_SHA256, _HELPER_SHA256,
          "14:1-18:2", 3),
         ((2, "e0", 0), "17:12-17:29", _CONSTRUCTOR_SHA256, _CHILDREN),
-        ((8, "e0", 0, 1, 0), "35:10-35:40", _CALL_SHA256, 10,
+        ((8, "e0", 0, 1, 0), "35:10-35:67", _CALL_SHA256, 10,
          "binary", 0, _PARENT_SHA256),
-        ((8, "e0", 0, 1), "35:10-35:45", _PARENT_SHA256, "*",
+        ((8, "e0", 0, 1), "35:10-35:72", _PARENT_SHA256, "*",
          ("mat2", "vec2")),
     )
 
@@ -150,8 +150,8 @@ def authenticate_rotate_mat2_return(
     if ((main.id, main.name, main.return_type.display(), len(main.parameters),
          len(main.body), _sha(main.signature), _sha(main), _span(main))
             != (9, "main", "void", 0, 13,
-                "376c8ad924b449a468dbc7277a4ad97d9539a2e42c44eb40cbd54d28e153e8aa",
-                "0b677d94fa375cae65644c2daedcfb15572e54ecf496b6904d3256a62456fbc4",
+                "b6a12b2300dcd2025532000248e71f68797da08fafd2aa31fed0df80510f1296",
+                "6b78c23cbc6650551599d7c494dac80bd4028857ea400ffe373975b87e4b6891",
                 "20:1-52:2")
             or (helper.id, helper.name, helper.return_type.display(),
                 len(helper.parameters), len(helper.body), _sha(helper.signature),
@@ -203,13 +203,13 @@ def authenticate_rotate_mat2_return(
     if (parent.kind != "binary" or parent.operator != "*"
             or parent.type.display() != "vec2" or len(parent.children) != 2
             or tuple(child.type.display() for child in parent.children)
-            != ("mat2", "vec2") or _span(parent) != "35:10-35:45"
+            != ("mat2", "vec2") or _span(parent) != "35:10-35:72"
             or _sha(parent) != _PARENT_SHA256 or parent.children[0] is not call
             or call.kind != "call" or call.signature_id != helper.signature.id
-            or call.type.display() != "mat2" or _span(call) != "35:10-35:40"
+            or call.type.display() != "mat2" or _span(call) != "35:10-35:67"
             or _sha(call) != _CALL_SHA256 or len(call.children) != 1
             or _sha(call.children[0])
-            != "7f64717ca093bb2c2aee8f6826280dda7416010622ee6fac942d8148852406a0"):
+            != "43579cb866c52c7240a34539619648e1f240482f2af2474a62d482a892c714ca"):
         raise _fail("matrix helper call or direct parent mismatch")
     matrix_values: list[tuple[TypedFunction, TypedExpression]] = []
     calls: list[TypedExpression] = []

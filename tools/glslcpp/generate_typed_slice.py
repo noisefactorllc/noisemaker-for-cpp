@@ -318,6 +318,8 @@ if __package__ in (None, ""):
         dynamic_frame_contract,
         is_dynamic_program,
         transform_source as transform_noise_source)
+    from tools.glslcpp.frontend.metal_parity_source import (
+        METAL_LOWERED_KEYS, transform_metal_lowered_source)
     from tools.glslcpp.frontend.dynamic_define_hoist import (
         transform_source as transform_generic_dynamic_source)
     from tools.glslcpp.frontend.testpattern_profile import (
@@ -799,6 +801,8 @@ else:
         dynamic_frame_contract,
         is_dynamic_program,
         transform_source as transform_noise_source)
+    from .frontend.metal_parity_source import (
+        METAL_LOWERED_KEYS, transform_metal_lowered_source)
     from .frontend.dynamic_define_hoist import (
         transform_source as transform_generic_dynamic_source)
     from .frontend.testpattern_profile import (
@@ -10396,7 +10400,8 @@ def generate_outputs(repository: pathlib.Path = _ROOT) -> dict[str, bytes]:
                                   f"the typed slice's own declared defines")
         parse_source = (transform_noise_source(source, key) if dynamic_noise
                         else transform_generic_dynamic_source(source, key) if dynamic_generic
-                        else source)
+                        else transform_metal_lowered_source(source, key)
+                        if key in METAL_LOWERED_KEYS else source)
         dynamic_defines = (NOISE_DYNAMIC_DEFINES if dynamic_noise
                            else GENERIC_DYNAMIC_DEFINE_TYPES[key] if dynamic_generic
                            else declared_defines)
@@ -10404,7 +10409,7 @@ def generate_outputs(repository: pathlib.Path = _ROOT) -> dict[str, bytes]:
         # Keep the immutable authority bytes distinct from the normalized
         # source transform.  The transform is line-preserving, so parser spans
         # continue to refer to the pinned source lines.
-        if dynamic_noise or dynamic_generic:
+        if dynamic_noise or dynamic_generic or key in METAL_LOWERED_KEYS:
             parsed["raw_source"] = source
         typed = analyze_program(
             parsed, key,

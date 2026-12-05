@@ -1559,6 +1559,10 @@ class _Emitter:
     emitted_rotate_helper_count: int = field(init=False, default=0)
     emitted_rotate_expressions: list[TypedExpression] = field(
         init=False, default_factory=list)
+    emitted_rotate_metal_trigs: list[TypedExpression] = field(
+        init=False, default_factory=list)
+    emitted_rotate_mat2_multiplies: list[TypedExpression] = field(
+        init=False, default_factory=list)
     authorized_focus_blur_proof: object | None = field(init=False, default=None)
     authorized_simulation_sampler_proof: object | None = field(init=False, default=None)
     emitted_simulation_sampler_parameter_sites: list[object] = field(
@@ -2511,6 +2515,8 @@ class _Emitter:
         self.authorized_rotate_expressions = ()
         self.emitted_rotate_helper_count = 0
         self.emitted_rotate_expressions = []
+        self.emitted_rotate_metal_trigs = []
+        self.emitted_rotate_mat2_multiplies = []
         self.authorized_focus_blur_proof = None
         self.authorized_simulation_sampler_proof = None
         self.emitted_simulation_sampler_parameter_sites = []
@@ -9683,6 +9689,18 @@ class _Emitter:
                     raise _error(self.program, value, "unsupported matrix binary expression")
             left = self.expression(value.children[0])
             right = self.expression(value.children[1])
+            if (self.program.key == ROTATE_KEY and value.operator == "*"
+                    and (left_type, right_type) == ("mat2", "vec2")):
+                if value is not self.authorized_rotate_expressions[2]:
+                    raise _error(self.program, value,
+                                 "unauthenticated Rotate matrix multiply")
+                if self.emitted_rotate_mat2_multiplies:
+                    raise _error(self.program, value,
+                                 "authenticated Rotate matrix multiply emitted twice")
+                self.emitted_rotate_mat2_multiplies.append(value)
+                # The CPU authority lowers filter/rotate's sole mat2*vec2
+                # product to $runtime.metalRotateMat2Vec2 (FMA schedule).
+                return f"glsl::metal_rotate_mat2_vec2({left}, {right})"
             emboss = getattr(self, "authorized_emboss_proof", None)
             emboss_materializations = (() if emboss is None else
                                        emboss.texture_coordinate_divisions)
@@ -10972,6 +10990,20 @@ class _Emitter:
                                      "Landscape tangent site emitted twice")
                     self.emitted_landscape_tan.append(value)
                     return f"glsl::tan({arguments[0]})"
+                if (self.program.key == ROTATE_KEY
+                        and value.callee in {"cos", "sin"}):
+                    helper = self.authorized_rotate_helper
+                    sites = tuple(statement.expressions[0].children[0]
+                                  for statement in helper.body[:2])
+                    if (value not in sites or len(arguments) != 1
+                            or any(value is item
+                                   for item in self.emitted_rotate_metal_trigs)):
+                        raise _error(self.program, value,
+                                     "malformed authenticated Rotate metal trig site")
+                    self.emitted_rotate_metal_trigs.append(value)
+                    # The CPU authority lowers filter/rotate's rotate2D trig to
+                    # $runtime.metalCos/metalSin (quarter-turn FMA lowering).
+                    return f"glsl::metal_{value.callee}({arguments[0]})"
                 if value.callee not in _BUILTIN_NAMES:
                     raise _error(self.program, value, f"unsupported builtin {value.callee}")
                 if value.callee == "fract" and len(value.children) == 1:
@@ -16618,7 +16650,12 @@ def render_typed_cpp(program: TypedProgram, program_key: str, source_hash: str,
                  or tuple(emitter.emitted_rotate_expressions)
                  != (emitter.authorized_rotate_expressions[0],
                      emitter.authorized_rotate_expressions[2],
-                     emitter.authorized_rotate_expressions[1]))):
+                     emitter.authorized_rotate_expressions[1])
+                 or tuple(emitter.emitted_rotate_metal_trigs)
+                 != tuple(statement.expressions[0].children[0]
+                          for statement in emitter.authorized_rotate_helper.body[:2])
+                 or tuple(emitter.emitted_rotate_mat2_multiplies)
+                 != (emitter.authorized_rotate_expressions[2],))):
         raise _error(program, program,
                      "authenticated Rotate matrix emission mismatch")
     if emitter.authorized_focus_blur_proof is not None:

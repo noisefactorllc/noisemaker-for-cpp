@@ -16,11 +16,36 @@
 
 #include "noisemaker/glsl_types.hpp"
 #include "noisemaker/metal_division.hpp"
+#include "noisemaker/metal_trig.hpp"
 
 namespace noisemaker::glsl {
 
 [[nodiscard]] inline double metal_divide(double a, double b) noexcept {
   return noisemaker::metal::metal_divide(a, b);
+}
+
+// Apple M4 Metal trig lowering (src/csl/glsl-runtime.js quarter-turn helpers),
+// used by the emitter only at the call sites the authority routes to
+// $runtime.metalCos/metalSin.
+[[nodiscard]] inline float metal_sin(double value) noexcept {
+  return noisemaker::metal::metal_quarter_turn_sin(value);
+}
+[[nodiscard]] inline float metal_cos(double value) noexcept {
+  return noisemaker::metal::metal_quarter_turn_cos(value);
+}
+
+// The authority's metalRotateMat2Vec2: rows from the flat float32 array
+// [m00, m01, m10, m11], each row via fma32(F32(m), lane, F32(F32(m') * lane)).
+[[nodiscard]] inline Vec<2, float> metal_rotate_mat2_vec2(
+    const Mat<2>& matrix, const Vec<2, float>& uv) noexcept {
+  const double vx = noisemaker::f32(uv[0]);
+  const double vy = noisemaker::f32(uv[1]);
+  Vec<2, float> result = uv;
+  result[0] = noisemaker::metal::fma32(noisemaker::f32(matrix[0][0]), vx,
+      noisemaker::f32(noisemaker::f32(matrix[1][0]) * vy));
+  result[1] = noisemaker::metal::fma32(noisemaker::f32(matrix[1][1]), vy,
+      noisemaker::f32(noisemaker::f32(matrix[0][1]) * vx));
+  return result;
 }
 
 template <std::size_t N>

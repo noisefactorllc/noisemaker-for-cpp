@@ -1181,8 +1181,21 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
     scope.diagnostics.resize(diagnostic_start);
     diagnostic_groups.push_back(std::move(group));
   }
-  std::stable_sort(diagnostic_groups.begin(), diagnostic_groups.end(),
-                   [](const auto& left, const auto& right) { return left.index < right.index; });
+  // libstdc++ 12 instantiates its deprecated get_temporary_buffer from inside
+  // std::stable_sort's own headers, and clang 19 promotes that header-internal
+  // warning to an error here. Sort (index, insertion-order) pairs with
+  // std::sort instead; the insertion-order tiebreak preserves the exact
+  // stable ordering this sort produced.
+  std::vector<std::pair<std::ptrdiff_t, std::size_t>> group_order;
+  group_order.reserve(diagnostic_groups.size());
+  for (std::size_t position = 0; position < diagnostic_groups.size(); ++position)
+    group_order.emplace_back(diagnostic_groups[position].index, position);
+  std::sort(group_order.begin(), group_order.end());
+  std::vector<DiagnosticGroup> ordered_groups;
+  ordered_groups.reserve(group_order.size());
+  for (const auto& ordered : group_order)
+    ordered_groups.push_back(std::move(diagnostic_groups[ordered.second]));
+  diagnostic_groups = std::move(ordered_groups);
   for (auto& group : diagnostic_groups) {
     scope.diagnostics.insert(scope.diagnostics.end(), std::make_move_iterator(group.entries.begin()),
                              std::make_move_iterator(group.entries.end()));

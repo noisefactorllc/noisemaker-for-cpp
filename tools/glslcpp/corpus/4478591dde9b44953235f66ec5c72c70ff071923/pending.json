@@ -1,9 +1,9 @@
 {
   "authority": {
     "effect_records": "src/effects/generated/upstream-snapshot.js",
-    "effect_records_sha256": "36e430494f9b6ed353133b38a786f823f090c8c3ca986dda237c7a674e9afcda",
+    "effect_records_sha256": "f321c9e4f31737b3a0910e9f8998222dae15503f3e587c4c8933072cf149b945",
     "program_coverage": "src/effects/generated/glsl-coverage.js",
-    "program_coverage_sha256": "cb138a35e5d37e57380cb4b035be9c01feef77b05e6e6f61c5c5770e08b77a0c",
+    "program_coverage_sha256": "7cd9be4d462f6f84e6f1e6c1300b699b5bc0f85c790e936650ea650560a88aad",
     "programs": [
       {
         "file": "bitEffects.glsl",
@@ -1549,6 +1549,6 @@
   },
   "effects": {},
   "pending": [],
-  "revision": "fbe0ff3f41dc78cb8956fb2003f870f50a083fa9",
+  "revision": "4478591dde9b44953235f66ec5c72c70ff071923",
   "schema": 1
 }

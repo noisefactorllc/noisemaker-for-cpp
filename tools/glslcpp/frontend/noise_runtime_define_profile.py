@@ -28,14 +28,14 @@ _BASE_REPLACEMENTS = (
     ("    float base = map(75.0, 1.0, 100.0, 6.0, 0.5);", "    base = 1.8888888359069824;"),
     ("    float base = map(75.0, 1.0, 100.0, 20.0, 3.0);", "    base = 7.292929649353027;"),
 )
-TRANSFORMED_SOURCE_SHA256 = "e82af1e4af29660e543a385eab531d22352b6e32e5e5f828694fa29b2f19c85a"
-TRANSFORMED_SOURCE_BYTES = 18157
-NORMALIZED_SOURCE_SHA256 = "ba444df6355ab4716eaa3991a5c23cb05464d8fbd87d8287076c30eb38c00c64"
-NORMALIZED_SOURCE_BYTES = 17180
-PRE_RUNTIME_FUNCTIONS_SHA256 = "f69d3b217618cd98e148564ed7d1104a827bacb60dfac3d7da8d3ca2cedf5aa5"
-PRE_RUNTIME_WHOLE_SHA256 = "3a1edb832ddfb6486db08be9ee266582479860f413372d6c166a9875b9d4cc02"
-POST_RUNTIME_FUNCTIONS_SHA256 = "2de416c61700a1eea1f39127eeec49e315213516c3295d041992e133a205a967"
-POST_RUNTIME_WHOLE_SHA256 = "e3eaedcbef505ea5b92650e2b5f95c4438464715baed7da6fedceedfae28e357"
+TRANSFORMED_SOURCE_SHA256 = "442aac89d1139e38297d8207d5947d9c537809a459bc3d83f41cabc5541d674a"
+TRANSFORMED_SOURCE_BYTES = 18691
+NORMALIZED_SOURCE_SHA256 = "9d7402a97d3c4c16da84d8f3fdb0bd023be1309ebee1d89e4f647add11eebd5c"
+NORMALIZED_SOURCE_BYTES = 17714
+PRE_RUNTIME_FUNCTIONS_SHA256 = "7a108b18558f1cc49ef3d72c920d10efa783dcc6e9307d45f380628084c819d1"
+PRE_RUNTIME_WHOLE_SHA256 = "50315c638cd628ce050b74ecb844ea209ed3cbfe8e305d7ab10402936d3a09d2"
+POST_RUNTIME_FUNCTIONS_SHA256 = "5ea4a81cebc9b24fc0e54337d2c9dbdb0c4c567af0caae1d35fbb36ab5b9337e"
+POST_RUNTIME_WHOLE_SHA256 = "8cc522d64f741c82f3c8fd5fb25f9fe82005fb00480b8523d4a2cc652de1c129"
 
 
 _SOURCE_VARIANTS = {
@@ -50,6 +50,7 @@ _SOURCE_VARIANTS = {
         'PRE_RUNTIME_WHOLE_SHA256': PRE_RUNTIME_WHOLE_SHA256,
         'POST_RUNTIME_FUNCTIONS_SHA256': POST_RUNTIME_FUNCTIONS_SHA256,
         'POST_RUNTIME_WHOLE_SHA256': POST_RUNTIME_WHOLE_SHA256,
+        'METAL_LOWERED_LINES': 9,
     },
     '410a98f0d4ec80acde225cb5366a3bbaf752e5743f99bcd651a2c3cbb6cc3274': {'RAW_SOURCE_SHA256': '410a98f0d4ec80acde225cb5366a3bbaf752e5743f99bcd651a2c3cbb6cc3274',
  'RAW_SOURCE_BYTES': 18131,
@@ -103,11 +104,15 @@ def transform_source(source: str, program_key: str = KEY) -> str:
     transformed = source.replace(_BASE_ANCHOR, _BASE_HOIST, 1)
     for target, replacement in _BASE_REPLACEMENTS:
         transformed = transformed.replace(target, replacement, 1)
+    if site is _SOURCE_VARIANTS[RAW_SOURCE_SHA256]:
+        from .metal_noise_lowering import apply as apply_metal_noise
+        transformed = apply_metal_noise(transformed)
     encoded = transformed.encode("utf-8")
     if (len(encoded) != site["TRANSFORMED_SOURCE_BYTES"]
             or hashlib.sha256(encoded).hexdigest() != site["TRANSFORMED_SOURCE_SHA256"]):
         raise _fail("transformed source fingerprint mismatch")
-    if len(source.splitlines()) != len(transformed.splitlines()):
+    lowered_lines = site.get("METAL_LOWERED_LINES", 0)
+    if len(source.splitlines()) + lowered_lines != len(transformed.splitlines()):
         raise _fail("transform changed source line count")
     return transformed
 
@@ -130,7 +135,7 @@ def authenticate_source(program: object, source_hash: str | None) -> None:
             or len(program.source.encode("utf-8")) != site["NORMALIZED_SOURCE_BYTES"]
             or hashlib.sha256(program.source.encode("utf-8")).hexdigest()
             != site["NORMALIZED_SOURCE_SHA256"]
-            or len(program.functions) != 35
+            or len(program.functions) != 36
             or len(program.declarations) != 17):
         raise _fail("dynamic source or interface fingerprint mismatch")
 

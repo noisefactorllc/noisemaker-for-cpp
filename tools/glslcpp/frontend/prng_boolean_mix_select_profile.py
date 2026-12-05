@@ -18,10 +18,10 @@ KEYS = frozenset({'synth/noise:noise', 'synth/perlin:perlin', 'synth/shape:shape
 _SITES = {
     'synth/noise:noise': {
         "raw_sha256": '607378cb929b309b826bca05580769c18e93000faa7afdc69d9b7d57dff6fb7e', "raw_bytes": 18200,
-        "normalized_sha256": 'ba444df6355ab4716eaa3991a5c23cb05464d8fbd87d8287076c30eb38c00c64', "normalized_bytes": 17180,
-        "functions_sha256": '2de416c61700a1eea1f39127eeec49e315213516c3295d041992e133a205a967',
-        "whole_sha256": 'e3eaedcbef505ea5b92650e2b5f95c4438464715baed7da6fedceedfae28e357',
-        "interface_sha256": '7088164c2eba12aa590b34b23f5e070f172440c086c5a926b86ded4edc1af080',
+        "normalized_sha256": '9d7402a97d3c4c16da84d8f3fdb0bd023be1309ebee1d89e4f647add11eebd5c', "normalized_bytes": 17714,
+        "functions_sha256": '5ea4a81cebc9b24fc0e54337d2c9dbdb0c4c567af0caae1d35fbb36ab5b9337e',
+        "whole_sha256": '8cc522d64f741c82f3c8fd5fb25f9fe82005fb00480b8523d4a2cc652de1c129',
+        "interface_sha256": '4e350d785e46db744f4ed581c8fcd698cd7b02d6ceb89df6cbf844cbf40feeeb',
         "defines": (('LOOP_OFFSET', 'str', 'int'), ('NOISE_TYPE', 'str', 'int')),
         "mix_spans": ('52:9-52:69',),
         "rel_spans": ('52:38-52:68',),
