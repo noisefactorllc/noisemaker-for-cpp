@@ -51,6 +51,7 @@ _SOURCE_VARIANTS = {
         'POST_RUNTIME_FUNCTIONS_SHA256': POST_RUNTIME_FUNCTIONS_SHA256,
         'POST_RUNTIME_WHOLE_SHA256': POST_RUNTIME_WHOLE_SHA256,
         'METAL_LOWERED_LINES': 9,
+        'FUNCTION_COUNT': 36,
     },
     '410a98f0d4ec80acde225cb5366a3bbaf752e5743f99bcd651a2c3cbb6cc3274': {'RAW_SOURCE_SHA256': '410a98f0d4ec80acde225cb5366a3bbaf752e5743f99bcd651a2c3cbb6cc3274',
  'RAW_SOURCE_BYTES': 18131,
@@ -61,8 +62,9 @@ _SOURCE_VARIANTS = {
  'PRE_RUNTIME_FUNCTIONS_SHA256': '076bd00c7aefad0711bea02f9aa36390f64c98d46012ca46dea4d7a3f66663a8',
  'PRE_RUNTIME_WHOLE_SHA256': '1c2738cea1ffab42470761d05bd09b7bb81b7b5c3391b3cce5890b66b575482a',
  'POST_RUNTIME_FUNCTIONS_SHA256': 'eaccc05b3c8d7433dc28e5c5abfc075467630e7f3022c6577fe39426783ae3a2',
- 'POST_RUNTIME_WHOLE_SHA256': 'de3134fd32b928ec4d7116e41dc54fdbafd4676aedaf32fc8cd0f2fabd84ca6b'}
-}
+ 'POST_RUNTIME_WHOLE_SHA256': 'de3134fd32b928ec4d7116e41dc54fdbafd4676aedaf32fc8cd0f2fabd84ca6b',
+ 'FUNCTION_COUNT': 35,
+}}
 
 
 def _source_variant(source_hash):
@@ -135,7 +137,7 @@ def authenticate_source(program: object, source_hash: str | None) -> None:
             or len(program.source.encode("utf-8")) != site["NORMALIZED_SOURCE_BYTES"]
             or hashlib.sha256(program.source.encode("utf-8")).hexdigest()
             != site["NORMALIZED_SOURCE_SHA256"]
-            or len(program.functions) != 36
+            or len(program.functions) != site["FUNCTION_COUNT"]
             or len(program.declarations) != 17):
         raise _fail("dynamic source or interface fingerprint mismatch")
 

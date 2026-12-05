@@ -15705,13 +15705,19 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
     def exact_program():
         import hashlib
         from tools.glslcpp.frontend import parse_program
-        from tools.glslcpp.frontend.semantic import analyze_program
+        from tools.glslcpp.frontend.metal_parity_source import transform_metal_lowered_source
         from tools.glslcpp.frontend.rotate_mat2_return_profile import ROTATE_KEY
+        from tools.glslcpp.frontend.semantic import analyze_program
         source = (REPOSITORY / "tools/glslcpp/corpus/"
                   f"{CORPUS_REVISION}/"
                   "sources/filter/rotate/rot.glsl").read_text()
+        # Mirror the generator pipeline: the profile authenticates the metal-
+        # lowered rotate source while raw_source keeps the pinned corpus bytes.
+        transformed = transform_metal_lowered_source(source, ROTATE_KEY)
+        parsed = parse_program(transformed, ROTATE_KEY, {})
+        parsed["raw_source"] = source
         return (source, hashlib.sha256(source.encode()).hexdigest(),
-                analyze_program(parse_program(source, ROTATE_KEY, {}), ROTATE_KEY))
+                analyze_program(parsed, ROTATE_KEY))
 
     def test_task28_profile_validator_and_emitter_exact_identity(self) -> None:
         import dataclasses
@@ -16231,8 +16237,8 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         # translation-unit hash carriers, so the projected manifest is
         # internally consistent. cpp/catalog digests were unaffected.
         expected = {
-            "src/typed_generated/typed_slice.cpp": "597eb1a2d4bdd4e43027d43ea31a4df4d8dd2fe09002875cb1db122502585266",
-            "src/typed_generated/typed_manifest.json": "2c32db46ad6532f1205a8cee3f7e6a94b2e95672c8cadeb9a8e5266f680e5474",
+            "src/typed_generated/typed_slice.cpp": "fa656657ff116f765089ae2f38d55568c6c6a1468b5613ad8527b5daa6c91820",
+            "src/typed_generated/typed_manifest.json": "3192c6e42c4a2500bc58ed8fb7756f86186447f76155bddb5bf1b19c5b7bef88",
             "include/noisemaker/generated/catalog.hpp": "67d72e3417329523e40a214fb058e5ed9fb8cd74aeee108c6dacda1036bda704",
         }
         for path, digest in expected.items():
@@ -16245,7 +16251,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         oracle_bytes = pathlib.Path(
             REPOSITORY / "tests/oracles/task-28-oracles.json").read_bytes()
         self.assertEqual(
-            "ef979ce3f3b14fb84b56f258d57980e94ea4ea7850cbf7c33e1b6fa3e9fc6b9f",
+            "03b666528c29af044aff63621898850e3bfe29faf725847f317e4ee214741842",
             hashlib.sha256(oracle_bytes).hexdigest())
         oracle = json.loads(oracle_bytes)
         cpp = (REPOSITORY / "tests/test_generated_kernels.cpp").read_text()
@@ -16366,7 +16372,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
                 continue
             self.assertNotEqual(parsed, changed, f"executable token {ordinal}: {old}")
         self.assertEqual(
-            "ef979ce3f3b14fb84b56f258d57980e94ea4ea7850cbf7c33e1b6fa3e9fc6b9f",
+            "03b666528c29af044aff63621898850e3bfe29faf725847f317e4ee214741842",
             hashlib.sha256(oracle_bytes).hexdigest())
 
 

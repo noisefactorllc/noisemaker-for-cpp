@@ -22,14 +22,14 @@ const corpusRevision = EXPECTED.upstreamRevision
 const canonicalPath = path.join(cpuRoot, 'src/effects/generated/canonical-kernels.js')
 const catalogPath = path.join(cpuRoot, 'src/effects/catalog.js')
 const adapterIndexPath = path.join(cpuRoot, 'src/effects/adapters/index.js')
-const canonicalSha256 = '2d2ad7a462d2f5e858d1ff339b0be48db097dbf3e7848bde08b90e7e3df1f869'
+const canonicalSha256 = '81a8488076de58cda9586ba5ac1488b7146cd16ad2e0db7f358aee5fcc60f710'
 const catalogSha256 = 'd8cf312294ccd915892a4a668432ca2533ab255fb24664d89dee8456331e4ea4'
 const adapterIndexSha256 = 'dd2ca7681884fbc3fa2687faeb52aced50076a5f0856736b63831e859073d22e'
 const key = 'filter/rotate:rot'
 const sourceRelative = 'sources/filter/rotate/rot.glsl'
 const sourcePath = path.join(cppRoot, 'tools/glslcpp/corpus', corpusRevision, sourceRelative)
 const factoryName = 'canonicalFactory124'
-const factorySha256 = '4704177c72d8caf2642875b798e9a1ddf7820d47f27b93c05677eaaa32de24c8'
+const factorySha256 = '15806c7689bb876ef1403c0f7e6151017f4f24de6062a882fa2318844a9607d4'
 const f = Math.fround
 
 function sha256(value) { return crypto.createHash('sha256').update(value).digest('hex') }
@@ -55,13 +55,13 @@ if (publicFactory !== canonical || canonicalAdapterFactories[key] !== undefined)
 
 const factoryText = canonical.toString()
 const constructorLine = '\treturn new $runtime.PooledFloat32Array([c, -s, s, c]);'
-const multiplyLine = '\tuv.map(function (x, i, v) { var sum = 0; for (var j = 0; j < 2; j++) {sum += this[j*2+i] * v[j]} return sum; }, rotate2D((-angle * TAU) / 360)).reduce((res,el,i)=>(res[i] = el, res), uv);'
+const multiplyLine = '\t$runtime.metalRotateMat2Vec2(rotate2D(cpu_float(-angle * (cpu_float(TAU * cpu_float(0.0027777778450399637))))), uv);'
 if (occurrences(factoryText, constructorLine) !== 1 || occurrences(factoryText, multiplyLine) !== 1) throw new Error('Rotate factory shape drift')
 const renderMutations = [
   { id: 'transpose-constructor', hazard: 'constructor-lane-order', expectation: 'diverge', factory: evaluated(replaceExact(factoryText, constructorLine, '\treturn new $runtime.PooledFloat32Array([c, s, -s, c]);')) },
   { id: 'quarter-turn-constructor', hazard: 'constructor-child-identity', expectation: 'diverge', factory: evaluated(replaceExact(factoryText, constructorLine, '\treturn new $runtime.PooledFloat32Array([s, -c, c, s]);')) },
   { id: 'diagonal-constructor', hazard: 'constructor-arity-semantics', expectation: 'diverge', factory: evaluated(replaceExact(factoryText, constructorLine, '\treturn new $runtime.PooledFloat32Array([c, 0, 0, c]);')) },
-  { id: 'row-major-multiply', hazard: 'matrix-layout', expectation: 'diverge', factory: evaluated(replaceExact(factoryText, multiplyLine, multiplyLine.replace('this[j*2+i]', 'this[i*2+j]'))) },
+  { id: 'row-major-multiply', hazard: 'matrix-layout', expectation: 'diverge', factory: evaluated(replaceExact(factoryText, multiplyLine, '\tuv.map(function (x, i, v) { var sum = 0; for (var j = 0; j < 2; j++) {sum += this[i*2+j] * v[j]} return sum; }, rotate2D((-angle * TAU) / 360)).reduce((res,el,i)=>(res[i] = el, res), uv);')) },
   { id: 'helper-local-return', hazard: 'return-expression-shape', expectation: 'identity-but-structurally-reject', factory: evaluated(replaceExact(factoryText, constructorLine, '\tvar returnedMatrix = new $runtime.PooledFloat32Array([c, -s, s, c]);\n\treturn returnedMatrix;')) },
 ]
 

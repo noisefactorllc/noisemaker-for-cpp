@@ -2397,10 +2397,10 @@ struct Task15OracleCase {
 };
 
 constexpr std::array<Task15OracleCase, 38> kTask15OracleCases{{
-    {"filter/chrome:chBlurH", "defaults", "ae489640288e57d82db168c65719a0e9d3a37916cbb9b4659d21b7892b96f51b", "c2cd505e0b66b948282b7a2692637f80beb38a5a4041d714edad19daa5886cf9",
-     {0x3f051fe7U,0x3f19975bU,0x3e2928dbU,0x3f09457cU,0x3ec43f1fU,0x3ec55555U,0x3f20c384U,0x3f362a0cU,0x3f30cb2cU,0x3f59861aU,0x3ec81391U,0x3f18ab36U}, std::int32_t{-1}, false},
-    {"filter/chrome:chBlurV", "defaults", "1cf2a575ee71717e5c14f6d3a3b332d3a78b7ac379bcbe8781f517881372a881", "2ee7d28d0c1f81cd673588b5b396f05aba4ba51c89a176a8d16ac090ab0003e3",
-     {0x3ef851cbU,0x3f2081c5U,0x3e8fca79U,0x3f04e06eU,0x3f0b6ab8U,0x3ef90caaU,0x3f03828eU,0x3f20d3a7U,0x3f1f8d64U,0x3f4539f0U,0x3ee29731U,0x3f2849ceU}, std::int32_t{-1}, false},
+    {"filter/chrome:chBlurH", "defaults", "b7e0049dd39f4a22d905ae3cff29e60a1dc87b25fa1d7f60f59499681c6aa022", "44f4e2f8c117685135888aa3fd6653aea061d3f22b631f8f4851e43c06383f37",
+     {0x3f069953U,0x3f194ae7U,0x3e1d4dd8U,0x3f09c980U,0x3ec755a7U,0x3ec55555U,0x3f20432bU,0x3f34ff8bU,0x3f31e4cdU,0x3f5b48f7U,0x3ec8b99fU,0x3f18d947U}, std::int32_t{-1}, false},
+    {"filter/chrome:chBlurV", "defaults", "8f1b3c21ecc2917611904efe396a5302dbd8b9ec30ea44ac03a01baae463c67f", "a033febd2aef76994b3ef68663edd66ecaa14c2607fe77e48f797ddfa7b72e9c",
+     {0x3efa6ce8U,0x3f215b70U,0x3e93a92dU,0x3f05ab3fU,0x3f0a10d1U,0x3efac04fU,0x3f020bc8U,0x3f21b243U,0x3f203622U,0x3f4565f7U,0x3ee4c821U,0x3f288f9fU}, std::int32_t{-1}, false},
     {"filter/highPass:hpBlurH", "defaults", "8236b577387743872f6dd1be310704c5ce83261aab2015bbd2485a5045723480", "648317dbe4dca77d58f75f79aac80e1f37160c1ae3b1bd19a8b812fd4a103a9b",
      {0x3f0271deU,0x3f186d3eU,0x3e39df54U,0x3f0a1560U,0x3eb19d9aU,0x3ec55554U,0x3f254aafU,0x3f3f66f0U,0x3f2bce82U,0x3f4de936U,0x3eb668d9U,0x3f161f59U}, std::int32_t{-1}, false},
     {"filter/highPass:hpBlurV", "defaults", "252cb0e30920d389a8816e366333767a3db25c27ce6aa043d61ce08a5ac2da42", "95302c80b39de9fee85b33cfec93a9e83bb944efe07130c5b96dbc53594fa144",
@@ -2474,7 +2474,6 @@ constexpr std::array<Task15OracleCase, 38> kTask15OracleCases{{
     {"filter/reverb:reverb", "iterations_8", "74774415d7b661166635c063716a565599c245b2146cacddb6344d6e8fe04c3d", "f579ef2f1152e2f06570bf78854a998d7cef3219bca820341ed569ce18b21c2c",
      {0x3f483dbaU,0x3f0391c9U,0x3e46b4ceU,0x3f800000U,0x3f1a8ab7U,0x3f33399dU,0x3e27824cU,0x3f800000U,0x3e85e6caU,0x3ed8fc7dU,0x3e861a53U,0x3f800000U}, std::int32_t{8}, true},
 }};
-
 struct Task15OracleUniform {
   std::string_view key;
   std::string_view name;

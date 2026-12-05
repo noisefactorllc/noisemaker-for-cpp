@@ -1433,11 +1433,11 @@ TEST(graph_executor_preserves_hatch_stroke_scale_float32_boundary) {
   };
   const Case cases[] = {
       {64U, 64U, 722341297.0,
-       "8a0aad0d586a53893bfc9e8fe003ebf1992205ac9c976a155502a95137978128",
-       "713b504f89da8082a0cd0dff314d4297997a6f9ae590e3f0a48b33fc5f683260"},
+       "4f4e0321a3f20f593603912562c48906274e1ffda32d988cb881807c1c7d864b",
+       "9a8d995d2915611cbcf665eeaf582a5e952aa40249955faa90f12b6583caa024"},
       {97U, 61U, 654448771.0,
-       "dcb3330d427bb10aef511c6f8fd7b22a72248e850689935012d3d2a3100b733c",
-       "c33ab452cd658be2ea8b20ce3bdd6a0d5327389eed75370bcc58bc11d43a7896"},
+       "a91e0402adc1a909f435bcaa849c15f5a004b3b5048b513bf3d1cc2bdcba3513",
+       "ddfee39cfea9ac553d6740c7ff24b1d162b7a414fd21cab8c4c82635ccf695b9"},
   };
   Renderer renderer;
   for (const auto& item : cases) {
