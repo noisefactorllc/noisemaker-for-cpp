@@ -1,5 +1,5 @@
 {
-  "metadata_sha256": "e73a83757052910dba3d0e71f28ec568787ba310b40087bddd010108f9085b43",
+  "metadata_sha256": "c73584588c7663544ab9f2980378fcd3076011ba4a347ae935762a54ab2cf7b7",
   "programs": [
     {
       "effect_id": "classicNoisedeck/bitEffects",
@@ -5808,6 +5808,6 @@
       "varyings": []
     }
   ],
-  "revision": "4478591dde9b44953235f66ec5c72c70ff071923",
+  "revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
   "schema": 1
 }
