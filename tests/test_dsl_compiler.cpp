@@ -1396,7 +1396,7 @@ noisemaker::effects::EffectRegistry oracle_custom_registry() {
 
 int main(int argc, char** argv) {
   std::string name, source, source_name = "<dsl>", mode = "custom";
-  bool require_executable = false, list_mode = false;
+  bool require_executable = false, legacy_1x = false, list_mode = false;
   for (int index = 1; index < argc; ++index) {
     const std::string argument = argv[index];
     if (argument == "--name" && index + 1 < argc) name = argv[++index];
@@ -1404,6 +1404,7 @@ int main(int argc, char** argv) {
     else if (argument == "--source-name" && index + 1 < argc) source_name = argv[++index];
     else if (argument == "--mode" && index + 1 < argc) mode = argv[++index];
     else if (argument == "--require-executable") require_executable = true;
+    else if (argument == "--legacy-1x") legacy_1x = true;
     else if (argument == "--list") list_mode = true;
     else { std::cerr << "usage: --name NAME --source TEXT --source-name NAME [--mode custom|catalog_records]\n"; return 2; }
   }
@@ -1421,7 +1422,7 @@ int main(int argc, char** argv) {
   std::cout << "{\"name\":" << oracle_escape(name);
   try {
     const auto registry = mode == "catalog_records" ? noisemaker::effects::EffectRegistry(noisemaker::effects::effect_catalog()) : oracle_custom_registry();
-    const auto plan = noisemaker::dsl::compile(source, registry, {.require_executable = require_executable}, source_name);
+    const auto plan = noisemaker::dsl::compile(source, registry, {.require_executable = require_executable, .legacy_1x = legacy_1x}, source_name);
     std::string output = ",\"plan\":{\"schema\":\"noisemaker-cpp.execution-plan.v1\",\"search\":[";
     for (std::size_t index = 0; index < plan.search.size(); ++index) { if (index) output += ','; output += oracle_escape(plan.search[index]); }
     output += "],\"effects\":[";

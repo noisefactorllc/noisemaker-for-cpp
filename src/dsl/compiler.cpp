@@ -426,6 +426,7 @@ struct Scope {
   ExecutionPlan* plan = nullptr;
   SourceLocation first_unavailable{};
   bool have_unavailable = false;
+  bool legacy_1x_oracle = false;
 };
 
 [[noreturn]] void value_error(std::string message, const SourceLocation& loc) {
@@ -1551,6 +1552,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     if (definition->domain == "volume-generator") {
       if (index != 0 && !(definition->iterated && has_volume)) {
         if (legacy1x) throw DslError("Generator " + definition->id + " must begin a chain", call.loc, "S005");
+        if (scope.legacy_1x_oracle) throw DslError("Generator " + definition->id + " must begin a chain", call.loc);
         is_inline_starter = true;
       }
       if (index == 0) starts_with_generator = true;
@@ -1571,6 +1573,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     } else if (definition->kind == "generator") {
       if (index != 0) {
         if (legacy1x) throw DslError("Generator " + definition->id + " must begin a chain", call.loc, "S005");
+        if (scope.legacy_1x_oracle) throw DslError("Generator " + definition->id + " must begin a chain", call.loc);
         is_inline_starter = true;
       } else {
         starts_with_generator = true;
@@ -1882,6 +1885,7 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   scope.registry = &registry;
   scope.search = program.search;
   scope.plan = &plan;
+  scope.legacy_1x_oracle = options.legacy_1x;
   std::size_t next_binding = 0;
   const auto declare_through = [&](std::size_t chain_index) {
     while (next_binding < program.bindings.size() && program.bindings[next_binding].plan_index <= chain_index) {

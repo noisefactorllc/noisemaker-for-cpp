@@ -118,7 +118,7 @@ class DslFrontendOracleTest(unittest.TestCase):
             self.assertEqual(hash_file(first), hash_file(second))
             cpp_records = []
             for fixture in fixtures:
-                args = [str(cpp), "--name", fixture["name"], "--mode", fixture["registryMode"], "--source-name", fixture["sourceName"], "--source", fixture["source"]]
+                args = [str(cpp), "--name", fixture["name"], "--mode", fixture["registryMode"], "--source-name", fixture["sourceName"], "--source", fixture["source"], "--legacy-1x"]
                 if fixture.get("options", {}).get("requireExecutable"):
                     args.append("--require-executable")
                 result = subprocess.run(args, check=True, capture_output=True, text=True)

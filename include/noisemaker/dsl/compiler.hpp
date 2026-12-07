@@ -8,7 +8,10 @@
 
 namespace noisemaker::dsl {
 
-struct CompileOptions { bool require_executable = false; };
+struct CompileOptions {
+  bool require_executable = false;
+  bool legacy_1x = false;
+};
 
 [[nodiscard]] graph::ExecutionPlan compile(std::string_view source,
                                            const effects::EffectRegistry& registry,
