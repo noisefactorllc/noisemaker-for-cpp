@@ -450,7 +450,9 @@ TEST(dsl_compiler_flattens_a_subchain_into_its_chain) {
   REQUIRE(effect_step(plan.chains[0], 2).effect.id == "filter/posterize");
   REQUIRE(param_value(effect_step(plan.chains[0], 2), "levels").number == 4.0);
   REQUIRE(std::holds_alternative<noisemaker::graph::WriteStep>(plan.chains[0].steps[3]));
-  REQUIRE_THROWS_AS(catalog_plan("search synth, filter\nnoise(seed: 1).subchain() { .noise() }.write(o0)\nrender(o0)\n"),
+  const auto inline_sub = catalog_plan("search synth, filter\nnoise(seed: 1).subchain() { .noise() }.write(o0)\nrender(o0)\n");
+  REQUIRE(effect_step(inline_sub.chains[0], 1).inline_starter);
+  REQUIRE_THROWS_AS(catalog_plan("search synth, filter\nshaders 1\nnoise(seed: 1).subchain() { .noise() }.write(o0)\nrender(o0)\n"),
                     noisemaker::dsl::DslError);
 }
 

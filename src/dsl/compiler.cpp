@@ -268,6 +268,10 @@ void step(CanonicalWriter& writer, const CompiledStep& input) {
       if (!current.inline_chains.empty()) {
         vector_values(writer, current.inline_chains, [](auto& out, const auto& item) { out.token(item.surface); chain_steps(out, item.chain); });
       }
+      if (current.inline_starter) {
+        writer.token("inlineStarter");
+        vector_values(writer, current.authored_inputs, [](auto& out, const auto& item) { out.token(item); });
+      }
       location(writer, current.loc);
     }
   }, input);
@@ -1537,8 +1541,15 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
 
     if (definition == nullptr) throw DslError("Unknown effect \"" + call.name + "\" in search namespaces " + joined(namespaces), call.loc);
 
+    const bool legacy1x = graph::is_legacy_1x_edition(*scope.plan);
+    const bool had_upstream_image = has_image;
+    const bool had_upstream_volume = has_volume;
+    bool is_inline_starter = false;
     if (definition->domain == "volume-generator") {
-      if (index != 0 && !(definition->iterated && has_volume)) throw DslError("Generator " + definition->id + " must begin a chain", call.loc);
+      if (index != 0 && !(definition->iterated && has_volume)) {
+        if (legacy1x) throw DslError("Generator " + definition->id + " must begin a chain", call.loc, "S005");
+        is_inline_starter = true;
+      }
       if (index == 0) starts_with_generator = true;
       has_volume = true;
     } else if (definition->domain == "volume-filter") {
@@ -1555,8 +1566,12 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       if (!has_image) throw DslError(definition->id + " requires a current image", call.loc);
       open_loop.reset();
     } else if (definition->kind == "generator") {
-      if (index != 0) throw DslError("Generator " + definition->id + " must begin a chain", call.loc);
-      starts_with_generator = true;
+      if (index != 0) {
+        if (legacy1x) throw DslError("Generator " + definition->id + " must begin a chain", call.loc, "S005");
+        is_inline_starter = true;
+      } else {
+        starts_with_generator = true;
+      }
       has_image = true;
     } else if (!has_image) {
       if (has_input_texture(*definition)) throw DslError(definition->kind + " " + definition->id + " requires an input; begin with a generator or read(oN)", call.loc);
@@ -1634,6 +1649,51 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       for (const auto& alias : definition->parameter_aliases) if (alias.first == supplied) { supplied = alias.second; break; }
       if (std::find(step.explicit_params.begin(), step.explicit_params.end(), supplied) == step.explicit_params.end())
         step.explicit_params.push_back(std::move(supplied));
+    }
+    if (is_inline_starter) {
+      step.inline_starter = true;
+      for (const auto& explicit_name : step.explicit_params) {
+        const auto param_it = std::find_if(
+            definition->parameters.begin(), definition->parameters.end(),
+            [&](const auto& item) { return item.name == explicit_name; });
+        if (param_it != definition->parameters.end() &&
+            (param_it->type == "surface" || param_it->type == "volume" || param_it->type == "geometry")) {
+          step.authored_inputs.push_back(explicit_name);
+        }
+      }
+      bool bound_surface = false;
+      bool bound_volume = false;
+      bool bound_geometry = false;
+      for (const auto& declared : definition->parameters) {
+        const bool authored = std::find(step.authored_inputs.begin(), step.authored_inputs.end(),
+                                        declared.name) != step.authored_inputs.end();
+        if (authored) continue;
+        auto binding_it = std::find_if(
+            step.params.begin(), step.params.end(),
+            [&](const auto& b) { return b.name == declared.name; });
+        if (declared.type == "surface" && !bound_surface && had_upstream_image) {
+          if (binding_it != step.params.end()) {
+            binding_it->value = PlanValue::surface_value(SurfaceReference::input());
+          } else {
+            step.params.push_back({declared.name, PlanValue::surface_value(SurfaceReference::input())});
+          }
+          bound_surface = true;
+        } else if (declared.type == "volume" && !bound_volume && had_upstream_volume) {
+          if (binding_it != step.params.end()) {
+            binding_it->value = PlanValue::string_value("inputTex3d");
+          } else {
+            step.params.push_back({declared.name, PlanValue::string_value("inputTex3d")});
+          }
+          bound_volume = true;
+        } else if (declared.type == "geometry" && !bound_geometry && had_upstream_volume) {
+          if (binding_it != step.params.end()) {
+            binding_it->value = PlanValue::string_value("inputGeo");
+          } else {
+            step.params.push_back({declared.name, PlanValue::string_value("inputGeo")});
+          }
+          bound_geometry = true;
+        }
+      }
     }
     step.loc = call.loc;
     for (std::size_t pass_index = 0; pass_index < definition->passes.size(); ++pass_index) {
@@ -1878,6 +1938,21 @@ std::optional<ParsedShadersPragma> parse_shaders_pragma(std::string_view version
 
 std::string element_state_key(std::string_view id, std::string_view op) {
   return "id_" + std::string(id) + "@" + std::string(op);
+}
+
+bool is_starter_definition(const effects::EffectDefinition& definition) noexcept {
+  if (definition.kind == "generator" || definition.domain == "volume-generator") return true;
+  if (definition.kind == "filter" || definition.domain == "volume-filter" ||
+      definition.domain == "volume-renderer" || definition.domain == "loop-begin" ||
+      definition.domain == "loop-end") {
+    return false;
+  }
+  for (const auto& pass : definition.passes) {
+    for (const auto& input : pass.inputs) {
+      if (input.second == "inputTex") return false;
+    }
+  }
+  return true;
 }
 
 std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {

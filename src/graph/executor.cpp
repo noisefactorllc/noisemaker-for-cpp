@@ -4727,7 +4727,8 @@ struct GroupPublishResult {
     } else {
       state.raw_step = *step;
     }
-    if (group_input_volume != nullptr && parameter(state.raw_step, "volumeSize") != nullptr) {
+    if (group_input_volume != nullptr && !step->inline_starter &&
+        parameter(state.raw_step, "volumeSize") != nullptr) {
       try {
         const auto size = bundle::inherit_volume_size(
             step->effect.id, snapshot.definition.domain, true,

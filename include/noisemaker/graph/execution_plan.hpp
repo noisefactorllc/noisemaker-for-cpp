@@ -217,6 +217,8 @@ struct EffectStep {
   std::vector<InlineChain> inline_chains;
   dsl::SourceLocation loc{};
   std::optional<std::string> id{};
+  bool inline_starter = false;
+  std::vector<std::string> authored_inputs;
 };
 using CompiledStep = std::variant<ReadStep, EffectStep, WriteStep, Write3DStep, Read3DStep>;
 
@@ -251,6 +253,7 @@ struct ExecutionPlan {
 [[nodiscard]] bool is_valid_shaders_pragma(std::string_view version) noexcept;
 [[nodiscard]] bool is_legacy_1x_edition(const ExecutionPlan& plan) noexcept;
 [[nodiscard]] std::optional<ParsedShadersPragma> parse_shaders_pragma(std::string_view version);
+[[nodiscard]] bool is_starter_definition(const effects::EffectDefinition& definition) noexcept;
 
 struct StepStateScope {
   std::size_t chain_index = 0;
