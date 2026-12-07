@@ -652,4 +652,57 @@ template <std::size_t N>
 [[nodiscard]] inline Vec<N,float> dFdy(const PixelContext& context, const FloatExpr<N>& value) noexcept { return derivative_vector(context, Vec<N,float>(value), DerivativeKind::Y); }
 template <std::size_t N>
 [[nodiscard]] inline Vec<N,float> fwidth(const PixelContext& context, const FloatExpr<N>& value) noexcept { return derivative_vector(context, Vec<N,float>(value), DerivativeKind::Width); }
+
+// Bit-exact shared hash, random, and lattice helpers (shared/hash.glsl).
+[[nodiscard]] inline std::uint32_t nm_hash_u32(std::uint32_t value) noexcept {
+  return noisemaker::nm_hash_u32(value);
+}
+[[nodiscard]] inline std::uint32_t nm_hash_uvec2(const UVec2& value) noexcept {
+  return noisemaker::nm_hash_uvec2({value[0], value[1]});
+}
+[[nodiscard]] inline std::uint32_t nm_hash_uvec3(const UVec3& value) noexcept {
+  return noisemaker::nm_hash_uvec3({value[0], value[1], value[2]});
+}
+[[nodiscard]] inline std::uint32_t nm_hash_uvec4(const UVec4& value) noexcept {
+  return noisemaker::nm_hash_uvec4({value[0], value[1], value[2], value[3]});
+}
+[[nodiscard]] inline UVec3 nm_pcg3d(const UVec3& value) noexcept {
+  const auto out = noisemaker::nm_pcg3d({value[0], value[1], value[2]});
+  return UVec3(out[0], out[1], out[2]);
+}
+[[nodiscard]] inline float nm_hash_to_unorm(std::uint32_t hash) noexcept {
+  return noisemaker::nm_hash_to_unorm(hash);
+}
+[[nodiscard]] inline std::uint32_t nm_seed_u32(std::int32_t seed) noexcept {
+  return noisemaker::nm_seed_u32(seed);
+}
+[[nodiscard]] inline std::uint32_t nm_rand_u32(std::uint32_t seed, std::uint32_t index) noexcept {
+  return noisemaker::nm_rand_u32(seed, index);
+}
+[[nodiscard]] inline float nm_rand_f32(std::uint32_t seed, std::uint32_t index) noexcept {
+  return noisemaker::nm_rand_f32(seed, index);
+}
+[[nodiscard]] inline std::int32_t nm_lattice_i32(float x) noexcept {
+  return noisemaker::nm_lattice_i32(x);
+}
+[[nodiscard]] inline IVec2 nm_lattice_ivec2(const Vec2& point) noexcept {
+  const auto cell = noisemaker::nm_lattice_ivec2({point[0], point[1]});
+  return IVec2(cell[0], cell[1]);
+}
+[[nodiscard]] inline IVec2 nm_lattice_ivec2(const FloatExpr<2>& point) noexcept {
+  return nm_lattice_ivec2(Vec2(point));
+}
+[[nodiscard]] inline IVec3 nm_lattice_ivec3(const Vec3& point) noexcept {
+  const auto cell = noisemaker::nm_lattice_ivec3({point[0], point[1], point[2]});
+  return IVec3(cell[0], cell[1], cell[2]);
+}
+[[nodiscard]] inline IVec3 nm_lattice_ivec3(const FloatExpr<3>& point) noexcept {
+  return nm_lattice_ivec3(Vec3(point));
+}
+[[nodiscard]] inline std::uint32_t nm_cell_hash2(const IVec2& cell, std::uint32_t seed) noexcept {
+  return noisemaker::nm_cell_hash2({cell[0], cell[1]}, seed);
+}
+[[nodiscard]] inline std::uint32_t nm_cell_hash3(const IVec3& cell, std::uint32_t seed) noexcept {
+  return noisemaker::nm_cell_hash3({cell[0], cell[1], cell[2]}, seed);
+}
 }  // namespace noisemaker::glsl

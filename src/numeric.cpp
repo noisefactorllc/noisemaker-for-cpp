@@ -79,6 +79,65 @@ std::array<std::uint32_t, 3> pcg3d(std::array<std::uint32_t, 3> value) noexcept 
   return value;
 }
 
+std::uint32_t nm_hash_u32(std::uint32_t value) noexcept {
+  return hash_uint32_lcg(value);
+}
+
+std::uint32_t nm_hash_uvec2(std::array<std::uint32_t, 2> value) noexcept {
+  return nm_hash_u32(value[0] ^ nm_hash_u32(value[1]));
+}
+
+std::uint32_t nm_hash_uvec3(std::array<std::uint32_t, 3> value) noexcept {
+  return nm_hash_u32(value[0] ^ nm_hash_u32(value[1] ^ nm_hash_u32(value[2])));
+}
+
+std::uint32_t nm_hash_uvec4(std::array<std::uint32_t, 4> value) noexcept {
+  return nm_hash_u32(value[0] ^
+                     nm_hash_u32(value[1] ^ nm_hash_u32(value[2] ^ nm_hash_u32(value[3]))));
+}
+
+std::array<std::uint32_t, 3> nm_pcg3d(std::array<std::uint32_t, 3> value) noexcept {
+  return pcg3d(value);
+}
+
+float nm_hash_to_unorm(std::uint32_t hash) noexcept {
+  return static_cast<float>(hash >> 8U) * (1.0f / 16777216.0f);
+}
+
+std::uint32_t nm_seed_u32(std::int32_t seed) noexcept {
+  return static_cast<std::uint32_t>(seed);
+}
+
+std::uint32_t nm_rand_u32(std::uint32_t seed, std::uint32_t index) noexcept {
+  return nm_hash_uvec2({seed, index});
+}
+
+float nm_rand_f32(std::uint32_t seed, std::uint32_t index) noexcept {
+  return nm_hash_to_unorm(nm_rand_u32(seed, index));
+}
+
+std::int32_t nm_lattice_i32(float x) noexcept {
+  return static_cast<std::int32_t>(std::floor(x));
+}
+
+std::array<std::int32_t, 2> nm_lattice_ivec2(std::array<float, 2> point) noexcept {
+  return {nm_lattice_i32(point[0]), nm_lattice_i32(point[1])};
+}
+
+std::array<std::int32_t, 3> nm_lattice_ivec3(std::array<float, 3> point) noexcept {
+  return {nm_lattice_i32(point[0]), nm_lattice_i32(point[1]), nm_lattice_i32(point[2])};
+}
+
+std::uint32_t nm_cell_hash2(std::array<std::int32_t, 2> cell, std::uint32_t seed) noexcept {
+  return nm_hash_uvec3(
+      {static_cast<std::uint32_t>(cell[0]), static_cast<std::uint32_t>(cell[1]), seed});
+}
+
+std::uint32_t nm_cell_hash3(std::array<std::int32_t, 3> cell, std::uint32_t seed) noexcept {
+  return nm_hash_uvec4({static_cast<std::uint32_t>(cell[0]), static_cast<std::uint32_t>(cell[1]),
+                        static_cast<std::uint32_t>(cell[2]), seed});
+}
+
 std::uint32_t float_bits_to_uint(float value) noexcept {
   return std::bit_cast<std::uint32_t>(value);
 }

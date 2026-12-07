@@ -162,6 +162,7 @@ add_executable(noisemaker-cpu-tests
   tests/test_main.cpp
   tests/test_surface.cpp
   tests/test_numeric.cpp
+  tests/test_hash_library.cpp
   tests/test_sampler.cpp
   tests/test_texture_format.cpp
   tests/test_png.cpp

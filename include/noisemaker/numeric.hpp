@@ -20,6 +20,27 @@ namespace noisemaker {
 [[nodiscard]] std::uint32_t hash_uint32_lcg(std::uint32_t value) noexcept;
 [[nodiscard]] std::array<std::uint32_t, 3>
 pcg3d(std::array<std::uint32_t, 3> value) noexcept;
+
+// Bit-exact shared hash, random, and lattice helpers (shared/hash.glsl).
+[[nodiscard]] std::uint32_t nm_hash_u32(std::uint32_t value) noexcept;
+[[nodiscard]] std::uint32_t nm_hash_uvec2(std::array<std::uint32_t, 2> value) noexcept;
+[[nodiscard]] std::uint32_t nm_hash_uvec3(std::array<std::uint32_t, 3> value) noexcept;
+[[nodiscard]] std::uint32_t nm_hash_uvec4(std::array<std::uint32_t, 4> value) noexcept;
+[[nodiscard]] std::array<std::uint32_t, 3>
+nm_pcg3d(std::array<std::uint32_t, 3> value) noexcept;
+[[nodiscard]] float nm_hash_to_unorm(std::uint32_t hash) noexcept;
+[[nodiscard]] std::uint32_t nm_seed_u32(std::int32_t seed) noexcept;
+[[nodiscard]] std::uint32_t nm_rand_u32(std::uint32_t seed, std::uint32_t index) noexcept;
+[[nodiscard]] float nm_rand_f32(std::uint32_t seed, std::uint32_t index) noexcept;
+[[nodiscard]] std::int32_t nm_lattice_i32(float x) noexcept;
+[[nodiscard]] std::array<std::int32_t, 2>
+nm_lattice_ivec2(std::array<float, 2> point) noexcept;
+[[nodiscard]] std::array<std::int32_t, 3>
+nm_lattice_ivec3(std::array<float, 3> point) noexcept;
+[[nodiscard]] std::uint32_t nm_cell_hash2(std::array<std::int32_t, 2> cell,
+                                          std::uint32_t seed) noexcept;
+[[nodiscard]] std::uint32_t nm_cell_hash3(std::array<std::int32_t, 3> cell,
+                                          std::uint32_t seed) noexcept;
 [[nodiscard]] std::uint32_t float_bits_to_uint(float value) noexcept;
 [[nodiscard]] float uint_bits_to_float(std::uint32_t value) noexcept;
 // Converts float32 to an IEEE half BIT PATTERN using the JS CPU authority's

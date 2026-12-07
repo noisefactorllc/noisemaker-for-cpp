@@ -16,10 +16,27 @@ codegen handles unsigned types natively via the bit-exact uintmath runtime.
 
 from __future__ import annotations
 
+import hashlib
+import pathlib
 import re
+import unicodedata
 
 _IDENT = re.compile(r"\b[A-Za-z_]\w*\b")
 _DEFINE = re.compile(r"define\s+(\w+)(?:\(|\s|$)")
+
+SHARED_DIRECTORY = "shared/"
+INCLUDE_DIGEST_DOMAIN = b"nm-include-v1\x00"
+DEFAULT_SHARED_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+_INCLUDE_LINE_RE = re.compile(r'^[ \t]*#include[ \t]+"(shared/[^"]+)"[ \t]*$')
+_ANY_INCLUDE_START_RE = re.compile(r"^[ \t]*#include(?:\b|[^A-Za-z0-9_]|$)")
+_GLSL_VERSION_RE = re.compile(r"^[ \t]*#version(?:\b|$)")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+_WINDOWS_DEVICE_RE = re.compile(
+    r"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)",
+    re.IGNORECASE,
+)
 
 
 class PreprocessError(ValueError):
@@ -27,6 +44,270 @@ class PreprocessError(ValueError):
         self.line = line
         self.column = column
         super().__init__(message)
+
+
+def _normalize_include_path(value: str) -> str | None:
+    if not isinstance(value, str) or not value:
+        return None
+    if _CONTROL_CHAR_RE.search(value):
+        return None
+    unified = unicodedata.normalize("NFC", value).replace("\\", "/")
+    if unified.startswith("/") or _WINDOWS_DRIVE_RE.match(unified):
+        return None
+    segments: list[str] = []
+    for segment in unified.split("/"):
+        if segment == ".":
+            continue
+        if segment == "" or segment == "..":
+            return None
+        if (
+            segment[-1] in (".", " ")
+            or any(ch in '<>:"|?*' for ch in segment)
+            or _WINDOWS_DEVICE_RE.match(segment)
+        ):
+            return None
+        segments.append(segment)
+    return "/".join(segments) if segments else None
+
+
+def _fold_case(name: str) -> str:
+    folded: list[str] = []
+    for char in name:
+        upper = char.upper()
+        folded.append(upper if len(upper) == 1 else char)
+    return "".join(folded)
+
+
+def _include_language(include_path: str) -> str | None:
+    if include_path.endswith(".glsl"):
+        return "glsl"
+    if include_path.endswith(".wgsl"):
+        return "wgsl"
+    return None
+
+
+def validate_declared_includes(includes: object) -> list[str]:
+    """Validate a Portable v2 `includes` declaration array.
+
+    Must be a unique, case-collision-free, normalized-path, UTF-8 lexical-sorted
+    list of `shared/*.glsl` or `shared/*.wgsl` paths.
+    """
+    if includes is None:
+        return []
+    if not isinstance(includes, list):
+        raise PreprocessError("includes must be a list of normalized shared/ shader paths")
+    seen: set[str] = set()
+    folded_seen: dict[str, str] = {}
+    valid: list[str] = []
+    for index, entry in enumerate(includes):
+        if not isinstance(entry, str) or not entry:
+            raise PreprocessError(f"includes.{index} must be a non-empty shared/ shader path")
+        normalized = _normalize_include_path(entry)
+        if normalized is None or normalized != entry or not entry.startswith(SHARED_DIRECTORY):
+            raise PreprocessError(
+                f"includes.{index}: {entry!r} must be a normalized shared/ path"
+            )
+        language = _include_language(entry)
+        if language is None or len(entry) <= len(SHARED_DIRECTORY) + len(language) + 1:
+            raise PreprocessError(
+                f"includes.{index}: {entry!r} must end with .glsl or .wgsl under shared/"
+            )
+        if entry in seen:
+            raise PreprocessError(f"includes.{index}: {entry} is declared more than once")
+        folded = _fold_case(entry)
+        if folded in folded_seen:
+            raise PreprocessError(
+                f"includes.{index}: {entry} collides case-insensitively with {folded_seen[folded]}"
+            )
+        if valid and valid[-1].encode("utf-8") >= entry.encode("utf-8"):
+            raise PreprocessError(
+                f"includes.{index}: includes must be sorted in UTF-8 lexical order "
+                f"({valid[-1]} before {entry})"
+            )
+        seen.add(entry)
+        folded_seen[folded] = entry
+        valid.append(entry)
+    return valid
+
+
+def _scan_physical_lines(source: str) -> list[tuple[int, str, str, str]]:
+    lines: list[tuple[int, str, str, str]] = []
+    pos = 0
+    in_block_comment = False
+    line_number = 0
+    length = len(source)
+    while pos < length:
+        line_number += 1
+        end = pos
+        while end < length and source[end] not in ("\n", "\r"):
+            end += 1
+        body = source[pos:end]
+        if end < length:
+            if source[end] == "\r" and end + 1 < length and source[end + 1] == "\n":
+                eol = "\r\n"
+                pos = end + 2
+            else:
+                eol = source[end]
+                pos = end + 1
+        else:
+            eol = ""
+            pos = end
+
+        active_chars: list[str] = []
+        index = 0
+        body_len = len(body)
+        in_string = False
+        while index < body_len:
+            if in_block_comment:
+                if body[index] == "*" and index + 1 < body_len and body[index + 1] == "/":
+                    in_block_comment = False
+                    index += 2
+                else:
+                    index += 1
+                continue
+            if not in_string and body[index] == "/" and index + 1 < body_len and body[index + 1] == "*":
+                in_block_comment = True
+                index += 2
+                continue
+            if not in_string and body[index] == "/" and index + 1 < body_len and body[index + 1] == "/":
+                break
+            if body[index] == '"':
+                in_string = not in_string
+            active_chars.append(body[index])
+            index += 1
+        lines.append((line_number, body, eol, "".join(active_chars)))
+    return lines
+
+
+def expand_shared_includes(
+    source: str,
+    *,
+    shared_root: pathlib.Path | None = None,
+    file_map: dict[str, str | bytes] | None = None,
+    stage_path: str = "<source>",
+    language: str = "glsl",
+) -> tuple[str, tuple[str, ...]]:
+    """Expand whole-line `#include "shared/<name>.glsl"` directives recursively.
+
+    Fails closed on malformed directives, path traversal, trailing tokens or
+    comments, language mismatches, missing files, duplicate includes, cycles,
+    and active `#version` directives inside included files.
+    """
+    root = (shared_root or DEFAULT_SHARED_ROOT).resolve()
+    included: list[str] = []
+    included_set: set[str] = set()
+
+    def load_include(target: str, line_number: int) -> str:
+        if file_map is not None:
+            if target not in file_map:
+                raise PreprocessError(f"missing shared shader {target}", line_number)
+            raw = file_map[target]
+            if isinstance(raw, bytes):
+                try:
+                    return raw.decode("utf-8")
+                except UnicodeDecodeError as error:
+                    raise PreprocessError(f"{target} must be valid UTF-8", line_number) from error
+            return raw
+        candidate = (root / target).resolve()
+        shared_dir = (root / "shared").resolve()
+        try:
+            candidate.relative_to(shared_dir)
+        except ValueError as error:
+            raise PreprocessError(f"invalid include path {target!r}", line_number) from error
+        if not candidate.is_file():
+            raise PreprocessError(f"missing shared shader {target}", line_number)
+        return candidate.read_text(encoding="utf-8")
+
+    def expand_text(
+        current_path: str,
+        current_source: str,
+        stack: list[str],
+        is_included: bool,
+    ) -> str:
+        out: list[str] = []
+        for line_number, body, eol, active in _scan_physical_lines(current_source):
+            if active.strip():
+                if is_included and language == "glsl" and _GLSL_VERSION_RE.match(active):
+                    raise PreprocessError(
+                        f"{current_path}:{line_number}: included GLSL files may not contain #version",
+                        line_number,
+                    )
+                if _ANY_INCLUDE_START_RE.match(active):
+                    match = _INCLUDE_LINE_RE.match(body)
+                    if not match:
+                        raise PreprocessError(
+                            f"{current_path}:{line_number}: malformed #include directive; "
+                            f'expected whole-line #include "shared/<name>.{language}"',
+                            line_number,
+                        )
+                    target = match.group(1)
+                    normalized = _normalize_include_path(target)
+                    if (
+                        normalized is None
+                        or normalized != target
+                        or not target.startswith(SHARED_DIRECTORY)
+                    ):
+                        raise PreprocessError(
+                            f"{current_path}:{line_number}: invalid include path {target!r}",
+                            line_number,
+                        )
+                    target_lang = _include_language(target)
+                    if target_lang != language:
+                        raise PreprocessError(
+                            f"{current_path}:{line_number}: {language} stage cannot include {target}",
+                            line_number,
+                        )
+                    if target in stack:
+                        chain = " -> ".join([*stack, target])
+                        raise PreprocessError(
+                            f"{current_path}:{line_number}: include cycle detected ({chain})",
+                            line_number,
+                        )
+                    if target in included_set:
+                        raise PreprocessError(
+                            f"{current_path}:{line_number}: {target} is included more than once",
+                            line_number,
+                        )
+                    dep_source = load_include(target, line_number)
+                    included_set.add(target)
+                    included.append(target)
+                    expanded_dep = expand_text(target, dep_source, [*stack, target], True)
+                    if expanded_dep.endswith("\n"):
+                        out.append(expanded_dep)
+                    else:
+                        out.append(expanded_dep + eol)
+                    continue
+            out.append(body + eol)
+        return "".join(out)
+
+    expanded = expand_text(stage_path, source, [stage_path], False)
+    return expanded, tuple(sorted(included, key=lambda item: item.encode("utf-8")))
+
+
+def include_digest(
+    stage_path: str,
+    stage_bytes: bytes | str,
+    dependencies: list[tuple[str, bytes | str]] | tuple[tuple[str, bytes | str], ...] = (),
+) -> str:
+    """Compute the deterministic `nm-include-v1\\0` SHA-256 framing digest."""
+    hasher = hashlib.sha256()
+    hasher.update(INCLUDE_DIGEST_DOMAIN)
+
+    def update_framed(payload: bytes | str) -> None:
+        raw = payload if isinstance(payload, bytes) else payload.encode("utf-8")
+        hasher.update(len(raw).to_bytes(8, "big"))
+        hasher.update(raw)
+
+    update_framed(stage_path)
+    update_framed(stage_bytes)
+
+    by_path: dict[str, bytes | str] = {}
+    for dep_path, dep_bytes in dependencies:
+        by_path[dep_path] = dep_bytes
+    for dep_path in sorted(by_path.keys(), key=lambda item: item.encode("utf-8")):
+        update_framed(dep_path)
+        update_framed(by_path[dep_path])
+    return hasher.hexdigest()
 
 
 def _strip_comments(source: str) -> str:
@@ -40,8 +321,20 @@ def _strip_comments(source: str) -> str:
     return source
 
 
-def normalize(source: str, runtime_defines: dict | None = None) -> dict:
+def normalize(
+    source: str,
+    runtime_defines: dict | None = None,
+    *,
+    shared_root: pathlib.Path | None = None,
+    file_map: dict[str, str | bytes] | None = None,
+) -> dict:
     runtime_defines = runtime_defines or {}
+    if "#include" in source:
+        source, _ = expand_shared_includes(
+            source,
+            shared_root=shared_root,
+            file_map=file_map,
+        )
     body = _preprocess(_strip_comments(source), runtime_defines)
 
     out_lines = []
