@@ -163,8 +163,14 @@ struct Binding {
   std::size_t plan_index = 0;
 };
 
+struct ShadersPragma {
+  std::string value;
+  SourceLocation loc{};
+};
+
 struct Program {
   std::vector<std::string> search;
+  std::optional<ShadersPragma> shaders;
   std::vector<Binding> bindings;
   std::vector<Chain> chains;
   std::optional<SurfaceValue> render;

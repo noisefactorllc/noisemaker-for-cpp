@@ -21,17 +21,87 @@ class Parser {
  public:
   explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
 
+  static bool is_valid_shaders_version(std::string_view version) noexcept {
+    if (version.empty() || version[0] != '1') return false;
+    std::size_t pos = 1;
+    int parts = 1;
+    while (pos < version.size()) {
+      if (version[pos] != '.' || parts >= 3) return false;
+      ++pos;
+      if (pos >= version.size()) return false;
+      if (version[pos] == '0') {
+        ++pos;
+        if (pos < version.size() && version[pos] != '.') return false;
+      } else if (version[pos] >= '1' && version[pos] <= '9') {
+        while (pos < version.size() && version[pos] >= '0' && version[pos] <= '9') ++pos;
+      } else {
+        return false;
+      }
+      ++parts;
+    }
+    return true;
+  }
+
+  bool is_shaders_directive_start() const {
+    const Token& token = peek();
+    if (token.type != TokenType::identifier || token.lexeme != "shaders") return false;
+    const Token& next = peek(1);
+    return !(next.type == TokenType::punctuation && (next.lexeme == "(" || next.lexeme == "."));
+  }
+
+  void parse_shaders_directive(Program& result, bool has_search) {
+    const Token directive = tokens_[current_++];
+    if (result.shaders.has_value()) {
+      throw DslError("Only one shaders directive is allowed per program", location(directive), "P014");
+    }
+    if (!result.chains.empty() || !result.bindings.empty() || result.render.has_value()) {
+      throw DslError("'shaders' directive must appear before other statements", location(directive), "P014");
+    }
+    if (!has_search) {
+      throw DslError("'shaders' directive must follow the search directive", location(directive), "P014");
+    }
+    const Token& first = peek();
+    if (first.type != TokenType::number || first.line != directive.line) {
+      throw DslError("The shaders version must be a 1.x version (1, 1.0, or 1.0.353)", location(first), "P014");
+    }
+    Token prev = tokens_[current_++];
+    std::string version = prev.lexeme;
+    while (peek().type == TokenType::number &&
+           !peek().lexeme.empty() && peek().lexeme[0] == '.' &&
+           peek().line == prev.line &&
+           peek().column == prev.column + prev.lexeme.size()) {
+      prev = tokens_[current_++];
+      version += prev.lexeme;
+    }
+    const Token& trailing = peek();
+    if (trailing.line == directive.line &&
+        trailing.type != TokenType::eof &&
+        !(trailing.type == TokenType::punctuation && trailing.lexeme == ";")) {
+      throw DslError("Unexpected token '" + trailing.lexeme + "' in shaders directive", location(trailing), "P014");
+    }
+    if (!is_valid_shaders_version(version)) {
+      throw DslError("The shaders version '" + version + "' must be a 1.x version (1, 1.0, or 1.0.353)",
+                     location(first), "P014");
+    }
+    result.shaders = ShadersPragma{std::move(version), location(directive)};
+    while (match(";")) {}
+  }
+
   Program program() {
     Program result;
     result.loc = location(peek());
+    bool has_search = false;
     if (match("search")) {
+      has_search = true;
       do result.search.push_back(search_namespace().lexeme);
       while (match(","));
       static_cast<void>(match(";"));
     }
     while (!at_end()) {
       if (match(";")) continue;
-      if (match("let")) {
+      if (is_shaders_directive_start()) {
+        parse_shaders_directive(result, has_search);
+      } else if (match("let")) {
         auto declared = binding(previous());
         declared.plan_index = result.chains.size();
         result.bindings.push_back(std::move(declared));

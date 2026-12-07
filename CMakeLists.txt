@@ -191,6 +191,7 @@ add_executable(noisemaker-cpu-tests
   tests/test_effect_catalog.cpp
   tests/test_dsl_lexer.cpp
   tests/test_dsl_parser.cpp
+  tests/test_shaders_pragma.cpp
   tests/test_effect_registry.cpp
   tests/test_dsl_compiler.cpp
   tests/test_graph_resources.cpp

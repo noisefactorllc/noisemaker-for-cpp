@@ -230,8 +230,15 @@ struct InlineChain {
   ExecutionChain chain;
 };
 
+struct ParsedShadersPragma {
+  std::string version;
+  std::string precision;
+  std::string path_segment;
+};
+
 struct ExecutionPlan {
   std::vector<std::string> search;
+  std::optional<std::string> shaders_pragma;
   std::vector<PlanEffectSnapshot> effects;
   std::vector<ExecutionChain> chains;
   SurfaceReference render_surface;
@@ -240,6 +247,10 @@ struct ExecutionPlan {
   std::vector<PassAdmission> availability;
   PlanProvenance provenance;
 };
+
+[[nodiscard]] bool is_valid_shaders_pragma(std::string_view version) noexcept;
+[[nodiscard]] bool is_legacy_1x_edition(const ExecutionPlan& plan) noexcept;
+[[nodiscard]] std::optional<ParsedShadersPragma> parse_shaders_pragma(std::string_view version);
 
 // Returns true only when every owned snapshot, step reference, and the plan
 // payload authenticate against their canonical value-owned bytes.

@@ -320,6 +320,10 @@ std::string plan_payload_sha256(const ExecutionPlan& input) {
   vector_values(writer, input.chains, [](auto& out, const auto& item) { location(out, item.loc); vector_values(out, item.steps, [](auto& inner, const auto& step_value) { step(inner, step_value); }); });
   surface(writer, input.render_surface); writer.boolean(input.require_executable); writer.boolean(input.executable);
   vector_values(writer, input.availability, [](auto& out, const auto& item) { admission(out, item); });
+  if (input.shaders_pragma.has_value()) {
+    writer.token("shaders");
+    writer.token(*input.shaders_pragma);
+  }
   return sha256(writer.bytes());
 }
 
@@ -1774,6 +1778,9 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   };
 
   plan.search = program.search;
+  if (program.shaders.has_value()) {
+    plan.shaders_pragma = program.shaders->value;
+  }
   plan.require_executable = options.require_executable;
   const auto& provenance = registry.provenance();
   plan.provenance.kind = registry.manifest_backed() ? "manifest" : "custom";
@@ -1830,6 +1837,44 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
 }  // namespace noisemaker::dsl
 
 namespace noisemaker::graph {
+
+bool is_valid_shaders_pragma(std::string_view version) noexcept {
+  if (version.empty() || version[0] != '1') return false;
+  std::size_t pos = 1;
+  int parts = 1;
+  while (pos < version.size()) {
+    if (version[pos] != '.' || parts >= 3) return false;
+    ++pos;
+    if (pos >= version.size()) return false;
+    if (version[pos] == '0') {
+      ++pos;
+      if (pos < version.size() && version[pos] != '.') return false;
+    } else if (version[pos] >= '1' && version[pos] <= '9') {
+      while (pos < version.size() && version[pos] >= '0' && version[pos] <= '9') ++pos;
+    } else {
+      return false;
+    }
+    ++parts;
+  }
+  return true;
+}
+
+bool is_legacy_1x_edition(const ExecutionPlan& plan) noexcept {
+  return plan.shaders_pragma.has_value() && is_valid_shaders_pragma(*plan.shaders_pragma);
+}
+
+std::optional<ParsedShadersPragma> parse_shaders_pragma(std::string_view version) {
+  if (!is_valid_shaders_pragma(version)) return std::nullopt;
+  std::size_t dots = 0;
+  for (char ch : version) {
+    if (ch == '.') ++dots;
+  }
+  ParsedShadersPragma parsed;
+  parsed.version = std::string(version);
+  parsed.precision = dots == 0 ? "major" : (dots == 1 ? "minor" : "patch");
+  parsed.path_segment = "/" + parsed.version + "/";
+  return parsed;
+}
 
 bool validate_execution_plan(const ExecutionPlan& plan) noexcept {
   try {
