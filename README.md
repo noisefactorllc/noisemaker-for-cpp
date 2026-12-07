@@ -1,5 +1,5 @@
 <!-- repo-hero -->
-<a href="https://noisemaker.app/"><img src="docs/hero.jpg" alt="Noisemaker for CPU (C++)" width="100%"></a>
+<a href="https://noisemaker.graphics/"><img src="docs/hero.jpg" alt="Noisemaker for CPU (C++)" width="100%"></a>
 
 <sub>Open source from <a href="https://noisefactor.io">Noise Factor</a> &middot; <a href="https://github.com/noisefactorllc">more projects</a></sub>
 
@@ -7,7 +7,7 @@
 
 > This package supports the "Export Shader Pipeline" feature in Noisedeck.app. The feature runs shader compositions on other platforms. Noise Factor derives this package from the upstream Noisemaker Engine project. Use the CPU renderer directly or through Noisedeck's C++ export kit; see [Coverage](#coverage) for the reference and verification scope.
 
-A C++20 CPU port of the [Noisemaker](https://noisemaker.app) shader engine.
+A C++20 CPU port of the [Noisemaker](https://noisemaker.graphics) shader engine.
 
 This renders Noisemaker's GLSL effect catalog on the CPU, with no GPU, no
 GLSL driver, and no runtime shader compilation. It is a sibling of
