@@ -201,6 +201,7 @@ add_executable(noisemaker-cpu-tests
   tests/test_stateful_chain_instances.cpp
   tests/test_state_scope.cpp
   tests/test_inline_starters.cpp
+  tests/test_particle_surfaces.cpp
   tests/test_graph_iteration.cpp
   tests/test_automation.cpp
   tests/test_graph_iterated_execution.cpp

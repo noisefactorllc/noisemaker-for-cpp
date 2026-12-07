@@ -1448,6 +1448,9 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
   bool has_image = false;
   bool has_volume = false;
   bool starts_with_generator = false;
+  bool active_particle_pipeline = false;
+  std::optional<PlanValue> forwarded_particle_height_tex;
+  std::optional<PlanValue> forwarded_particle_diffuse_tex;
   std::optional<SourceLocation> open_loop;
   // A subchain block contributes its body calls in place.
   std::vector<const Call*> calls;
@@ -1693,6 +1696,55 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
           }
           bound_geometry = true;
         }
+      }
+    }
+    // Particle surface forwarding (render/pointsEmit -> downstream particle behaviors):
+    // Surfaces authored on the owning emitter reach downstream behaviors unless
+    // overridden locally; a second emitter resets the forwarded surfaces.
+    const bool creates_particles = std::any_of(
+        definition->textures.begin(), definition->textures.end(),
+        [](const auto& texture) { return texture.name == "global_xyz"; });
+    if (!legacy1x) {
+      if (creates_particles) {
+        active_particle_pipeline = true;
+        forwarded_particle_height_tex.reset();
+        forwarded_particle_diffuse_tex.reset();
+        for (const auto& binding : step.params) {
+          if (binding.name == "heightTex" && binding.value.kind == PlanValue::Kind::surface) {
+            forwarded_particle_height_tex = binding.value;
+          } else if (binding.name == "diffuseTex" && binding.value.kind == PlanValue::Kind::surface) {
+            forwarded_particle_diffuse_tex = binding.value;
+          }
+        }
+      } else if (active_particle_pipeline) {
+        const auto forward_surface = [&](std::string_view param_name,
+                                         const std::optional<PlanValue>& forwarded) {
+          if (!forwarded.has_value()) return;
+          const auto declared = std::find_if(
+              definition->parameters.begin(), definition->parameters.end(),
+              [&](const auto& item) { return item.name == param_name && item.type == "surface"; });
+          if (declared == definition->parameters.end()) return;
+          if (std::find(step.explicit_params.begin(), step.explicit_params.end(), param_name) !=
+              step.explicit_params.end()) {
+            return;
+          }
+          if (std::find(step.authored_inputs.begin(), step.authored_inputs.end(), param_name) !=
+              step.authored_inputs.end()) {
+            return;
+          }
+          auto binding_it = std::find_if(
+              step.params.begin(), step.params.end(),
+              [&](const auto& item) { return item.name == param_name; });
+          if (binding_it != step.params.end()) {
+            if (binding_it->value.kind == PlanValue::Kind::null_value) {
+              binding_it->value = *forwarded;
+            }
+          } else {
+            step.params.push_back({std::string(param_name), *forwarded});
+          }
+        };
+        forward_surface("heightTex", forwarded_particle_height_tex);
+        forward_surface("diffuseTex", forwarded_particle_diffuse_tex);
       }
     }
     step.loc = call.loc;
