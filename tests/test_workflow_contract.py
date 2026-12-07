@@ -8,11 +8,13 @@ only from the default branch) or a ``push`` or ``workflow_run`` filtered to
 ``main`` alone.
 """
 
+import json
 import re
 import unittest
 from pathlib import Path
 
-WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 # Workflows whose jobs are test jobs, and must run on every 2.x push.
 TEST_WORKFLOWS = ["ci.yml", "authority-drift.yml"]
@@ -137,15 +139,41 @@ class WorkflowContractTests(unittest.TestCase):
                         "refs/heads/main" not in condition or "refs/heads/2.x" in condition,
                         f"{name} job {job} runs only for main: {condition}")
 
-    def test_every_release_notice_or_dispatch_job_runs_only_for_main(self):
+    def test_every_release_notice_or_dispatch_job_runs_only_for_main_or_manual_2x_dispatch(self):
         for name in RELEASE_WORKFLOWS:
             with self.subTest(workflow=name):
                 found = jobs(name)
                 self.assertTrue(found, f"{name} has no jobs")
+                wf_triggers = triggers(name)
+                self.assertNotIn("push", wf_triggers, f"{name} must never dispatch on push")
+                self.assertNotIn("schedule", wf_triggers, f"{name} must never dispatch on schedule")
+                if "workflow_run" in wf_triggers:
+                    self.assertEqual(
+                        wf_triggers["workflow_run"], ["main"],
+                        f"{name} workflow_run must remain restricted to main",
+                    )
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
                 for job, condition in found.items():
-                    self.assertTrue(
-                        runs_only_for_main(name, condition),
-                        f"{name} job {job} can run outside main")
+                    if name == "export-kit.yml" and job == "dispatch-2x":
+                        self.assertNotIn("||", condition)
+                        self.assertEqual(
+                            condition,
+                            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/2.x'",
+                        )
+                        self.assertIn("workflows/ci.yml/runs?head_sha=", text)
+                        self.assertIn('.event == "workflow_dispatch"', text)
+                        self.assertIn("-f series=2.0", text)
+                    else:
+                        self.assertTrue(
+                            runs_only_for_main(name, condition),
+                            f"{name} job {job} can run outside main",
+                        )
+
+    def test_export_kit_config_declares_2_0_series_on_2x(self):
+        config = json.loads((ROOT / "export-kit" / "kit.config.json").read_text(encoding="utf-8"))
+        self.assertEqual(config["id"], "cpp")
+        self.assertEqual(config["series"], "2.0")
+        self.assertEqual(config["engineSource"], "kit")
 
     def test_the_contract_reader_finds_every_workflow_trigger_and_job(self):
         for name in TEST_WORKFLOWS + RELEASE_WORKFLOWS:
@@ -153,6 +181,7 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertTrue(triggers(name), f"no triggers read from {name}")
                 self.assertTrue(jobs(name), f"no jobs read from {name}")
         self.assertIn("dispatch", jobs("export-kit.yml"))
+        self.assertIn("dispatch-2x", jobs("export-kit.yml"))
         self.assertIn("push", triggers("ci.yml"))
         self.assertIn("push", triggers("authority-drift.yml"))
 
