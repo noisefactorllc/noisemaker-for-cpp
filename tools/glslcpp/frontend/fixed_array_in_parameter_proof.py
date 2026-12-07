@@ -76,10 +76,11 @@ _CALLER_PROFILES = (
     (40, "derivY", 60, "deriv_y",
      (0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0)),
 )
-# CPU 5a7ea2c compiles each guarded arm faithfully:
-# `middle = (source == vec4(constant)) ? source : builtin(...)`. Historical
-# reconstructions select "noop", the pre-8ae8e2a `middle = middle`.
-_COMPATIBILITY_RHS = "faithful-conditional"
+# Authority 5a7ea2c0 parenthesizes ternary vector assignments before `.reduce`,
+# so unmodified GLSL `middle = (source == vec4(constant)) ? source : builtin(...)`
+# matches the authority. Historical reconstructions select "kept-conditional" or
+# "noop".
+_COMPATIBILITY_RHS = "source-conditional"
 
 _COMPATIBILITY = {
     # mode: source id, equality constant, false builtin, predicate offsets,
@@ -609,12 +610,13 @@ def _compatibility_sites(program: TypedProgram,
                 if (assignment.children[1].kind != "id"
                         or assignment.children[1].symbol_id != 47):
                     return None
-            elif _COMPATIBILITY_RHS == "faithful-conditional":
+            elif _COMPATIBILITY_RHS in ("kept-conditional", "source-conditional"):
                 if (assignment.children[1].kind != "conditional"
                         or len(assignment.children[1].children) != 3):
                     return None
-                condition, true_value, false_value = assignment.children[1].children
-                if (true_value.kind != "id" or true_value.symbol_id != source_id
+                condition, kept, false_value = assignment.children[1].children
+                expected_true_id = 47 if _COMPATIBILITY_RHS == "kept-conditional" else source_id
+                if (kept.kind != "id" or kept.symbol_id != expected_true_id
                         or false_value.kind != "builtin" or false_value.callee != builtin
                         or condition.kind != "binary" or condition.operator != "=="
                         or len(condition.children) != 2

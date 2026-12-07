@@ -78,7 +78,8 @@ if __package__ in (None, ""):
         source_provenance_error as fixed_grid_source_provenance_error)
     from tools.glslcpp.frontend.refract_compatibility import (
         HISTORICAL_TRANSFORM as REFRACT_HISTORICAL_COMPATIBILITY_TRANSFORM,
-        apply_refract_truthy_vector_noops)
+        TRANSFORM as REFRACT_COMPATIBILITY_TRANSFORM,
+        apply_refract_truthy_vector_noops, apply_refract_vector_conditional_keeps)
     from tools.glslcpp.frontend.crt_compatibility import (
         CRT_KEY, TRANSFORM as CRT_COMPATIBILITY_TRANSFORM,
         apply_crt_metal_sine, authenticate_crt_metal_sine)
@@ -560,7 +561,8 @@ else:
         source_provenance_error as fixed_grid_source_provenance_error)
     from .frontend.refract_compatibility import (
         HISTORICAL_TRANSFORM as REFRACT_HISTORICAL_COMPATIBILITY_TRANSFORM,
-        apply_refract_truthy_vector_noops)
+        TRANSFORM as REFRACT_COMPATIBILITY_TRANSFORM,
+        apply_refract_truthy_vector_noops, apply_refract_vector_conditional_keeps)
     from .frontend.crt_compatibility import (
         CRT_KEY, TRANSFORM as CRT_COMPATIBILITY_TRANSFORM,
         apply_crt_metal_sine, authenticate_crt_metal_sine)
@@ -3222,11 +3224,128 @@ def apply_compatibility_transform(typed, transform_name: str):
             return apply_sacred_star_number_division(typed)
         except ValueError as error:
             raise GeneratorError(f"{typed.key}: {error}") from error
+    if transform_name == REFRACT_COMPATIBILITY_TRANSFORM:
+        try:
+            return apply_refract_vector_conditional_keeps(typed)
+        except ValueError as error:
+            raise GeneratorError(f"{typed.key}: {error}") from error
     if transform_name == REFRACT_HISTORICAL_COMPATIBILITY_TRANSFORM:
         try:
             return apply_refract_truthy_vector_noops(typed)
         except ValueError as error:
             raise GeneratorError(f"{typed.key}: {error}") from error
+    if transform_name == "coalesce-blend-conditional-keep-v1":
+
+        def declarations(statements, name: str):
+            result = []
+            for statement_value in statements:
+                for item in statement_value.expressions:
+                    if item.kind == "declaration" and item.symbol is not None and item.symbol.name == name:
+                        result.append(item)
+                result.extend(declarations(statement_value.children, name))
+            return result
+
+        if typed.key != "classicNoisedeck/coalesce:coalesce":
+            raise GeneratorError(
+                f"{typed.key}: coalesce-blend-conditional-keep-v1 is pinned to classicNoisedeck/coalesce:coalesce")
+        transformed = typed
+        conditional_matches = []
+        conditionals = {
+            2: ("color2", 0.0, "max"),
+            3: ("color2", 1.0, "min"),
+            7: ("color2", 1.0, "min"),
+            15: ("color1", 1.0, "min"),
+        }
+
+        def mode_guard(value, mode_id: int) -> int | None:
+            if value.kind != "if" or not value.expressions:
+                return None
+            guard = value.expressions[0]
+            if guard.kind != "binary" or guard.operator != "==" or len(guard.children) != 2:
+                return None
+            for identifier, literal in ((guard.children[0], guard.children[1]),
+                                        (guard.children[1], guard.children[0])):
+                if (identifier.kind == "id" and identifier.symbol_id == mode_id
+                        and literal.kind == "literal" and isinstance(literal.literal_value, int)):
+                    return literal.literal_value
+            return None
+
+        def rewrite_blend(function):
+            nonlocal conditional_matches
+            exact_blend = (function.name == "blend" and function.return_type.display() == "vec3"
+                           and tuple(parameter.type.display() for parameter in function.parameters)
+                           == ("vec4", "vec4", "int", "float") and function.body)
+            if not exact_blend:
+                return function
+            parameters = {parameter.name: parameter for parameter in function.parameters}
+            if set(parameters) != {"color1", "color2", "mode", "factor"}:
+                return function
+            middle_candidates = declarations(function.body, "middle")
+            if len(middle_candidates) != 1 or middle_candidates[0].children:
+                return function
+            middle = middle_candidates[0].symbol
+            if middle is None or middle.type.display() != "vec4":
+                return function
+
+            def expression(value: TypedExpression, active_mode: int | None) -> TypedExpression:
+                nonlocal conditional_matches
+                children = tuple(expression(child, active_mode) for child in value.children)
+                current = dataclasses.replace(value, children=children) if children != value.children else value
+                expected = conditionals.get(active_mode)
+                if (expected is None or current.kind != "assign" or current.operator != "="
+                        or len(current.children) != 2 or current.children[0].kind != "id"
+                        or current.children[0].symbol_id != middle.id
+                        or current.children[1].kind != "conditional"
+                        or len(current.children[1].children) != 3):
+                    return current
+                source_name, constant, false_callee = expected
+                source = parameters[source_name]
+                condition, true_value, false_value = current.children[1].children
+                if (condition.kind != "binary" or condition.operator != "=="
+                        or len(condition.children) != 2 or true_value.kind != "id"
+                        or true_value.symbol_id != source.id or false_value.kind != "builtin"
+                        or false_value.callee != false_callee):
+                    return current
+                equality_matches = False
+                for identifier, constructor in ((condition.children[0], condition.children[1]),
+                                                (condition.children[1], condition.children[0])):
+                    equality_matches = equality_matches or (
+                        identifier.kind == "id" and identifier.symbol_id == source.id
+                        and constructor.kind == "construct"
+                        and constructor.constructor_type is not None
+                        and constructor.constructor_type.display() == "vec4"
+                        and len(constructor.children) == 1
+                        and constructor.children[0].kind == "literal"
+                        and constructor.children[0].literal_value == constant)
+                if not equality_matches:
+                    return current
+                conditional_matches.append((active_mode, source_name, constant, false_callee))
+                # Only the false arm writes `middle` in the authority's JavaScript,
+                # so a true vector equality keeps the destination unchanged.
+                kept = dataclasses.replace(
+                    current.children[1], children=(condition, current.children[0], false_value))
+                return dataclasses.replace(current, children=(current.children[0], kept))
+
+            def statement(value, active_mode: int | None = None):
+                guarded_mode = mode_guard(value, parameters["mode"].id)
+                child_mode = guarded_mode if guarded_mode is not None else active_mode
+                expressions = tuple(expression(item, active_mode) for item in value.expressions)
+                children = tuple(statement(child, child_mode) for child in value.children)
+                return dataclasses.replace(value, expressions=expressions, children=children)
+
+            return dataclasses.replace(function, body=tuple(statement(item) for item in function.body))
+
+        transformed = dataclasses.replace(
+            transformed, functions=tuple(rewrite_blend(function) for function in transformed.functions))
+        expected_conditionals = sorted(
+            (mode, source_name, constant, false_callee)
+            for mode, (source_name, constant, false_callee) in conditionals.items())
+        if sorted(conditional_matches) != expected_conditionals:
+            matched_modes = sorted(item[0] for item in conditional_matches)
+            raise GeneratorError(
+                f"{typed.key}: coalesce-blend-conditional-keep-v1 expected exact vector-conditional modes "
+                f"[2, 3, 7, 15], got {matched_modes}")
+        return transformed
 
     # Historical only: the pre-26d6f42 authority aliased `st` into `leftUV`
     # and `rightUV`, and before 8ae8e2a its vector-equality arms were

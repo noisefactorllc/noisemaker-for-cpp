@@ -69,7 +69,7 @@ class ParticleDiffuseOutputProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             authenticate_particle_diffuse_outputs(program, hashlib.sha256(_source(key)).hexdigest())
 
-    def test_emitter_stores_only_the_false_arm(self):
+    def test_emitter_stores_both_arms(self):
         from tools.glslcpp.emit_typed_cpp import render_typed_cpp
         key = "points/dla:agent"
         raw = _source(key)
@@ -78,9 +78,9 @@ class ParticleDiffuseOutputProfileTests(unittest.TestCase):
             hash_scalar_uint_xor_profile="hash-scalar-uint-xor-v1",
             hash_scalar_uint_rshift_profile="hash-scalar-uint-rshift-v1",
             dla_bit_ingress_profile="dla-bit-ingress-admission-v1")
-        self.assertEqual(3, source.count("(void)(((state.diffuseActive > static_cast<float>(0.5))) ? "))
-        self.assertEqual(3, source.count(" : (outRGBA = glsl::Vec4(base)));"))
-        self.assertNotIn("outRGBA = glsl::Vec4(((state.diffuseActive", source)
+        self.assertEqual(3, source.count("outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? "))
+        self.assertEqual(3, source.count(" : glsl::Vec4(base)));"))
+        self.assertNotIn("(void)(((state.diffuseActive", source)
 
 
 if __name__ == "__main__":

@@ -3688,9 +3688,6 @@ and item["program_key"] != "filter/wobble:wobble"
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof,
         )
-        from tools.glslcpp.frontend.refract_compatibility import (
-            apply_refract_vector_conditional_keeps,
-        )
         from tools.glslcpp.frontend.semantic import analyze_program
 
         root = check_corpus._corpus_root(REPOSITORY)
@@ -3700,8 +3697,7 @@ and item["program_key"] != "filter/wobble:wobble"
         raw = (root / entry["source"]).read_text()
         analyzed = analyze_program(
             parse_program(raw, entry["program_key"], {}), entry["program_key"])
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         generate_typed_slice.validate_capabilities(
             typed, generate_typed_slice.APPROVED_CAPABILITIES,
             source_hash=entry["raw_sha256"])
@@ -3739,8 +3735,11 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertNotIn("std::string", namespace_body)
         self.assertNotIn("virtual ", namespace_body)
         self.assertNotIn("throw ", namespace_body)
-        # Each burn/dodge arm keeps `middle` when the GLSL vector equality holds.
-        self.assertEqual(4, emitted.count("? glsl::Vec4(middle) : "))
+        # Each burn/dodge arm assigns its authored source operand when the GLSL
+        # vector equality holds (no kept-middle compatibility rewrite).
+        self.assertEqual(0, emitted.count("? glsl::Vec4(middle) : "))
+        self.assertEqual(3, emitted.count("? glsl::Vec4(color2) : "))
+        self.assertEqual(1, emitted.count("? glsl::Vec4(color1) : "))
         self.assertEqual(4, sum("glsl::vector_all_equal(" in line
                                 for line in emitted.splitlines() if "middle =" in line))
 
@@ -3786,8 +3785,7 @@ and item["program_key"] != "filter/wobble:wobble"
         raw = (root / entry["source"]).read_text()
         analyzed = analyze_program(
             parse_program(raw, entry["program_key"], {}), entry["program_key"])
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         proof = typed.fixed_array_in_parameter_proof
         self.assertIsNotNone(proof)
 
@@ -3815,8 +3813,8 @@ and item["program_key"] != "filter/wobble:wobble"
                     if function.signature.id == 42 and function.body)
 
         def mutate_first_self_assignment(statement, changed):
-            # Re-point the first kept arm (`? middle :`) back at the source, the
-            # authored `? color2 :` the transform must have replaced.
+            # Re-point the first source arm (`? color2 :`) at `middle`,
+            # simulating a stale kept-middle compatibility rewrite.
             expressions = []
             for value in statement.expressions:
                 if (not changed[0] and value.kind == "assign"
@@ -3826,14 +3824,14 @@ and item["program_key"] != "filter/wobble:wobble"
                         and value.children[1].kind == "conditional"
                         and len(value.children[1].children) == 3
                         and value.children[1].children[1].kind == "id"
-                        and value.children[1].children[1].symbol_id == 47):
+                        and value.children[1].children[1].symbol_id == 34):
                     changed[0] = True
-                    condition, kept, false_value = value.children[1].children
-                    source = dataclasses.replace(
-                        kept, symbol_id=34, symbol=blend.parameters[1])
+                    condition, source_arm, false_value = value.children[1].children
+                    kept = dataclasses.replace(
+                        source_arm, symbol_id=47, symbol=value.children[0].symbol)
                     value = dataclasses.replace(
                         value, children=(value.children[0], dataclasses.replace(
-                            value.children[1], children=(condition, source, false_value))))
+                            value.children[1], children=(condition, kept, false_value))))
                 expressions.append(value)
             return dataclasses.replace(
                 statement, expressions=tuple(expressions),
@@ -3874,7 +3872,7 @@ and item["program_key"] != "filter/wobble:wobble"
             return replace_function(
                 typed, dataclasses.replace(source, body=body))
 
-        # The transformed arm: `middle = (source == vec4(c)) ? middle : builtin(...)`.
+        # The authored arm: `middle = (source == vec4(c)) ? source : builtin(...)`.
         self_assignment = lambda value: (
             value.kind == "assign" and len(value.children) == 2
             and value.children[0].kind == "id"
@@ -3882,7 +3880,7 @@ and item["program_key"] != "filter/wobble:wobble"
             and value.children[1].kind == "conditional"
             and len(value.children[1].children) == 3
             and value.children[1].children[1].kind == "id"
-            and value.children[1].children[1].symbol_id == 47)
+            and value.children[1].children[1].symbol_id == 34)
         raw_conditional = lambda value: value.kind == "conditional"
         compatibility_target = compatibility_program(
             "target", self_assignment,
@@ -3914,8 +3912,8 @@ and item["program_key"] != "filter/wobble:wobble"
             lambda value: dataclasses.replace(
                 value, children=(value.children[0],
                                  dataclasses.replace(
-                                     value.children[1], symbol_id=34,
-                                     symbol=raw_blend.parameters[1]),
+                                     value.children[1], symbol_id=33,
+                                     symbol=raw_blend.parameters[0]),
                                  value.children[2])), raw_blend)
         compatibility_raw_false = compatibility_program(
             "raw-false", raw_conditional,
@@ -4575,7 +4573,10 @@ and item["program_key"] != "filter/wobble:wobble"
             "extra-global": dataclasses.replace(
                 typed, declarations=(*typed.declarations, forged_global)),
             "compatibility-rhs": compatibility,
-            "compatibility-restored-original": replace_function(typed, raw_blend),
+            "compatibility-restored-original": replace_function(
+                typed, next(
+                    function for function in apply_refract_vector_conditional_keeps(analyzed).functions
+                    if function.signature.id == 35 and function.body)),
             "compatibility-target": compatibility_target,
             "compatibility-wrong-operator": compatibility_extra,
             "compatibility-raw-operand": compatibility_raw_operand,
@@ -4871,8 +4872,7 @@ and item["program_key"] != "filter/wobble:wobble"
             return entry, analyze_program(parse_program(raw, key, {}), key)
 
         entry, analyzed = corpus_program("classicNoisedeck/refract:refract")
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         convolve = next(function for function in typed.functions
                         if function.signature.id == 38 and function.body)
 
@@ -5479,8 +5479,6 @@ and item["program_key"] != "filter/wobble:wobble"
                 parsed["raw_source"] = raw
             analyzed = analyze_program(
                 parsed, key)
-            if key == "classicNoisedeck/refract:refract":
-                analyzed = apply_refract_vector_conditional_keeps(analyzed)
             typed = attach_fixed_array_in_parameter_proof(analyzed)
             if runtime_effects:
                 self.assertIsNotNone(typed.fixed_array_in_parameter_proof)
@@ -8169,10 +8167,7 @@ and item["program_key"] != "filter/wobble:wobble"
         transformed = {program["program_key"]: program["compatibility_transform"]
                        for program in manifest["programs"]
                        if program["compatibility_transform"] != "none"}
-        self.assertEqual({"classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-                          "classicNoisedeck/refract:refract":
-                              "refract-vector-conditional-keep-v1",
-                          "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
+        self.assertEqual({"filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
                           "filter/crt:crt": "crt-metal-sine-v1",
                           "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
                           "synth/polygon:shape": "polygon-zero-smoothing-v1",
@@ -9733,8 +9728,6 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertEqual({"filter/scatter:scatterJitter": "source-double"},
                          spec["numeric_literal_contracts"])
         self.assertEqual({
-            "classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-            "classicNoisedeck/refract:refract": "refract-vector-conditional-keep-v1",
             "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
             "filter/crt:crt": "crt-metal-sine-v1",
             "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
@@ -10796,9 +10789,6 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertEqual({"filter/scatter:scatterJitter": "source-double"},
                          spec["numeric_literal_contracts"])
         self.assertEqual({
-            "classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-            "classicNoisedeck/refract:refract":
-                "refract-vector-conditional-keep-v1",
             "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
             "filter/crt:crt": "crt-metal-sine-v1",
             "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
@@ -11536,7 +11526,7 @@ synth/subdivide:subdivide""".splitlines())
                     {'factory': 'bind_classicNoisedeck_lensDistortion_lensDistortion',
                      'kind': 'typed_emitter',
                      'source': 'src/typed_generated/typed_slice.cpp',
-                     'source_sha256': '6df1f7abe70a1969906c4d91dea0acac1385cb1e9f283cb4cce76b389dd03e77'},
+                     'source_sha256': '8eb4ca9d724ad7621589fab1faf216ffe9751df373aec348677c143c5d7e830c'},
                 "typed_abi":
                     {'outputs': ['fragColor'],
                      'samplers': ['inputTex'],
@@ -11592,7 +11582,7 @@ synth/subdivide:subdivide""".splitlines())
                     {'factory': 'bind_filter_prismaticAberration_prismaticAberration',
                      'kind': 'typed_emitter',
                      'source': 'src/typed_generated/typed_slice.cpp',
-                     'source_sha256': '6df1f7abe70a1969906c4d91dea0acac1385cb1e9f283cb4cce76b389dd03e77'},
+                     'source_sha256': '8eb4ca9d724ad7621589fab1faf216ffe9751df373aec348677c143c5d7e830c'},
                 "typed_abi":
                     {'outputs': ['fragColor'],
                      'samplers': ['inputTex'],
@@ -11679,7 +11669,7 @@ synth/subdivide:subdivide""".splitlines())
         # re-captures the scatterJitter math-slice row and the craquelure Task 15
         # defaults row from the authority.
         self.assertEqual(
-            "784db90b5032fa00da524767f41ee2bab14a7393fdc33c5e0d17a439c21dd577",
+            "cfda6e755e920fca324e9004f55728fa899131a1d4af886d54c771ad33e2b821",
             hashlib.sha256((REPOSITORY / "tests/test_typed_slice.cpp").read_bytes()
                            ).hexdigest())
 
@@ -11692,11 +11682,9 @@ synth/subdivide:subdivide""".splitlines())
             (REPOSITORY / "tools/glslcpp/typed_slice.json").read_text())
         task24 = corpus_census.without_expansion(current)
         # Exercise the current loader's missing lane-carrier boundary, after
-        # satisfying its unrelated current Corrupt, Coalesce, Refract and Lens
-        # compatibility contracts.
-        for key in ("filter/corrupt:corrupt", "classicNoisedeck/coalesce:coalesce",
-                    "classicNoisedeck/refract:refract"):
-            task24["compatibility_transforms"][key] = current["compatibility_transforms"][key]
+        # satisfying its unrelated current compatibility contracts.
+        task24["compatibility_transforms"] = copy.deepcopy(
+            current["compatibility_transforms"])
         task24["custom_comparer_profiles"] = copy.deepcopy(current["custom_comparer_profiles"])
         task24["programs"] = [item for item in task24["programs"]
                               if item["program_key"] not in KEYS
@@ -16251,7 +16239,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         oracle_bytes = pathlib.Path(
             REPOSITORY / "tests/oracles/task-28-oracles.json").read_bytes()
         self.assertEqual(
-            "af0fe1b25654afdc84235612e2a5c7176699d3e05f3d677af7565716062dde91",
+            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
             hashlib.sha256(oracle_bytes).hexdigest())
         oracle = json.loads(oracle_bytes)
         cpp = (REPOSITORY / "tests/test_generated_kernels.cpp").read_text()
@@ -16372,7 +16360,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
                 continue
             self.assertNotEqual(parsed, changed, f"executable token {ordinal}: {old}")
         self.assertEqual(
-            "af0fe1b25654afdc84235612e2a5c7176699d3e05f3d677af7565716062dde91",
+            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
             hashlib.sha256(oracle_bytes).hexdigest())
 
 
@@ -22904,9 +22892,9 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -23690,9 +23678,9 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24461,9 +24449,9 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24998,9 +24986,9 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -25599,9 +25587,9 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),

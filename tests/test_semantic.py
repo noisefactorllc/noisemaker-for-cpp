@@ -698,10 +698,13 @@ class SemanticTests(unittest.TestCase):
                 with self.subTest(key=key, forgery=name), self.assertRaises(ValueError):
                     validate_source_global_literal_int_program(candidate, profile)
 
-    def test_refract_retains_exact_fixed_array_input_parameter_proof(self) -> None:
+    def test_refract_post_transform_retains_exact_fixed_array_input_parameter_proof(self) -> None:
         from tools.glslcpp.frontend import parse_program
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof,
+        )
+        from tools.glslcpp.frontend.refract_compatibility import (
+            apply_refract_vector_conditional_keeps,
         )
         from tools.glslcpp.frontend.semantic import analyze_program
 

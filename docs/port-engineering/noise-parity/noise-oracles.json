@@ -165,7 +165,7 @@
       },
       {
         "relative_path": "src/effects/generated/canonical-kernels.js",
-        "sha256": "81a8488076de58cda9586ba5ac1488b7146cd16ad2e0db7f358aee5fcc60f710"
+        "sha256": "63c1dea4ae83a4e7a983a2f4b8f1ae8cb0b2671ee0def7b954ad52ca6d1e504d"
       },
       {
         "relative_path": "src/effects/generated/kernels.js",
@@ -205,11 +205,11 @@
     },
     "generator": {
       "relative_path": "docs/port-engineering/noise-parity/noise_oracle_generator.mjs",
-      "sha256": "291723d5996a15ac473c3aea830fd75042a4b93301642be0b696b6a9f3ad08dd"
+      "sha256": "b3b54878d2d2df934f0edb22f474ac61d66def419ecd564bf46bf558f018e92d"
     },
     "materializer": {
       "relative_path": "tools/glslcpp/generate_noise_native_oracle_include.py",
-      "sha256": "0c3276787a573c249d138550522ccd2b968c9e06d1c67b9e456ccec2346c0708"
+      "sha256": "22373b749a93341aa781f5a1251f566dd9c8606999b65eb7f7ed835451193310"
     },
     "cpu_root": "<immutable-cpu-snapshot-root>"
   },

@@ -408,6 +408,7 @@ def historical_authority(spec: dict):
         # refract arms were rewritten to no-ops, and every profile authenticates
         # the 0ed489ec sources.
         stack.enter_context(mock.patch.object(emit_typed_cpp, "CURRENT_AUTHORITY_VECTOR_EQUALITY", False))
+        stack.enter_context(mock.patch.object(emit_typed_cpp, "CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN", False))
         # Before 5b686a4 every authenticated hash_uint body was substituted
         # with the murmur finalizer.
         stack.enter_context(mock.patch.object(emit_typed_cpp, "CURRENT_AUTHORITY_HASH_UINT_BY_BODY", False))

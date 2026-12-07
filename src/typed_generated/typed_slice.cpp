@@ -24372,21 +24372,21 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   slots[static_cast<std::size_t>(std::int32_t(0))] = glsl::Vec4(cur);
   [[maybe_unused]] glsl::Vec4 s = {};
   s = glsl::Vec4(sample_texture(*state.h1, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(1))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(1))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h2, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(2))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(2))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h3, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(3))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(3))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h4, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(4))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(4))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h5, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(5))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(5))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h6, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(6))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(6))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h7, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(7))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(7))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   s = glsl::Vec4(sample_texture(*state.h8, uv));
-  (void)(slots[static_cast<std::size_t>(std::int32_t(8))] = ((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? glsl::Vec4(cur) : glsl::Vec4(s)));
+  slots[static_cast<std::size_t>(std::int32_t(8))] = glsl::Vec4(((glsl::swizzle<3>(s) < static_cast<float>(0.5)) ? cur : s));
   [[maybe_unused]] double dr = glsl::clamp(state.redDelay, static_cast<float>(0.0), static_cast<float>(8.0));
   [[maybe_unused]] std::int32_t ir0 = glsl::detail::glsl_int_cast(glsl::floor(dr));
   [[maybe_unused]] std::int32_t ir1 = glsl::component_min((ir0 + std::int32_t(1)), std::int32_t(8));
@@ -29456,7 +29456,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
     glsl::set_swizzle<2>(pos, (static_cast<double>((static_cast<double>(hash(state, context, (initSeed + std::uint32_t(2)))) * static_cast<double>(static_cast<float>(30.0)))) + static_cast<double>(static_cast<float>(10.0))));
     outXYZ = glsl::Vec4(glsl::Vec4(glsl::swizzle<0, 1, 2>(pos), static_cast<float>(1.0)));
     outVel = glsl::Vec4(vel);
-    outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::fract(glsl::swizzle<0, 1>(outXYZ)))) : glsl::Vec4(col));
+    outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::fract(glsl::swizzle<0, 1>(outXYZ)))) : glsl::Vec4(col)));
     outBaseColor = glsl::Vec4(keptBaseColor(state, context, col));
     return;
   }
@@ -29478,7 +29478,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   [[maybe_unused]] glsl::Vec4 base = baseColor(state, context, coord, col);
   outXYZ = glsl::Vec4(glsl::Vec4(newPos, static_cast<float>(1.0)));
   outVel = glsl::Vec4(vel);
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::fract(glsl::swizzle<0, 1>(outXYZ)))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::fract(glsl::swizzle<0, 1>(outXYZ)))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_202
@@ -29677,7 +29677,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
     [[maybe_unused]] glsl::Vec2 screen = complexToScreen(state, context, glsl::FloatExpr<2>(cRe, cIm));
     outXYZ = glsl::Vec4(glsl::Vec4(screen, static_cast<float>(0.5), static_cast<float>(1.0)));
     outVel = glsl::Vec4(glsl::FloatExpr<4>(cRe, cIm, static_cast<float>(1.0), escapeStep));
-    outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(glsl::Vec4(glsl::Vec3((glsl::swizzle<0, 1, 2>(selectedDiffuse(state, context, screen)) * brightness)), static_cast<float>(1.0))) : glsl::Vec4(glsl::FloatExpr<4>(brightness, brightness, brightness, static_cast<float>(1.0))));
+    outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(glsl::Vec4(glsl::Vec3((glsl::swizzle<0, 1, 2>(selectedDiffuse(state, context, screen)) * brightness)), static_cast<float>(1.0))) : glsl::Vec4(glsl::FloatExpr<4>(brightness, brightness, brightness, static_cast<float>(1.0)))));
     outBaseColor = glsl::Vec4(keptBaseColor(state, context, glsl::FloatExpr<4>(brightness, brightness, brightness, static_cast<float>(1.0))));
     return;
   }
@@ -29712,7 +29712,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   outXYZ = glsl::Vec4(glsl::Vec4(screen, static_cast<float>(0.5), static_cast<float>(1.0)));
   outVel = glsl::Vec4(glsl::FloatExpr<4>(cRe, cIm, step, escapeStep));
   [[maybe_unused]] glsl::Vec4 base = baseColor(state, context, coord, col);
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(glsl::Vec4(glsl::Vec3((glsl::swizzle<0, 1, 2>(selectedDiffuse(state, context, screen)) * static_cast<float>(0.03))), static_cast<float>(1.0))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(glsl::Vec4(glsl::Vec3((glsl::swizzle<0, 1, 2>(selectedDiffuse(state, context, screen)) * static_cast<float>(0.03))), static_cast<float>(1.0))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_204
@@ -30000,18 +30000,18 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   if (stuck) {
     outXYZ = glsl::Vec4(glsl::Vec4(candidate, static_cast<float>(0.0), static_cast<float>(0.0)));
     outVel = glsl::Vec4(glsl::FloatExpr<4>(seed, static_cast<float>(1.0), static_cast<float>(0.0), agentRand));
-    outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, candidate)) : glsl::Vec4(base));
+    outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, candidate)) : glsl::Vec4(base)));
     outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
   } else {
     if (needsRespawn) {
       outXYZ = glsl::Vec4(glsl::Vec4(candidate, static_cast<float>(0.0), static_cast<float>(0.0)));
       outVel = glsl::Vec4(glsl::FloatExpr<4>(seed, static_cast<float>(0.0), static_cast<float>(0.0), agentRand));
-      outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, candidate)) : glsl::Vec4(base));
+      outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, candidate)) : glsl::Vec4(base)));
       outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
     } else {
       outXYZ = glsl::Vec4(glsl::Vec4(candidate, static_cast<float>(0.0), static_cast<float>(1.0)));
       outVel = glsl::Vec4(glsl::FloatExpr<4>(seed, static_cast<float>(0.0), static_cast<float>(0.0), agentRand));
-      outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, candidate)) : glsl::Vec4(base));
+      outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, candidate)) : glsl::Vec4(base)));
       outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
     }
   }
@@ -30473,7 +30473,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   [[maybe_unused]] double newPy = glsl::metal_divide(static_cast<double>(glsl::swizzle<1>(pos)), static_cast<double>(glsl::swizzle<1>(state.resolution)));
   outXYZ = glsl::Vec4(glsl::FloatExpr<4>(newPx, newPy, glsl::swizzle<2>(xyz), static_cast<float>(1.0)));
   outVel = glsl::Vec4(glsl::Vec4(velocity, age, seed));
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_211
@@ -30733,7 +30733,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   newY = glsl::fract(newY);
   outXYZ = glsl::Vec4(glsl::FloatExpr<4>(newX, newY, pz, static_cast<float>(1.0)));
   outVel = glsl::Vec4(glsl::FloatExpr<4>(static_cast<float>(0.0), static_cast<float>(0.0), rotRand, strideRand));
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_213
@@ -31086,7 +31086,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   [[maybe_unused]] double normVy = glsl::metal_divide(static_cast<double>(vy), static_cast<double>(glsl::swizzle<1>(state.resolution)));
   outXYZ = glsl::Vec4(glsl::FloatExpr<4>(newPx, newPy, glsl::swizzle<2>(xyz), alive));
   outVel = glsl::Vec4(glsl::FloatExpr<4>(normVx, normVy, vz, seed_f));
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_217
@@ -31254,7 +31254,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   [[maybe_unused]] double age = (static_cast<double>(glsl::swizzle<2>(vel)) + static_cast<double>(static_cast<float>(0.016)));
   outXYZ = glsl::Vec4(glsl::Vec4(newPos, glsl::swizzle<2>(xyz), static_cast<float>(1.0)));
   outVel = glsl::Vec4(glsl::Vec4(velocity, age, glsl::swizzle<3>(vel)));
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_219
@@ -31966,7 +31966,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   [[maybe_unused]] double newAge = (static_cast<double>(age) + static_cast<double>(static_cast<float>(0.016)));
   outXYZ = glsl::Vec4(glsl::Vec4(newPos, newHeading, static_cast<float>(1.0)));
   outVel = glsl::Vec4(glsl::FloatExpr<4>(static_cast<float>(0.0), static_cast<float>(0.0), newAge, seed));
-  outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base));
+  outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base)));
   outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
 }
 }  // namespace typed_226
@@ -32213,7 +32213,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
   } else {
     outXYZ = glsl::Vec4(glsl::FloatExpr<4>(px, py, pz, static_cast<float>(1.0)));
     outVel = glsl::Vec4(glsl::FloatExpr<4>(vx, vy, vz, seed_f));
-    outRGBA = (((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base));
+    outRGBA = glsl::Vec4((((state.diffuseActive > static_cast<float>(0.5))) ? glsl::Vec4(selectedDiffuse(state, context, glsl::swizzle<0, 1>(outXYZ))) : glsl::Vec4(base)));
     outBaseColor = glsl::Vec4(keptBaseColor(state, context, base));
   }
 }

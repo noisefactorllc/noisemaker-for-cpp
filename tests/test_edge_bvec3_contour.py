@@ -498,17 +498,17 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
         # each projection reproduces its previous frozen digest exactly.
         expected_current = {
             "src/typed_generated/typed_slice.cpp":
-                "761f9b59548fc92eadaf9b2d97fdd6e51a4ca66ddb6a2d12bb4331321f9c1952",
+                "488ceb961bf6dd6517bf4a231de013c54cf25a4dcee5118aad9cdaab8ee1c610",
             "src/typed_generated/typed_manifest.json":
-                "cc0e9981382e5a9634d38bf203bcf44b69fd43afba2064f49bfd00c096004b41",
+                "5a30d974867f48d5c2943359d5e992843c80b108d0d3d2c8cfa789e9a5f90cef",
             "include/noisemaker/generated/catalog.hpp":
                 "b493116184614b37edc2416ebb9c16822bab9032aaadc28e60650020f33b8f42",
         }
         expected_prior = {
             "src/typed_generated/typed_slice.cpp":
-                "01b0f3f2f675c1404dfb395395c63f3fb29779092d03647caf1e2bf930e4b57d",
+                "2822d25f26041505e8d42933bac246bbd518ba4f90ab31aa5087a242f791b5b5",
             "src/typed_generated/typed_manifest.json":
-                "62e5d67a0b8f08d5ce922c766da3732929423b380f4c16dc1391c52a677f7117",
+                "4cfa671d662e17c17adc20044dcb606223c75713a25b1b957802b2c54466e914",
             "include/noisemaker/generated/catalog.hpp":
                 "a9e99e5bc57bb06d2e0307b8255fc39a2fb769b7e9aff808e18b2bd4de1b4f53",
         }

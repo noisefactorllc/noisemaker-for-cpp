@@ -42,6 +42,9 @@ CURRENT_AUTHORITY_VALUE_COPIES = True
 # turn this off to regenerate the always-true typed-array comparer they froze.
 CURRENT_AUTHORITY_VECTOR_EQUALITY = True
 HISTORICAL_VECTOR_EQUALITY_COMPARER = "glsl::canonical_js_vector_equality_result_is_truthy("
+# Authority 5a7ea2c0 parenthesizes ternary vector assignments before `.reduce`,
+# so both arms write the destination. Historical reconstructions turn this off.
+CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN = True
 # The authority routes `hash_uint` by its GLSL body since 5b686a4: the murmur
 # finalizer to stdlib.hashUint, the LCG-seeded mix to stdlib.hashUintLcg, any
 # other body left as written. Historical reconstructions turn this off to
@@ -8237,14 +8240,12 @@ class _Emitter:
             self.emitted_local_vec4_nodes.append(value)
             target, conditional = value.children
             condition, first, second = conditional.children
-            # CPU 5a7ea2c lowers the whole-vector store as
-            # `(condition ? cur : s).reduce((res,el,i)=>(res[i] = el, res), slot)`:
-            # the ternary is parenthesized before the reduce-accumulator, so
-            # both arms write the slot. The store is therefore the plain
-            # `slot = condition ? cur : s` assignment.
-            return ("(" + self.expression(target) + " = ("
-                    + self.expression(condition) + " ? glsl::Vec4("
-                    + self.expression(first) + ") : glsl::Vec4("
+            if CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN:
+                return (self.expression(target) + " = glsl::Vec4(("
+                        + self.expression(condition) + " ? " + self.expression(first)
+                        + " : " + self.expression(second) + "))")
+            return ("(" + self.expression(condition) + " ? " + self.expression(first)
+                    + " : (" + self.expression(target) + " = glsl::Vec4("
                     + self.expression(second) + ")))")
         if local_proof is not None and any(value is node for node in local_proof.indexes):
             if any(value is node for node in self.emitted_local_vec4_nodes):
@@ -12307,25 +12308,26 @@ class _Emitter:
             assignment = value.expressions[0]
             if (self.local_vec4_proof is not None
                     and any(assignment is node for node in self.local_vec4_proof.conditional_stores)):
-                return [f"{indent}(void){self.expression(assignment)};"]
+                prefix = "" if CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN else "(void)"
+                return [f"{indent}{prefix}{self.expression(assignment)};"]
             diffuse_outputs = self.authorized_particle_diffuse_outputs
             if (diffuse_outputs is not None
                     and any(assignment is node for node in diffuse_outputs.assignments)):
-                # CPU 5a7ea2c parenthesizes the ternary before the
-                # reduce-accumulator: `(cond ? a : b).reduce(
-                # (res,el,i)=>(res[i] = el, res), outRGBA)`. Both arms store
-                # into outRGBA, so the store is the plain conditional
-                # assignment the GLSL source declares.
+                # Authority 5a7ea2c0 parenthesizes ternary vector assignments
+                # before .reduce(..., outRGBA), so both arms store into outRGBA.
                 if any(assignment is node for node in self.emitted_particle_diffuse_outputs):
                     raise _error(self.program, assignment,
                                  "authenticated particle diffuse output store emitted twice")
                 self.emitted_particle_diffuse_outputs.append(assignment)
                 target, conditional = assignment.children
                 condition, first, second = conditional.children
-                return [f"{indent}{self.expression(target)} = "
-                        f"(({self.expression(condition)}) ? "
+                if CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN:
+                    return [f"{indent}{self.expression(target)} = glsl::Vec4((({self.expression(condition)}) ? "
+                            f"glsl::Vec4({self.expression(first)}) : "
+                            f"glsl::Vec4({self.expression(second)})));"]
+                return [f"{indent}(void)(({self.expression(condition)}) ? "
                         f"glsl::Vec4({self.expression(first)}) : "
-                        f"glsl::Vec4({self.expression(second)}));"]
+                        f"({self.expression(target)} = glsl::Vec4({self.expression(second)})));"]
             self._consume_bitwise_number_expression(assignment)
             self._consume_emboss_expression(assignment)
             if assignment.operator not in _ASSIGNMENT_OPERATORS:

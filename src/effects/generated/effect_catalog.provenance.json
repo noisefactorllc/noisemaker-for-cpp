@@ -30,7 +30,7 @@
     "unique_fragment_keys": 301
   },
   "backend_schema": "noisemaker-cpp.backend-compatibility.v1",
-  "compatibility_sha256": "f6c3e454861c7b6f4027825c64f480f7b7fe6c727e5d834564918bf5e030e3bb",
+  "compatibility_sha256": "fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4",
   "corpus_revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
   "counts": {
     "backend_programs": 308,
@@ -45,7 +45,7 @@
     "scatter_passes": 16
   },
   "first_effect_id": "classicNoisedeck/bitEffects",
-  "generated_payload_sha256": "2fa6d3a62542c2f00a29982989e8864693d7d47d1ba4603a4a45b2051f5bc684",
+  "generated_payload_sha256": "2cb41654c9635ace9546e4db13ae0979b338a8b1254e65f14f829ed77789d890",
   "last_effect_id": "synth3d/shape3d",
   "normalized_record_stream_sha256": "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1",
   "schema": "noisemaker-cpp.effect-catalog-generator.v1"
