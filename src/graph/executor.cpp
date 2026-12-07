@@ -2298,6 +2298,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
           raw_compared_int_uniform(admission.identity.program_key, binding_name)) {
         return static_cast<std::int32_t>(0);
       }
+      if (is_finite_plan_number(value)) {
+        const auto coerced = noisemaker::coerce_discrete_int(value.number);
+        if (coerced.ok) return static_cast<std::int32_t>(coerced.value);
+      }
       if (value.kind == PlanValue::Kind::null_value || !is_finite_plan_number(value)) {
         return static_cast<std::int32_t>(0);
       }

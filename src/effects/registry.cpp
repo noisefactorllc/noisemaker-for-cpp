@@ -3,6 +3,7 @@
 
 #include "noisemaker/dsl/lexer.hpp"
 #include "noisemaker/js_number.hpp"
+#include "noisemaker/numeric.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -834,8 +835,23 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
     if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number)) type_error(name, "must be a finite number");
   } else if (parameter.type == "int") {
     if (!choices_for(parameter).empty()) value = enum_value(parameter, std::move(value), name);
-    if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number) ||
-        std::trunc(value.number) != value.number) type_error(name, "must be an integer");
+    if (value.kind == PlanValue::Kind::boolean) value = PlanValue::number_value(value.boolean ? 1.0 : 0.0);
+    if (value.kind != PlanValue::Kind::number) type_error(name, "must be an integer");
+    const std::optional<double> min_v =
+        (parameter.min.has_value() && parameter.min->kind == ValueKind::number)
+            ? std::optional<double>(parameter.min->number)
+            : std::nullopt;
+    const std::optional<double> max_v =
+        (parameter.max.has_value() && parameter.max->kind == ValueKind::number)
+            ? std::optional<double>(parameter.max->number)
+            : std::nullopt;
+    const auto coerced = noisemaker::coerce_discrete_int(value.number, min_v, max_v);
+    if (!coerced.ok) {
+      type_error(name, coerced.error == noisemaker::DiscreteIntError::non_finite
+                           ? "requires a finite number"
+                           : "must round to an exact integer within |value| < 16777216");
+    }
+    value.number = coerced.value;
   } else if (parameter.type == "bool" || parameter.type == "boolean") {
     if (allow_non_finite_number &&
         (value.kind == PlanValue::Kind::number || value.kind == PlanValue::Kind::null_value)) {

@@ -2,8 +2,27 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace noisemaker {
+
+// Exact f32-representable integer boundary for discrete `type: "int"` parameters.
+inline constexpr double kDiscreteIntLimit = 16777216.0;
+
+enum class DiscreteIntError { none, non_finite, out_of_precision };
+
+struct DiscreteIntResult {
+  bool ok = false;
+  DiscreteIntError error = DiscreteIntError::none;
+  double rounded = 0.0;
+  double value = 0.0;
+  bool out_of_range = false;
+};
+
+[[nodiscard]] bool is_valid_discrete_int_bound(double value) noexcept;
+[[nodiscard]] DiscreteIntResult coerce_discrete_int(
+    double raw, std::optional<double> min = std::nullopt,
+    std::optional<double> max = std::nullopt) noexcept;
 
 [[nodiscard]] float f32(double value) noexcept;
 // The authority's fma32 (src/effects/adapters/crt.js): the exactly rounded

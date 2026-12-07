@@ -33,13 +33,15 @@ double js_max(double a, double b) {
   return a > b ? a : b;
 }
 
-// Math.round: the nearest integer, halves toward +Infinity, keeping -0.
+// Math.round: the nearest integer, halves toward +Infinity, canonicalizing -0 to +0.
 double js_round(double x) {
-  if (!std::isfinite(x) || x == 0) return x;
+  if (!std::isfinite(x)) return x;
+  if (x == 0.0) return 0.0;
   if (x > 0 && x < 0.5) return 0.0;
-  if (x < 0 && x >= -0.5) return -0.0;
+  if (x < 0 && x >= -0.5) return 0.0;
   const double lower = std::floor(x);
-  return x - lower >= 0.5 ? lower + 1 : lower;
+  const double rounded = x - lower >= 0.5 ? lower + 1 : lower;
+  return rounded == 0.0 ? 0.0 : rounded;
 }
 
 double osc_sine(double t) { return (1.0 - fdlibm::cos(t * kTau)) * 0.5; }

@@ -11,6 +11,42 @@ float f32(double value) noexcept {
   return static_cast<float>(value);
 }
 
+bool is_valid_discrete_int_bound(double value) noexcept {
+  return std::isfinite(value) && std::trunc(value) == value &&
+         std::fabs(value) < kDiscreteIntLimit;
+}
+
+DiscreteIntResult coerce_discrete_int(double raw, std::optional<double> min,
+                                      std::optional<double> max) noexcept {
+  DiscreteIntResult result;
+  if (!std::isfinite(raw)) {
+    result.error = DiscreteIntError::non_finite;
+    return result;
+  }
+  if (std::fabs(raw) >= kDiscreteIntLimit) {
+    result.error = DiscreteIntError::out_of_precision;
+    return result;
+  }
+  const double lower = std::floor(raw);
+  double rounded = (raw - lower >= 0.5) ? (lower + 1.0) : lower;
+  if (std::fabs(rounded) >= kDiscreteIntLimit) {
+    result.error = DiscreteIntError::out_of_precision;
+    return result;
+  }
+  if (rounded == 0.0) rounded = 0.0;
+
+  double clamped = rounded;
+  if (min.has_value() && std::isfinite(*min) && clamped < *min) clamped = *min;
+  if (max.has_value() && std::isfinite(*max) && clamped > *max) clamped = *max;
+  if (clamped == 0.0) clamped = 0.0;
+
+  result.ok = true;
+  result.rounded = rounded;
+  result.value = clamped;
+  result.out_of_range = clamped != rounded;
+  return result;
+}
+
 double fma32(double a, double b, double c) noexcept {
   const double product = a * b;
   const double sum = product + c;

@@ -1,6 +1,7 @@
 #include "noisemaker/dsl/compiler.hpp"
 
 #include "noisemaker/dsl/parser.hpp"
+#include "noisemaker/numeric.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1568,7 +1569,35 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       const bool known = parameter != definition->parameters.end();
       if (argument.undefined_value && known) continue;
       if (known) validate_argument_source_form(argument.source, *parameter);
-      parameter_args.push_back({supplied, argument.value});
+      PlanValue passed = argument.value;
+      if (known && parameter->type == "int" &&
+          (passed.kind == PlanValue::Kind::number || passed.kind == PlanValue::Kind::boolean)) {
+        const double raw = passed.kind == PlanValue::Kind::boolean ? (passed.boolean ? 1.0 : 0.0) : passed.number;
+        const std::optional<double> min_v =
+            (parameter->min.has_value() && parameter->min->kind == effects::ValueKind::number)
+                ? std::optional<double>(parameter->min->number)
+                : std::nullopt;
+        const std::optional<double> max_v =
+            (parameter->max.has_value() && parameter->max->kind == effects::ValueKind::number)
+                ? std::optional<double>(parameter->max->number)
+                : std::nullopt;
+        const auto coerced = noisemaker::coerce_discrete_int(raw, min_v, max_v);
+        if (!coerced.ok) {
+          const SourceLocation error_loc = argument.loc.line != 0 ? argument.loc : call.loc;
+          const std::string detail = coerced.error == noisemaker::DiscreteIntError::non_finite
+              ? ("Integer parameter '" + canonical + "' in " + call.name + "() requires a finite number")
+              : ("Integer parameter '" + canonical + "' in " + call.name +
+                 "() must round to an exact integer within |value| < 16777216");
+          throw DslError(detail, error_loc, "S016");
+        }
+        if (coerced.out_of_range) {
+          scope.diagnostics.push_back(Diagnostic{
+              "S002", "warning",
+              "Argument out of range for '" + canonical + "' in " + call.name + "()"});
+        }
+        passed = PlanValue::number_value(coerced.value);
+      }
+      parameter_args.push_back({supplied, std::move(passed)});
     }
     effects::NormalizedArguments normalized;
     try { normalized = scope.registry->normalize(*definition, parameter_args, true); }
