@@ -131,12 +131,59 @@ void blend_pass_output(const effects::BlendDefinition& blend, Surface& source,
   }
 }
 
+// renderer.js runPass/runCanonicalMrtPass `viewport` scoping (38a0ffa): the
+// pass renders only inside its box on the full-size attachment. Rows are
+// addressed in storage order (destinationIndex = (y * width + colStart) * 4),
+// so `viewport.y = 0` addresses the bottom presented row.
+struct BoxBounds {
+  long long row_start = 0;
+  long long row_end = 0;
+  long long col_start = 0;
+  long long col_end = 0;
+};
+
+void apply_backdrop(Surface& surface, const PassBackdropRestore& restore) {
+  if (restore.clear) {
+    surface.clear();
+    return;
+  }
+  if (restore.previous != nullptr &&
+      restore.previous->data().size() == surface.data().size()) {
+    const auto& source = restore.previous->data();
+    const auto& target = surface.data();
+    std::copy(source.begin(), source.end(), target.begin());
+    return;
+  }
+  surface.clear();
+}
+
+[[nodiscard]] BoxBounds pass_box_bounds(std::size_t width, std::size_t height,
+                                        const PassViewportBox* viewport) noexcept {
+  BoxBounds bounds;
+  bounds.row_end = static_cast<long long>(height);
+  bounds.col_end = static_cast<long long>(width);
+  if (viewport == nullptr) return bounds;
+  const long long box_x = static_cast<long long>(viewport->x);
+  const long long box_y = static_cast<long long>(viewport->y);
+  const long long box_w = static_cast<long long>(viewport->w);
+  const long long box_h = static_cast<long long>(viewport->h);
+  bounds.row_start = std::max(0LL, static_cast<long long>(height) - box_y - box_h);
+  bounds.row_end = std::min(static_cast<long long>(height),
+                            static_cast<long long>(height) - box_y);
+  bounds.col_start = std::max(0LL, box_x);
+  bounds.col_end = std::min(static_cast<long long>(width), box_x + box_w);
+  return bounds;
+}
+
 Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t height,
-                 float time, float seed, std::uint32_t frame, float delta_time) {
+                 float time, float seed, std::uint32_t frame, float delta_time,
+                 const PassViewportBox* viewport, const PassBackdropRestore* backdrop) {
   kernel.validate_pass(width, height);
   Surface result(width, height);
   auto pixels = result.data();
+  if (viewport != nullptr && backdrop != nullptr) apply_backdrop(result, *backdrop);
   const glsl::Vec2 resolution(static_cast<float>(width), static_cast<float>(height));
+  const BoxBounds box = pass_box_bounds(width, height, viewport);
 
   const auto store = [&](std::size_t x, std::size_t y, const glsl::Vec4& output) noexcept {
     const std::size_t offset = (y * width + x) * 4U;
@@ -144,14 +191,14 @@ Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t heigh
   };
 
   if (!kernel.uses_derivatives()) {
-    for (std::size_t y = 0; y < height; ++y) {
-      for (std::size_t x = 0; x < width; ++x) {
+    for (long long y = box.row_start; y < box.row_end; ++y) {
+      for (long long x = box.col_start; x < box.col_end; ++x) {
         const glsl::PixelContext context =
             make_context(resolution, static_cast<float>(x) + 0.5f,
                          static_cast<float>(height - y) - 0.5f, time, seed, frame, delta_time);
         glsl::Vec4 output;
         kernel.run_pixel(context, output);
-        store(x, y, output);
+        store(static_cast<std::size_t>(x), static_cast<std::size_t>(y), output);
       }
     }
     return result;
@@ -170,10 +217,10 @@ Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t heigh
   cache.reserve(quads_x);
   glsl::DerivativeState derivative;
 
-  for (std::size_t y = 0; y < height; ++y) {
-    const std::size_t pixel_y = height - 1U - y;
-    for (std::size_t pixel_x = 0; pixel_x < width; ++pixel_x) {
-      const std::size_t quad_x = pixel_x / 2U;
+  for (long long y = box.row_start; y < box.row_end; ++y) {
+    const std::size_t pixel_y = static_cast<std::size_t>(height - 1 - y);
+    for (long long pixel_x = box.col_start; pixel_x < box.col_end; ++pixel_x) {
+      const std::size_t quad_x = static_cast<std::size_t>(pixel_x) / 2U;
       const std::size_t quad_y = pixel_y / 2U;
       const std::size_t cache_index = quad_y * quads_x + quad_x;
       const float x0 = static_cast<float>(quad_x * 2U) + 0.5f;
@@ -198,7 +245,7 @@ Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t heigh
         }
       }
 
-      const std::size_t x_parity = pixel_x & 1U;
+      const std::size_t x_parity = static_cast<std::size_t>(pixel_x) & 1U;
       const std::size_t y_parity = pixel_y & 1U;
       const auto& corner = cached->second.corner;
       const auto& left = corner[y_parity * 2U];
@@ -224,11 +271,11 @@ Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t heigh
       context.derivative = &derivative;
       glsl::Vec4 output;
       kernel.run_pixel(context, output);
-      store(pixel_x, y, output);
+      store(static_cast<std::size_t>(pixel_x), static_cast<std::size_t>(y), output);
 
       // glsl-runtime.js evicts after the last raster-visited member of the
       // quad. This predicate is copied in fragCoord-space terms.
-      const bool last_x = pixel_x == width - 1U;
+      const bool last_x = static_cast<std::size_t>(pixel_x) == width - 1U;
       const bool first_y_in_traversal = pixel_y == 0U;
       if ((x_parity == 1U || last_x)
           && (y_parity == 0U || first_y_in_traversal)) {
@@ -242,13 +289,16 @@ Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t heigh
 
 std::vector<Surface> run_mrt_pass(const BoundKernelMrt& kernel, std::size_t width,
                                   std::size_t height, float time, float seed,
-                                  std::uint32_t frame, float delta_time) {
-  return detail::run_fragment_attachments(kernel, width, height, time, seed, frame, delta_time, kernel.output_count());
+                                  std::uint32_t frame, float delta_time,
+                                  const PassViewportBox* viewport) {
+  return detail::run_fragment_attachments(kernel, width, height, time, seed, frame,
+                                          delta_time, kernel.output_count(), viewport);
 }
 
 std::vector<Surface> detail::run_fragment_attachments(
     const BoundKernelMrt& kernel, std::size_t width, std::size_t height, float time, float seed,
-    std::uint32_t frame, float delta_time, std::size_t attachment_count) {
+    std::uint32_t frame, float delta_time, std::size_t attachment_count,
+    const PassViewportBox* viewport, const std::vector<PassBackdropRestore>* backdrops) {
   if (attachment_count == 0 || attachment_count > kernel.output_count())
     throw std::invalid_argument("fragment attachment count exceeds the compiled outputs");
   kernel.validate_pass(width, height);
@@ -261,6 +311,12 @@ std::vector<Surface> detail::run_fragment_attachments(
   std::vector<std::span<float>> pixels;
   pixels.reserve(attachment_count);
   for (auto& surface : results) pixels.push_back(surface.data());
+  if (viewport != nullptr && backdrops != nullptr &&
+      backdrops->size() == attachment_count) {
+    for (std::size_t slot = 0; slot < attachment_count; ++slot) {
+      apply_backdrop(results[slot], (*backdrops)[slot]);
+    }
+  }
   const glsl::Vec2 resolution(static_cast<float>(width), static_cast<float>(height));
 
   // No admitted MRT kernel uses derivatives (BoundKernelMrt's constructor
@@ -272,13 +328,15 @@ std::vector<Surface> detail::run_fragment_attachments(
   // output atomically, then each 4-lane chunk is stored into its own
   // destination at the same pixel offset.
   std::vector<glsl::Vec4> outputs(output_count);
-  for (std::size_t y = 0; y < height; ++y) {
-    for (std::size_t x = 0; x < width; ++x) {
+  const BoxBounds box = pass_box_bounds(width, height, viewport);
+  for (long long y = box.row_start; y < box.row_end; ++y) {
+    for (long long x = box.col_start; x < box.col_end; ++x) {
       const glsl::PixelContext context =
           make_context(resolution, static_cast<float>(x) + 0.5f,
                        static_cast<float>(height - y) - 0.5f, time, seed, frame, delta_time);
       kernel.run_pixel(context, outputs.data());
-      const std::size_t offset = (y * width + x) * 4U;
+      const std::size_t offset =
+          (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4U;
       for (std::size_t slot = 0; slot < attachment_count; ++slot) {
         for (std::size_t lane = 0; lane < 4U; ++lane) {
           pixels[slot][offset + lane] = outputs[slot][lane];

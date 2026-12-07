@@ -10,7 +10,7 @@ lockstep and reproduces the capture from an authenticated CPU checkout.
 """
 from __future__ import annotations
 
-from tests.historical_cpu import cpu_9b729482_root
+from tests.historical_cpu import current_cpu_root
 
 import hashlib
 import json
@@ -83,10 +83,10 @@ class Authority8ae8e2aCaptureTests(unittest.TestCase):
     def test_capture_provenance_and_coverage(self):
         for name, digest in {
                 "cases.json": "0ff8b1e3a2892b3330ecefa3d5101ee74a6c13131efee5c7baf0ccf18a425bb3",
-                "expected.json": "ae5cf7b486e55ebe9f6ba982bdceaa6673ebfb5c674e6b7ae37f98cc0828e346"}.items():
+                "expected.json": "39d62b5206beed0d3d35d83b86c3d871a08f8fc3f1a9dbeb81fb7913978dbfe4"}.items():
             self.assertEqual(hashlib.sha256((FIXTURE / name).read_bytes()).hexdigest(), digest, name)
         cases, expected = _load()
-        self.assertEqual("9b7294820eec2a0b95c66790b1dae374fa079c13", expected["cpu_revision"])
+        self.assertEqual("5a7ea2c022e58d960005086fad8b7a7e0a7ad658", expected["cpu_revision"])
         self.assertEqual(9, len(expected["source_hashes"]))
         self.assertEqual(
             {"classicNoisedeck/coalesce:coalesce", "classicNoisedeck/refract:refract",
@@ -104,9 +104,9 @@ class Authority8ae8e2aCaptureTests(unittest.TestCase):
         self.assertEqual(native_table(cases, expected["results"]), source[start:end])
 
     def test_capture_reproduces_from_authenticated_cpu(self):
-        configured = cpu_9b729482_root()
+        configured = current_cpu_root()
         if not configured:
-            self.skipTest("NOISEMAKER_CPU_9B729482_ROOT is required to reproduce the 8ae8e2a capture")
+            self.skipTest("NOISEMAKER_CPU_ROOT is required to reproduce the 8ae8e2a capture")
         # The current authority must pass the reference's full closure hash gate.
         # A configured wrong revision fails instead of skipping reproduction.
         result = subprocess.run(["node", str(FIXTURE / "reference.mjs"), configured,

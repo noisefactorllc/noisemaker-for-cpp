@@ -318,6 +318,8 @@ if __package__ in (None, ""):
         dynamic_frame_contract,
         is_dynamic_program,
         transform_source as transform_noise_source)
+    from tools.glslcpp.frontend.metal_parity_source import (
+        METAL_LOWERED_KEYS, transform_metal_lowered_source)
     from tools.glslcpp.frontend.dynamic_define_hoist import (
         transform_source as transform_generic_dynamic_source)
     from tools.glslcpp.frontend.testpattern_profile import (
@@ -799,6 +801,8 @@ else:
         dynamic_frame_contract,
         is_dynamic_program,
         transform_source as transform_noise_source)
+    from .frontend.metal_parity_source import (
+        METAL_LOWERED_KEYS, transform_metal_lowered_source)
     from .frontend.dynamic_define_hoist import (
         transform_source as transform_generic_dynamic_source)
     from .frontend.testpattern_profile import (
@@ -1722,8 +1726,6 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
     if data["numeric_literal_contracts"] != {"filter/scatter:scatterJitter": "source-double"}:
         raise GeneratorError("typed slice numeric literal contract drift")
     if data["compatibility_transforms"] != {
-            "classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-            "classicNoisedeck/refract:refract": REFRACT_COMPATIBILITY_TRANSFORM,
             "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
             CRT_KEY: CRT_COMPATIBILITY_TRANSFORM,
             "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
@@ -4562,6 +4564,8 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     visited_cross_sites: list[TypedExpression] = []
     authorized_dla_bit_ingress_sites: tuple[TypedExpression, ...] = ()
     visited_dla_bit_ingress_sites: list[TypedExpression] = []
+    authorized_landscape_uint_bits: tuple[TypedExpression, ...] = ()
+    visited_landscape_uint_bits: list[TypedExpression] = []
     authorized_dla_bit_ingress_parameters: tuple[object, ...] = ()
     visited_dla_bit_ingress_parameters: list[object] = []
     authorized_points_float_bits_ingresses: tuple[TypedExpression, ...] = ()
@@ -6019,12 +6023,13 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     if typed.key == "render/renderLandscape3d:landscape":
         from tools.glslcpp.frontend.landscape_volume_profile import (
             axis_indexes, borrowed_samplers, exposed_face_parameter,
-            relational_nodes)
+            relational_nodes, uint_bits_nodes)
         try:
             authorized_any_relational_proof = relational_nodes(typed, source_hash)
             authorized_landscape_indexes = axis_indexes(typed, source_hash)
             authorized_landscape_samplers = borrowed_samplers(typed, source_hash)
             authorized_landscape_parameter = exposed_face_parameter(typed, source_hash)
+            authorized_landscape_uint_bits = uint_bits_nodes(typed, source_hash)
         except ValueError as error:
             raise GeneratorError(f"{typed.key}: {error}") from error
     if struct_frontier_profile is not None:
@@ -9038,10 +9043,15 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 visited_cross_sites.append(value)
             elif value.callee == "uintBitsToFloat":
                 # Admitted only for the exact nodes authenticated by
-                # dla-bit-ingress-admission-v1, by object identity. Like
-                # round/tanh/floatBitsToUint, these never enter the frozen
-                # 44-entry capability vocabulary.
-                if not any(value is item for item in authorized_dla_bit_ingress_sites):
+                # dla-bit-ingress-admission-v1 (agent's bit-cast closure) and
+                # the landscape profile's pinned binary32-constant sites, by
+                # object identity. Like round/tanh/floatBitsToUint, these
+                # never enter the frozen 44-entry capability vocabulary.
+                landscape_site = any(value is item
+                                     for item in authorized_landscape_uint_bits)
+                if not (landscape_site
+                        or any(value is item
+                               for item in authorized_dla_bit_ingress_sites)):
                     raise GeneratorError(
                         f"{location(value)}: unsupported builtin {value.callee}")
                 if (len(value.children) != 1
@@ -9049,10 +9059,16 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                         or value.children[0].type.display() != "uint"):
                     raise GeneratorError(
                         f"{location(value)}: malformed authenticated DLA bit-ingress site")
-                if any(value is item for item in visited_dla_bit_ingress_sites):
-                    raise GeneratorError(
-                        f"{typed.key}: authenticated DLA bit-ingress site visited twice")
-                visited_dla_bit_ingress_sites.append(value)
+                if landscape_site:
+                    if any(value is item for item in visited_landscape_uint_bits):
+                        raise GeneratorError(
+                            f"{typed.key}: authenticated DLA bit-ingress site visited twice")
+                    visited_landscape_uint_bits.append(value)
+                else:
+                    if any(value is item for item in visited_dla_bit_ingress_sites):
+                        raise GeneratorError(
+                            f"{typed.key}: authenticated DLA bit-ingress site visited twice")
+                    visited_dla_bit_ingress_sites.append(value)
             elif value.callee == "degrees" and typed.key in {"filter/hatch:hatch", "filter/strokes:stkSmear"}:
                 from tools.glslcpp.frontend.hatch_degrees_profile import authenticate
                 try:
@@ -9362,7 +9378,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 if (context not in {"lvalue", "rvalue"}
                         or base.type.display() not in {"vec3", "ivec3"}
                         or index.kind != "id"
-                        or index.symbol_id not in {125, 133}):
+                        or index.symbol_id not in {175, 183}):
                     raise GeneratorError(
                         f"{location(value)}: malformed bounded axis index")
             elif (authorized_stipple is not None
@@ -9942,6 +9958,11 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             != authorized_dla_bit_ingress_sites):
         raise GeneratorError(
             f"{typed.key}: authenticated DLA bit-ingress traversal mismatch")
+    if (authorized_landscape_uint_bits
+            and tuple(visited_landscape_uint_bits)
+            != authorized_landscape_uint_bits):
+        raise GeneratorError(
+            f"{typed.key}: authenticated DLA bit-ingress traversal mismatch")
     if (authorized_points_float_bits_ingresses
             and tuple(visited_points_float_bits_ingresses)
             != authorized_points_float_bits_ingresses):
@@ -10377,7 +10398,8 @@ def generate_outputs(repository: pathlib.Path = _ROOT) -> dict[str, bytes]:
                                   f"the typed slice's own declared defines")
         parse_source = (transform_noise_source(source, key) if dynamic_noise
                         else transform_generic_dynamic_source(source, key) if dynamic_generic
-                        else source)
+                        else transform_metal_lowered_source(source, key)
+                        if key in METAL_LOWERED_KEYS else source)
         dynamic_defines = (NOISE_DYNAMIC_DEFINES if dynamic_noise
                            else GENERIC_DYNAMIC_DEFINE_TYPES[key] if dynamic_generic
                            else declared_defines)
@@ -10385,7 +10407,7 @@ def generate_outputs(repository: pathlib.Path = _ROOT) -> dict[str, bytes]:
         # Keep the immutable authority bytes distinct from the normalized
         # source transform.  The transform is line-preserving, so parser spans
         # continue to refer to the pinned source lines.
-        if dynamic_noise or dynamic_generic:
+        if dynamic_noise or dynamic_generic or key in METAL_LOWERED_KEYS:
             parsed["raw_source"] = source
         typed = analyze_program(
             parsed, key,

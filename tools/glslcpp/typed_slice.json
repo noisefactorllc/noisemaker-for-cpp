@@ -74,8 +74,6 @@
   "source-global-literal-int-v1"
  ],
  "compatibility_transforms": {
-  "classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-  "classicNoisedeck/refract:refract": "refract-vector-conditional-keep-v1",
   "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
   "filter/crt:crt": "crt-metal-sine-v1",
   "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
@@ -1637,7 +1635,7 @@
    "program_key": "synth3d/shape3d:precompute"
   }
  ],
- "revision": "f4a1382a1dc863bebe5a3204acfdec425a19c983",
+ "revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
  "schema": 1,
  "types": [
   "bool",

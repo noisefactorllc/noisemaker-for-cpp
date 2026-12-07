@@ -353,7 +353,7 @@ class Task35BitwiseNumberProfileTests(unittest.TestCase):
         # measured regeneration of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
         self.assertEqual(
-            "b655e17f81d58c7bcf50e010fe934774fbaf8c9c87b9e6a9ab480c39d065bca2",
+            "2e2fd4e67291bad555583ea18c39f677a519332b9d5329a984b723e8cf2f75aa",
             hashlib.sha256("".join(
                 block for key, block in current.items() if key != KEY
             ).encode()).hexdigest())
@@ -380,12 +380,12 @@ class Task35BitwiseNumberProfileTests(unittest.TestCase):
         # this test's own projection; see
         # task-7-typed-generator-census-repair.md.
         self.assertEqual(
-            "0de4beea5d4f6e05a3dcc22aa5f5afc245e0adc5720cb9e70235c3ecd402af7d",
+            "9f0a9de6fc5cd5de4619f258960ad66c16ef36593e468082a2a64d0533b4ff05",
             hashlib.sha256(without_task35[
                 "src/typed_generated/typed_slice.cpp"]).hexdigest())
         self.assertEqual(
-            # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "7a804cb54729d9e4da1f0371354d0079b2485adf745f386899de282fe2428f8d",
+            # Re-frozen after Metal chrome/rotate lowering changed historical typed_slice.cpp.
+            "c0993a7d773180128f5e5f2b5123e6d956a63cedd9f2d4c5de9a74ad25af1a1e",
             hashlib.sha256(without_task35[
                 "src/typed_generated/typed_manifest.json"]).hexdigest())
 

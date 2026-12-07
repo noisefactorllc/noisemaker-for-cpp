@@ -34,7 +34,7 @@ struct PlanValue {
   // (0-6) and `array` its five fields in order -- min, max, speed, offset,
   // seed -- each a number or a nested oscillator. It is resolved to a number
   // per render, never bound as-is.
-  enum class Kind { null_value, boolean, number, string, array, surface, oscillator };
+  enum class Kind { null_value, boolean, number, string, array, surface, oscillator, osc_effect_call };
   Kind kind = Kind::null_value;
   bool boolean = false;
   double number = 0.0;
@@ -43,6 +43,11 @@ struct PlanValue {
   SurfaceReference surface{};
 
   static PlanValue null() { return {}; }
+  // Internal marker for an `osc()` call the authority treats as a call to an
+  // effect named `osc` (no type keyword, no oscKind first positional, some
+  // arguments, and not every keyword an oscillator field). It never enters a
+  // render plan: argument resolution converts it to the parameter default.
+  static PlanValue osc_effect_call() { PlanValue result; result.kind = Kind::osc_effect_call; return result; }
   static PlanValue boolean_value(bool value) { PlanValue result; result.kind = Kind::boolean; result.boolean = value; return result; }
   static PlanValue number_value(double value) { PlanValue result; result.kind = Kind::number; result.number = value; return result; }
   static PlanValue string_value(std::string value) { PlanValue result; result.kind = Kind::string; result.string = std::move(value); return result; }

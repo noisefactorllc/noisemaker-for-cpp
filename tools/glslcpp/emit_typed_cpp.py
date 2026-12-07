@@ -42,6 +42,9 @@ CURRENT_AUTHORITY_VALUE_COPIES = True
 # turn this off to regenerate the always-true typed-array comparer they froze.
 CURRENT_AUTHORITY_VECTOR_EQUALITY = True
 HISTORICAL_VECTOR_EQUALITY_COMPARER = "glsl::canonical_js_vector_equality_result_is_truthy("
+# Authority 5a7ea2c0 parenthesizes ternary vector assignments before `.reduce`,
+# so both arms write the destination. Historical reconstructions turn this off.
+CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN = True
 # The authority routes `hash_uint` by its GLSL body since 5b686a4: the murmur
 # finalizer to stdlib.hashUint, the LCG-seeded mix to stdlib.hashUintLcg, any
 # other body left as written. Historical reconstructions turn this off to
@@ -1243,7 +1246,20 @@ def _authenticate_newton_lowering(program: TypedProgram):
     if (tuple((*_newton_span(item), item.callee) for item in logs)
             != expected_logs):
         raise _error(program, program, "Newton log builtin contract mismatch")
-    return root, indexes, logs
+    center_spans = ((176, 29, 176, 55), (177, 29, 177, 55))
+    centers = tuple(item for item in nodes
+                    if _newton_span(item) in center_spans)
+    if (tuple(_newton_span(item) for item in centers) != center_spans
+            or any(item.kind != "construct" or item.type.display() != "vec2"
+                   or item.constructor_type.display() != "vec2"
+                   or len(item.children) != 2
+                   or any(child.kind != "id" or child.type.display() != "float"
+                          for child in item.children)
+                   for item in centers)
+            or tuple(tuple(child.symbol_id for child in item.children)
+                     for item in centers) != ((11, 12), (13, 14))):
+        raise _error(program, program, "Newton center constructor contract mismatch")
+    return root, indexes, logs, centers
 
 
 def _newton_statement_nodes(value: TypedStatement):
@@ -1545,6 +1561,10 @@ class _Emitter:
         init=False, default=())
     emitted_rotate_helper_count: int = field(init=False, default=0)
     emitted_rotate_expressions: list[TypedExpression] = field(
+        init=False, default_factory=list)
+    emitted_rotate_metal_trigs: list[TypedExpression] = field(
+        init=False, default_factory=list)
+    emitted_rotate_mat2_multiplies: list[TypedExpression] = field(
         init=False, default_factory=list)
     authorized_focus_blur_proof: object | None = field(init=False, default=None)
     authorized_simulation_sampler_proof: object | None = field(init=False, default=None)
@@ -1921,6 +1941,10 @@ class _Emitter:
     authorized_landscape_samplers: object = field(init=False, default=None)
     authorized_landscape_perspective_call: TypedExpression | None = field(
         init=False, default=None)
+    authorized_landscape_uint_bits_nodes: tuple[TypedExpression, ...] = field(
+        init=False, default=())
+    emitted_landscape_uint_bits_nodes: list[TypedExpression] = field(
+        init=False, default_factory=list)
     emitted_any_relational_reductions: list[TypedExpression] = field(
         init=False, default_factory=list)
     emitted_prng_mixes: list[TypedExpression] = field(
@@ -1962,6 +1986,10 @@ class _Emitter:
         init=False, default=())
     authorized_newton_logs: tuple[TypedExpression, ...] = field(
         init=False, default=())
+    authorized_newton_centers: tuple[TypedExpression, ...] = field(
+        init=False, default=())
+    emitted_newton_centers: list[TypedExpression] = field(
+        init=False, default_factory=list)
     emitted_newton_root_indexes: list[TypedExpression] = field(
         init=False, default_factory=list)
     emitted_newton_logs: list[TypedExpression] = field(
@@ -2490,6 +2518,8 @@ class _Emitter:
         self.authorized_rotate_expressions = ()
         self.emitted_rotate_helper_count = 0
         self.emitted_rotate_expressions = []
+        self.emitted_rotate_metal_trigs = []
+        self.emitted_rotate_mat2_multiplies = []
         self.authorized_focus_blur_proof = None
         self.authorized_simulation_sampler_proof = None
         self.emitted_simulation_sampler_parameter_sites = []
@@ -2680,6 +2710,8 @@ class _Emitter:
         self.authorized_landscape_indexes = ()
         self.authorized_landscape_samplers = None
         self.authorized_landscape_perspective_call = None
+        self.authorized_landscape_uint_bits_nodes = ()
+        self.emitted_landscape_uint_bits_nodes = []
         self.emitted_any_relational_reductions = []
         self.emitted_any_relational_relationals = []
         self.emitted_prng_relationals = []
@@ -2702,6 +2734,8 @@ class _Emitter:
         self.authorized_newton_roots_declaration = None
         self.authorized_newton_root_indexes = ()
         self.authorized_newton_logs = ()
+        self.authorized_newton_centers = ()
+        self.emitted_newton_centers = []
         self.emitted_newton_root_indexes = []
         self.emitted_newton_logs = []
         self.authorized_mandelbrot_logs = ()
@@ -4243,7 +4277,7 @@ class _Emitter:
         if self.program.key == "render/renderLandscape3d:landscape":
             from .frontend.landscape_volume_profile import (
                 axis_indexes, borrowed_samplers, perspective_call,
-                relational_nodes)
+                relational_nodes, uint_bits_nodes)
             try:
                 self.authorized_any_relational_proof = relational_nodes(
                     self.program, self.source_hash)
@@ -4252,6 +4286,8 @@ class _Emitter:
                 self.authorized_landscape_samplers = borrowed_samplers(
                     self.program, self.source_hash)
                 self.authorized_landscape_perspective_call = perspective_call(
+                    self.program, self.source_hash)
+                self.authorized_landscape_uint_bits_nodes = uint_bits_nodes(
                     self.program, self.source_hash)
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
@@ -4371,7 +4407,8 @@ class _Emitter:
                     struct_materialization_contract(self.program.key))
                 (self.authorized_newton_roots_declaration,
                  self.authorized_newton_root_indexes,
-                 self.authorized_newton_logs) = _authenticate_newton_lowering(
+                 self.authorized_newton_logs,
+                 self.authorized_newton_centers) = _authenticate_newton_lowering(
                      self.program)
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
@@ -8203,9 +8240,10 @@ class _Emitter:
             self.emitted_local_vec4_nodes.append(value)
             target, conditional = value.children
             condition, first, second = conditional.children
-            # CPU9f3 emits `condition ? cur : s.reduce(..., slots[n])`.
-            # Only the false branch writes the slot. The true branch leaves
-            # its initial zero value, even though the GLSL suggests a copy.
+            if CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN:
+                return (self.expression(target) + " = glsl::Vec4(("
+                        + self.expression(condition) + " ? " + self.expression(first)
+                        + " : " + self.expression(second) + "))")
             return ("(" + self.expression(condition) + " ? " + self.expression(first)
                     + " : (" + self.expression(target) + " = glsl::Vec4("
                     + self.expression(second) + ")))")
@@ -8348,6 +8386,13 @@ class _Emitter:
                     + self.expression(round_value.children[0]) + "))")
         if value.kind == "construct":
             display = value.constructor_type.display()
+            if any(value is item for item in self.authorized_newton_centers):
+                # canonicalFactory272 materializes each center offset into a
+                # Float32Array before vec2.add combines it with the POI.
+                # A FloatExpr here would round only after the addition.
+                self.emitted_newton_centers.append(value)
+                return ("glsl::Vec2(" + ", ".join(
+                    self.expression(child) for child in value.children) + ")")
             if value is self.authorized_hatch_multiplier:
                 if (display != "vec2" or len(value.children) != 2
                         or self.emitted_hatch_multipliers):
@@ -8907,7 +8952,7 @@ class _Emitter:
                 if (len(value.children) != 2
                         or value.children[0].type.display() not in {"vec3", "ivec3"}
                         or value.children[1].kind != "id"
-                        or value.children[1].symbol_id not in {125, 133}):
+                        or value.children[1].symbol_id not in {175, 183}):
                     raise _error(self.program, value,
                                  "malformed bounded Landscape axis index")
                 return (f"{self.expression(value.children[0])}["
@@ -9648,6 +9693,18 @@ class _Emitter:
                     raise _error(self.program, value, "unsupported matrix binary expression")
             left = self.expression(value.children[0])
             right = self.expression(value.children[1])
+            if (self.program.key == ROTATE_KEY and value.operator == "*"
+                    and (left_type, right_type) == ("mat2", "vec2")):
+                if value is not self.authorized_rotate_expressions[2]:
+                    raise _error(self.program, value,
+                                 "unauthenticated Rotate matrix multiply")
+                if self.emitted_rotate_mat2_multiplies:
+                    raise _error(self.program, value,
+                                 "authenticated Rotate matrix multiply emitted twice")
+                self.emitted_rotate_mat2_multiplies.append(value)
+                # The CPU authority lowers filter/rotate's sole mat2*vec2
+                # product to $runtime.metalRotateMat2Vec2 (FMA schedule).
+                return f"glsl::metal_rotate_mat2_vec2({left}, {right})"
             emboss = getattr(self, "authorized_emboss_proof", None)
             emboss_materializations = (() if emboss is None else
                                        emboss.texture_coordinate_divisions)
@@ -10887,13 +10944,19 @@ class _Emitter:
                     return f"glsl::cross({', '.join(arguments)})"
                 if value.callee == "uintBitsToFloat":
                     # Emitted only for the exact nodes this emitter itself
-                    # authenticated (dla-bit-ingress-admission-v1). The
+                    # authenticated (dla-bit-ingress-admission-v1, plus the
+                    # landscape profile's pinned binary32-constant sites). The
                     # authority reinterprets the uint bits through a shared
                     # Float32Array/Uint32Array view pair; noisemaker::
                     # uint_bits_to_float is the exact std::bit_cast analog.
-                    if not any(value is item
-                               for item in (self.authorized_dla_bit_ingress_sites
-                                            or ())):
+                    landscape_site = any(
+                        value is item
+                        for item in (self.authorized_landscape_uint_bits_nodes
+                                     or ()))
+                    if not (landscape_site
+                            or any(value is item
+                                   for item in (self.authorized_dla_bit_ingress_sites
+                                                or ()))):
                         raise _error(self.program, value,
                                      "unsupported builtin uintBitsToFloat")
                     if len(arguments) != 1:
@@ -10902,11 +10965,20 @@ class _Emitter:
                             or value.children[0].type.display() != "uint"):
                         raise _error(self.program, value,
                                      "malformed authenticated DLA bit-ingress site")
-                    if any(value is item
-                           for item in self.emitted_dla_bit_ingress_sites):
-                        raise _error(self.program, value,
-                                     "authenticated DLA bit-ingress site emitted twice")
-                    self.emitted_dla_bit_ingress_sites.append(value)
+                    if landscape_site:
+                        if any(value is item
+                               for item in self.emitted_landscape_uint_bits_nodes):
+                            raise _error(
+                                self.program, value,
+                                "authenticated DLA bit-ingress site emitted twice")
+                        self.emitted_landscape_uint_bits_nodes.append(value)
+                    else:
+                        if any(value is item
+                               for item in self.emitted_dla_bit_ingress_sites):
+                            raise _error(
+                                self.program, value,
+                                "authenticated DLA bit-ingress site emitted twice")
+                        self.emitted_dla_bit_ingress_sites.append(value)
                     return f"noisemaker::uint_bits_to_float({arguments[0]})"
                 if value.callee == "tan":
                     from .frontend.landscape_volume_profile import tangent_node
@@ -10922,6 +10994,20 @@ class _Emitter:
                                      "Landscape tangent site emitted twice")
                     self.emitted_landscape_tan.append(value)
                     return f"glsl::tan({arguments[0]})"
+                if (self.program.key == ROTATE_KEY
+                        and value.callee in {"cos", "sin"}):
+                    helper = self.authorized_rotate_helper
+                    sites = tuple(statement.expressions[0].children[0]
+                                  for statement in helper.body[:2])
+                    if (value not in sites or len(arguments) != 1
+                            or any(value is item
+                                   for item in self.emitted_rotate_metal_trigs)):
+                        raise _error(self.program, value,
+                                     "malformed authenticated Rotate metal trig site")
+                    self.emitted_rotate_metal_trigs.append(value)
+                    # The CPU authority lowers filter/rotate's rotate2D trig to
+                    # $runtime.metalCos/metalSin (quarter-turn FMA lowering).
+                    return f"glsl::metal_{value.callee}({arguments[0]})"
                 if value.callee not in _BUILTIN_NAMES:
                     raise _error(self.program, value, f"unsupported builtin {value.callee}")
                 if value.callee == "fract" and len(value.children) == 1:
@@ -10961,7 +11047,7 @@ class _Emitter:
                 + ([frame_contract_here.instance_name]
                    if frame_contract_here is not None else []))
             if (self.program.key == "render/renderLandscape3d:landscape"
-                    and value.signature_id == 76
+                    and value.signature_id == 87
                     and value is self.authorized_landscape_perspective_call):
                 prefix += ", fragColor, geoOut"
             arguments = self._lattice_call_arguments(value, arguments)
@@ -12222,20 +12308,23 @@ class _Emitter:
             assignment = value.expressions[0]
             if (self.local_vec4_proof is not None
                     and any(assignment is node for node in self.local_vec4_proof.conditional_stores)):
-                return [f"{indent}(void){self.expression(assignment)};"]
+                prefix = "" if CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN else "(void)"
+                return [f"{indent}{prefix}{self.expression(assignment)};"]
             diffuse_outputs = self.authorized_particle_diffuse_outputs
             if (diffuse_outputs is not None
                     and any(assignment is node for node in diffuse_outputs.assignments)):
-                # The authority's JavaScript stores only the false arm:
-                # `cond ? a : b.reduce(..., outRGBA)`. The true arm is
-                # evaluated and discarded, so outRGBA keeps the value an
-                # earlier pixel of this kernel binding stored.
+                # Authority 5a7ea2c0 parenthesizes ternary vector assignments
+                # before .reduce(..., outRGBA), so both arms store into outRGBA.
                 if any(assignment is node for node in self.emitted_particle_diffuse_outputs):
                     raise _error(self.program, assignment,
                                  "authenticated particle diffuse output store emitted twice")
                 self.emitted_particle_diffuse_outputs.append(assignment)
                 target, conditional = assignment.children
                 condition, first, second = conditional.children
+                if CURRENT_AUTHORITY_PARENTHESIZED_TERNARY_ASSIGN:
+                    return [f"{indent}{self.expression(target)} = glsl::Vec4((({self.expression(condition)}) ? "
+                            f"glsl::Vec4({self.expression(first)}) : "
+                            f"glsl::Vec4({self.expression(second)})));"]
                 return [f"{indent}(void)(({self.expression(condition)}) ? "
                         f"glsl::Vec4({self.expression(first)}) : "
                         f"({self.expression(target)} = glsl::Vec4({self.expression(second)})));"]
@@ -12702,7 +12791,7 @@ class _Emitter:
                       "[[maybe_unused]] const glsl::PixelContext& context"]
         if (self.program.key == "render/renderLandscape3d:landscape"
                 and function is not None and function.name == "renderPerspective"
-                and function.signature.id == 76):
+                and function.signature.id == 87):
             parameters.extend(("glsl::Vec4& fragColor", "glsl::Vec4& geoOut"))
         contract = getattr(self, "authorized_frame_contract", None)
         if contract is not None:
@@ -16363,7 +16452,9 @@ def render_typed_cpp(program: TypedProgram, program_key: str, source_hash: str,
     if emitter.authorized_struct_declaration:
         expected_constructors = emitter.authorized_struct_declaration[1]
         expected_members = emitter.authorized_struct_declaration[2]
-        if (emitter.emitted_newton_struct_count != 1
+        if (not _same_object_sequence(emitter.emitted_newton_centers,
+                                      emitter.authorized_newton_centers)
+                or emitter.emitted_newton_struct_count != 1
                 or tuple(emitter.emitted_newton_struct_constructors)
                 != expected_constructors
                 or tuple(emitter.emitted_newton_members) != expected_members
@@ -16566,7 +16657,12 @@ def render_typed_cpp(program: TypedProgram, program_key: str, source_hash: str,
                  or tuple(emitter.emitted_rotate_expressions)
                  != (emitter.authorized_rotate_expressions[0],
                      emitter.authorized_rotate_expressions[2],
-                     emitter.authorized_rotate_expressions[1]))):
+                     emitter.authorized_rotate_expressions[1])
+                 or tuple(emitter.emitted_rotate_metal_trigs)
+                 != tuple(statement.expressions[0].children[0]
+                          for statement in emitter.authorized_rotate_helper.body[:2])
+                 or tuple(emitter.emitted_rotate_mat2_multiplies)
+                 != (emitter.authorized_rotate_expressions[2],))):
         raise _error(program, program,
                      "authenticated Rotate matrix emission mismatch")
     if emitter.authorized_focus_blur_proof is not None:

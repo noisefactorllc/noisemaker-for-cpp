@@ -61,6 +61,9 @@ void plan_value(CanonicalWriter& writer, const PlanValue& input) {
   writer.size(static_cast<std::size_t>(input.kind));
   switch (input.kind) {
     case PlanValue::Kind::null_value: break;
+    case PlanValue::Kind::osc_effect_call:
+      // The marker never reaches a render plan; argument resolution converts it.
+      throw std::runtime_error("osc effect call marker reached the plan stream");
     case PlanValue::Kind::boolean: writer.boolean(input.boolean); break;
     case PlanValue::Kind::number: writer.number(input.number); break;
     case PlanValue::Kind::string: writer.token(input.string); break;
@@ -330,23 +333,79 @@ using graph::PlanValue;
 using graph::SurfaceReference;
 
 struct SourceForm { Value::Kind kind; SourceLocation loc{}; };
-struct ResolvedArgument { std::optional<std::string> name; PlanValue value; SourceForm source; SourceLocation loc{}; };
+struct ResolvedArgument { std::optional<std::string> name; PlanValue value; SourceForm source; SourceLocation loc{}; bool undefined_value = false; };
 
 // The authority's `let` bindings: a partial keeps its call unresolved (its
 // arguments resolve where it is called), an alias names an effect function,
 // and a value binding resolves its expression at its first use.
-struct Partial { Call call; std::size_t color_splat_limit = std::numeric_limits<std::size_t>::max(); };
+struct UnboundRef { std::string name; SourceLocation loc; };
+
+// Mirrors upstream validator.js substitute(clone(v.expr), [v.name]): the
+// unbound identifiers that survive declaration-time substitution, so partial
+// and call lets refuse direct and indirect cycles at declaration time.
+struct Partial {
+  Call call;
+  std::size_t color_splat_limit = std::numeric_limits<std::size_t>::max();
+  std::vector<std::vector<UnboundRef>> partial_positional;
+  std::map<std::string, std::vector<UnboundRef>> partial_named;
+  std::vector<UnboundRef> unbound_refs;
+};
 struct Alias { std::string name; };
 struct LazyValue {
   std::variant<Value, Call> expression;
   std::optional<PlanValue> value;
   std::optional<SourceForm> source;
+  std::vector<UnboundRef> unbound_refs;
+  // Whether the resolved value came from a string literal, directly or through
+  // another value binding; the authority's evaluateValue meta carries this so
+  // osc() can refuse a quoted string type.
+  bool from_string = false;
 };
 using InternalBinding = std::variant<LazyValue, Partial, Alias>;
+
+// Mirrors the authority's callArgsBySlot: positional arguments keep their
+// order; named arguments keep their first-occurrence order with the last
+// occurrence's value, so a duplicate keyword collapses to one entry.
+struct SlotArgs {
+  std::vector<const CallArgument*> positional;
+  std::vector<std::pair<std::string, const CallArgument*>> named;
+};
+
+SlotArgs call_args_by_slot(const Call& call) {
+  SlotArgs out;
+  std::map<std::string, std::size_t> index;
+  for (const auto& argument : call.arguments) {
+    if (!argument.name.has_value()) {
+      out.positional.push_back(&argument);
+      continue;
+    }
+    const auto found = index.find(*argument.name);
+    if (found == index.end()) {
+      index.emplace(*argument.name, out.named.size());
+      out.named.push_back({*argument.name, &argument});
+    } else {
+      out.named[found->second].second = &argument;
+    }
+  }
+  return out;
+}
+
+bool add_unique_ref(std::vector<UnboundRef>& refs, UnboundRef ref) {
+  for (const auto& item : refs) if (item.name == ref.name) return false;
+  refs.push_back(std::move(ref));
+  return true;
+}
+
 
 // The authority's CompileScope: the bindings of a program plus the compiler of
 // chain arguments. A chain in an argument compiles to its own chain that writes
 // a hidden surface named `inline:N`; the consuming step carries it.
+struct Diagnostic {
+  std::string code;
+  std::string severity;
+  std::string message;
+};
+
 struct Scope {
   std::map<std::string, InternalBinding> bindings;
   const effects::EffectRegistry* registry = nullptr;
@@ -354,6 +413,7 @@ struct Scope {
   std::vector<graph::InlineChain>* pending = nullptr;
   std::size_t inline_count = 0;
   std::vector<std::string> pending_names;
+  std::vector<Diagnostic> diagnostics;
   ExecutionPlan* plan = nullptr;
   SourceLocation first_unavailable{};
   bool have_unavailable = false;
@@ -364,7 +424,7 @@ struct Scope {
 }
 
 PlanValue evaluate(const Value& value, Scope& scope, int osc_depth = 0,
-                   const std::vector<std::string>& resolving = {});
+                   const std::vector<std::string>& resolving = {}, bool* from_string = nullptr);
 ExecutionChain compile_chain(const Chain& chain, Scope& scope, bool inline_chain);
 const Value& bound_expression(const Value& value, const Scope& scope);
 SourceForm source_form(const Value& value, const Scope& scope);
@@ -377,7 +437,193 @@ constexpr std::array<std::pair<std::string_view, int>, 8> kOscKinds{{
 constexpr std::array<std::string_view, 6> kOscParamOrder{"type", "min", "max", "speed", "offset", "seed"};
 constexpr int kMaxAutomationDepth = 8;
 
+// Mirrors upstream shaders/src/lang/std_enums.js (palette entries come from the
+// registry's filter/palette definition so they stay in lockstep with the
+// catalog). Table values stay as the registry's choice values.
+using EnumTable = std::map<std::string, effects::Value>;
+
+EnumTable null_map(std::initializer_list<std::pair<const std::string, effects::Value>> entries) {
+  return EnumTable(entries);
+}
+
+const std::map<std::string, EnumTable>& static_std_enums() {
+  static const std::map<std::string, EnumTable> table{
+      {"channel", null_map({{"r", effects::Value::number_value(0.0)}, {"g", effects::Value::number_value(1.0)},
+                            {"b", effects::Value::number_value(2.0)}, {"a", effects::Value::number_value(3.0)}})},
+      {"color", null_map({{"mono", effects::Value::number_value(0.0)}, {"rgb", effects::Value::number_value(1.0)},
+                          {"hsv", effects::Value::number_value(2.0)}})},
+      {"oscType", null_map({{"sine", effects::Value::number_value(0.0)}, {"linear", effects::Value::number_value(1.0)},
+                            {"sawtooth", effects::Value::number_value(2.0)}, {"sawtoothInv", effects::Value::number_value(3.0)},
+                            {"square", effects::Value::number_value(4.0)}, {"noise1d", effects::Value::number_value(5.0)},
+                            {"noise2d", effects::Value::number_value(6.0)}})},
+      {"oscKind", null_map({{"sine", effects::Value::number_value(0.0)}, {"tri", effects::Value::number_value(1.0)},
+                            {"saw", effects::Value::number_value(2.0)}, {"sawInv", effects::Value::number_value(3.0)},
+                            {"square", effects::Value::number_value(4.0)}, {"noise", effects::Value::number_value(5.0)},
+                            {"noise1d", effects::Value::number_value(5.0)}, {"noise2d", effects::Value::number_value(6.0)}})},
+      {"midiMode", null_map({{"noteChange", effects::Value::number_value(0.0)}, {"gateNote", effects::Value::number_value(1.0)},
+                             {"gateVelocity", effects::Value::number_value(2.0)}, {"triggerNote", effects::Value::number_value(3.0)},
+                             {"velocity", effects::Value::number_value(4.0)}, {"cc", effects::Value::number_value(5.0)},
+                             {"cc14", effects::Value::number_value(6.0)}, {"nrpn", effects::Value::number_value(7.0)},
+                             {"pitchBend", effects::Value::number_value(8.0)}, {"pressure", effects::Value::number_value(9.0)},
+                             {"polyPressure", effects::Value::number_value(10.0)}})},
+      {"midiZone", null_map({{"lower", effects::Value::number_value(0.0)}, {"upper", effects::Value::number_value(1.0)}})},
+      {"audioBand", null_map({{"low", effects::Value::number_value(0.0)}, {"mid", effects::Value::number_value(1.0)},
+                              {"high", effects::Value::number_value(2.0)}, {"vol", effects::Value::number_value(3.0)},
+                              {"raw", effects::Value::number_value(4.0)}})},
+  };
+  return table;
+}
+// Mirrors upstream shaders/src/renderer/canvas.js sanitizeEnumName.
+std::optional<std::string> sanitize_enum_name(const std::string& name) {
+  std::string result;
+  for (std::size_t index = 0; index < name.size();) {
+    if (std::isspace(static_cast<unsigned char>(name[index]))) {
+      std::size_t run = 0;
+      while (index + run < name.size() && std::isspace(static_cast<unsigned char>(name[index + run]))) ++run;
+      if (index + run < name.size()) {
+        unsigned char next = static_cast<unsigned char>(name[index + run]);
+        if (std::isalpha(next)) result.push_back(static_cast<char>(std::toupper(next)));
+        else result.push_back(name[index + run]);
+        index += run + 1;
+        continue;
+      }
+      index += run;
+      continue;
+    }
+    result.push_back(name[index++]);
+  }
+  std::string cleaned;
+  for (const char item : result) {
+    const unsigned char character = static_cast<unsigned char>(item);
+    if (std::isalnum(character) || item == '_') cleaned.push_back(item);
+  }
+  bool valid = !cleaned.empty();
+  if (valid && !(std::isalpha(static_cast<unsigned char>(cleaned[0])) || cleaned[0] == '_')) valid = false;
+  for (std::size_t index = 1; valid && index < cleaned.size(); ++index) {
+    const unsigned char character = static_cast<unsigned char>(cleaned[index]);
+    if (!(std::isalnum(character) || cleaned[index] == '_')) valid = false;
+  }
+  if (!valid) return std::nullopt;
+  return cleaned;
+}
+
+struct EnumTables {
+  // effect namespace -> object(function -> object(parameter -> object(choice -> value)))
+  std::map<std::string, effects::Value> registered;
+  // table name -> object(member -> value), including the registry's palette
+  std::map<std::string, effects::Value> standard;
+};
+
+effects::Value& object_entry(effects::Value& object, const std::string& name) {
+  for (auto& member : object.object) {
+    if (member.first == name) return member.second;
+  }
+  object.object.push_back(effects::ObjectEntry{name, effects::Value::object_value({})});
+  return object.object.back().second;
+}
+
+// Mirrors the authority's enumsFor: one table set per registry, cached against
+// the registry's effect count so a rebuilt registry gets fresh tables.
+const EnumTables& enums_for(const Scope& scope) {
+  struct CacheEntry {
+    std::size_t count = 0;
+    std::optional<EnumTables> tables;
+  };
+  static std::map<const effects::EffectRegistry*, CacheEntry> cache;
+  const std::size_t count = scope.registry->list().size();
+  CacheEntry& entry = cache[scope.registry];
+  if (entry.tables.has_value() && entry.count == count) return *entry.tables;
+
+  EnumTables tables;
+  for (const auto& [name, members] : static_std_enums()) {
+    tables.standard[name] = effects::Value::object_value({members.begin(), members.end()});
+  }
+  if (const auto* palette = scope.registry->get("filter", "palette"); palette != nullptr) {
+    for (const auto& parameter : palette->parameters) {
+      if (parameter.name != "index") continue;
+      auto& palette_table = tables.standard["palette"];
+      for (const auto& [name, value] : parameter.choices) {
+        if (!name.empty() && name.back() == ':') continue;
+        if (value.kind == effects::ValueKind::null_value) continue;
+        palette_table.object.push_back(effects::ObjectEntry{name, value});
+      }
+    }
+  }
+  for (const auto* effect : scope.registry->list()) {
+    for (const auto& parameter : effect->parameters) {
+      if (parameter.choices.empty() || parameter.enum_name.has_value()) continue;
+      auto& function_object = object_entry(tables.registered[effect->name_space], effect->function);
+      auto& parameter_object = object_entry(function_object, parameter.name);
+      for (const auto& [choice_name, value] : parameter.choices) {
+        if (!choice_name.empty() && choice_name.back() == ':') continue;
+        if (value.kind == effects::ValueKind::null_value) continue;
+        parameter_object.object.push_back(effects::ObjectEntry{choice_name, value});
+        if (const auto sanitized = sanitize_enum_name(choice_name);
+            sanitized.has_value() && *sanitized != choice_name) {
+          parameter_object.object.push_back(effects::ObjectEntry{*sanitized, value});
+        }
+      }
+    }
+  }
+  entry.count = count;
+  entry.tables = std::move(tables);
+  return *entry.tables;
+}
+
+std::optional<effects::Value> resolve_enum_path(const std::vector<std::string>& segments, const Scope& scope) {
+  if (segments.empty()) return std::nullopt;
+  const EnumTables& tables = enums_for(scope);
+  const auto& head = segments.front();
+  std::optional<effects::Value> current;
+  if (const auto found = tables.registered.find(head); found != tables.registered.end()) {
+    current = found->second;  // the namespace's object tree
+  } else if (const auto standard_table = tables.standard.find(head); standard_table != tables.standard.end()) {
+    current = standard_table->second;
+  } else {
+    return std::nullopt;
+  }
+  for (std::size_t index = 1; index < segments.size(); ++index) {
+    if (!current.has_value() || current->kind != effects::ValueKind::object) return std::nullopt;
+    bool member_found = false;
+    for (const auto& member : current->object) {
+      if (member.first == segments[index]) {
+        current = member.second;
+        member_found = true;
+        break;
+      }
+    }
+    if (!member_found) return std::nullopt;
+  }
+  return current;
+}
+
+bool is_oscillator_call(const Call& call);
+
 bool unsupported_input_name(std::string_view name) { return name == "midi" || name == "audio"; }
+
+// The authority's parser makes osc() an oscillator only when it has a `type:`
+// keyword, an oscKind member as its first positional, no arguments at all, or
+// keywords that are all oscillator fields. Any other osc() stays a call to an
+// effect named `osc`, which a parameter gives its default with S002, without
+// evaluating the call's arguments.
+bool is_oscillator_call(const Call& call) {
+  std::vector<const Value*> positional;
+  std::vector<const CallArgument*> named;
+  for (const auto& argument : call.arguments) {
+    if (argument.name.has_value()) named.push_back(&argument);
+    else positional.push_back(&argument.value);
+  }
+  const bool type_named = std::any_of(named.begin(), named.end(),
+                                      [](const auto* argument) { return *argument->name == "type"; });
+  const bool first_is_osc_kind = !positional.empty() && positional.front()->kind == Value::Kind::identifier &&
+                                 positional.front()->identifier_value().name.rfind("oscKind.", 0) == 0;
+  const bool no_arguments = positional.empty() && named.empty();
+  const bool all_named_are_fields = !named.empty() &&
+      std::all_of(named.begin(), named.end(), [](const auto* argument) {
+        return std::find(kOscParamOrder.begin(), kOscParamOrder.end(), *argument->name) != kOscParamOrder.end();
+      });
+  return type_named || first_is_osc_kind || no_arguments || all_named_are_fields;
+}
 
 PlanValue ignore_input(const Call& call) {
   std::cerr << "Warning: " << call.name << "() is unsupported in CPU ports; real-time input is unavailable. Ignoring this unsupported input value.\n";
@@ -385,58 +631,138 @@ PlanValue ignore_input(const Call& call) {
   return PlanValue::null();
 }
 
+// Upstream resolveAutomationEnum(node.oscType, 'oscKind', 0, 0..6, 'osc', 'type'):
+// a number, an enum member path or a bare oscKind name gives the kind it names
+// when that is one of 0 to 6. Anything else gives undefined, and the caller
+// falls back to 0 with S002.
+std::optional<int> osc_type_of(const PlanValue& raw, const Scope& scope) {
+  std::optional<double> kind;
+  if (raw.kind == PlanValue::Kind::number) {
+    kind = raw.number;
+  } else if (raw.kind == PlanValue::Kind::string) {
+    if (raw.string.find('.') != std::string::npos) {
+      std::vector<std::string> segments;
+      std::size_t start = 0;
+      while (true) {
+        const std::size_t dot = raw.string.find('.', start);
+        segments.push_back(raw.string.substr(start, dot == std::string::npos ? std::string::npos : dot - start));
+        if (dot == std::string::npos) break;
+        start = dot + 1;
+      }
+      if (const auto resolved = resolve_enum_path(segments, scope);
+          resolved.has_value() && resolved->kind == effects::ValueKind::number) {
+        kind = resolved->number;
+      }
+    } else {
+      const auto found = std::find_if(kOscKinds.begin(), kOscKinds.end(),
+                                      [&](const auto& item) { return item.first == raw.string; });
+      if (found != kOscKinds.end()) kind = static_cast<double>(found->second);
+    }
+  }
+  if (!kind.has_value()) return std::nullopt;
+  const double value = *kind;
+  if (!(std::isfinite(value) && value == std::trunc(value) && value >= 0 && value <= 6)) return std::nullopt;
+  return static_cast<int>(value);
+}
+
+// The name upstream's pushDiag appends to the S002 message (extractIdentifierName):
+// an identifier or member path, or the literal's value, with `[Type]` when the
+// value is falsy or the node has none.
+std::string js_number_text(double value) {
+  if (value == 0.0 && std::signbit(value)) return "0";
+  char buffer[32]{};
+  const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  return std::string(buffer, result.ptr);
+}
+
+std::string osc_type_label(const PlanValue& raw, const Value& node) {
+  if (raw.kind == PlanValue::Kind::osc_effect_call) return "osc";
+  if (raw.kind == PlanValue::Kind::string || (raw.kind == PlanValue::Kind::number && raw.number != 0.0) ||
+      (raw.kind == PlanValue::Kind::boolean && raw.boolean)) {
+    if (raw.kind == PlanValue::Kind::number) return js_number_text(raw.number);
+    if (raw.kind == PlanValue::Kind::boolean) return "true";
+    return raw.string;
+  }
+  if (raw.kind == PlanValue::Kind::number) return "[Number]";
+  if (raw.kind == PlanValue::Kind::boolean) return "[Boolean]";
+  if (node.kind == Value::Kind::color) {
+    std::string text;
+    std::vector<double> components(node.color_value().components);
+    if (components.size() == 3) components.push_back(1.0);
+    for (std::size_t index = 0; index < components.size(); ++index) {
+      if (index) text += ',';
+      text += js_number_text(components[index]);
+    }
+    return text;
+  }
+  if (raw.kind == PlanValue::Kind::array) {
+    return node.kind == Value::Kind::vector ? "vec" + std::to_string(node.vector().width) : "[ArrayLiteral]";
+  }
+  if (raw.kind == PlanValue::Kind::oscillator) return "[Oscillator]";
+  if (node.kind == Value::Kind::call) {
+    const std::string_view name = node.call().name;
+    if (name == "osc") return "[Oscillator]";
+    if (name == "midi") return "[Midi]";
+    if (name == "audio") return "[Audio]";
+  }
+  return "[unknown]";
+}
+
 // The authority's compileOscillator: positional arguments fill
-// type/min/max/speed/offset/seed in order (extras are ignored), named ones
-// select by name, every field takes the upstream default, min/max clamp into
-// [0, 1], fields may nest osc(), and the type resolves from an integer 0-6 or an
-// oscKind name (bare or oscKind-qualified).
+// type/min/max/speed/offset/seed in order (extras are dropped and never
+// evaluated, with no diagnostic), named ones select by name, every field takes
+// the upstream default, min/max clamp into [0, 1], fields may nest osc(), and
+// the type resolves as upstream resolveAutomationEnum does (see osc_type_of).
 PlanValue compile_oscillator(const Call& call, Scope& scope, int depth,
                              const std::vector<std::string>& resolving = {}) {
   if (depth > kMaxAutomationDepth) {
     value_error("Automation nesting exceeds the maximum depth of " + std::to_string(kMaxAutomationDepth), call.loc);
   }
   std::array<const Value*, kOscParamOrder.size()> fields{};
-  if (call.argument_mode == Call::ArgumentMode::named) {
-    for (const auto& argument : call.arguments) {
+  // Positional arguments fill the first unclaimed parameter slots left to
+  // right; named arguments claim their own slots and win over a positional
+  // that would fill the same slot.
+  std::vector<const Value*> positional;
+  for (const auto& argument : call.arguments) {
+    if (argument.name.has_value()) {
       const auto found = std::find(kOscParamOrder.begin(), kOscParamOrder.end(), *argument.name);
       if (found == kOscParamOrder.end()) {
         value_error("osc() unknown parameter '" + *argument.name + "'; valid: type, min, max, speed, offset, seed",
                     call.loc);
       }
       fields[static_cast<std::size_t>(found - kOscParamOrder.begin())] = &argument.value;
+    } else {
+      positional.push_back(&argument.value);
     }
-  } else {
-    for (std::size_t index = 0; index < call.arguments.size() && index < fields.size(); ++index) {
-      fields[index] = &call.arguments[index].value;
-    }
+  }
+  std::size_t positional_cursor = 0;
+  for (std::size_t slot = 0; slot < fields.size() && positional_cursor < positional.size(); ++slot) {
+    if (fields[slot] == nullptr) fields[slot] = positional[positional_cursor++];
   }
 
   int osc_type = 0;
   if (fields[0] != nullptr) {
-    const PlanValue raw = evaluate(*fields[0], scope, depth + 1, resolving);
+    bool type_from_string = false;
+    const PlanValue raw = evaluate(*fields[0], scope, depth + 1, resolving, &type_from_string);
     const SourceForm source = source_form(*fields[0], scope);
-    if (source.kind == Value::Kind::string) {
-      throw DslError("String literal not allowed for osc() type: '" + raw.string + "'",
-                     source.loc, "S001");
+    if (source.kind == Value::Kind::string || (raw.kind == PlanValue::Kind::string && type_from_string)) {
+      const std::string base_message = "String literal not allowed for osc() type";
+      const std::string message = !raw.string.empty() && base_message.find(raw.string) == std::string::npos
+                                      ? base_message + ": '" + raw.string + "'"
+                                      : base_message;
+      const SourceLocation loc = source.kind == Value::Kind::string ? source.loc : fields[0]->loc;
+      throw DslError(message, loc, "S001");
     }
-    if (raw.kind == PlanValue::Kind::number) {
-      if (!(std::isfinite(raw.number) && raw.number == std::trunc(raw.number) && raw.number >= 0 &&
-            raw.number <= 6)) {
-        value_error("osc() type must resolve to a supported oscKind value (0-6)", call.loc);
-      }
-      osc_type = static_cast<int>(raw.number);
-    } else if (raw.kind == PlanValue::Kind::string) {
-      constexpr std::string_view prefix = "oscKind.";
-      const std::string_view name = std::string_view(raw.string).substr(
-          raw.string.rfind(prefix, 0) == 0 ? prefix.size() : 0);
-      const auto kind = std::find_if(kOscKinds.begin(), kOscKinds.end(),
-                                     [&](const auto& item) { return item.first == name; });
-      if (kind == kOscKinds.end()) {
-        value_error("osc() type must resolve to a supported oscKind value; got \"" + raw.string + "\"", call.loc);
-      }
-      osc_type = kind->second;
+    if (const auto resolved = osc_type_of(raw, scope); resolved.has_value()) {
+      osc_type = *resolved;
     } else {
-      value_error("osc() type must resolve to a supported oscKind value", call.loc);
+      const std::string base_message = "osc() type must resolve to a supported enum value";
+      const std::string label = osc_type_label(raw, *fields[0]);
+      const std::string message = !label.empty() && base_message.find(label) == std::string::npos
+                                      ? base_message + ": '" + label + "'"
+                                      : base_message;
+      scope.diagnostics.push_back(Diagnostic{"S002", "warning", message});
+      osc_type = 0;
     }
   }
 
@@ -467,11 +793,24 @@ PlanValue compile_inline_chain(const Chain& chain, Scope& scope) {
   return PlanValue::surface_value(SurfaceReference::named(surface, 0, chain.loc));
 }
 
+// Collects the unbound identifiers of one node, declared before `evaluate` so
+// both walkers see each other.
+void collect_unbound_refs(const Value& node, Scope& scope,
+                          const std::vector<std::string>& resolving,
+                          bool throw_on_cycle, std::vector<UnboundRef>& out);
+std::vector<UnboundRef> collect_unbound_refs(const Call& call, Scope& scope,
+                                             const std::vector<std::string>& resolving,
+                                             bool throw_on_cycle);
+
 PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
-                   const std::vector<std::string>& resolving) {
+                   const std::vector<std::string>& resolving, bool* from_string) {
   switch (value.kind) {
     case Value::Kind::number: return PlanValue::number_value(value.number());
-    case Value::Kind::string: return PlanValue::string_value(value.string_value());
+    case Value::Kind::string:
+      // The authority's meta marks values that came from a string literal so
+      // osc() can refuse a quoted string type.
+      if (from_string != nullptr) *from_string = true;
+      return PlanValue::string_value(value.string_value());
     case Value::Kind::boolean: return PlanValue::boolean_value(value.boolean());
     case Value::Kind::color: {
       std::vector<PlanValue> components;
@@ -485,10 +824,15 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
     case Value::Kind::array: {
       std::vector<PlanValue> values;
       values.reserve(value.array_value().values.size());
+      // The authority maps array items without the meta, so a string inside an
+      // array never marks the array as string-sourced.
       for (const auto& item : value.array_value().values) values.push_back(evaluate(item, scope, osc_depth, resolving));
       return PlanValue::array_value(std::move(values));
     }
     case Value::Kind::call: {
+      if (value.call().name == "osc" && !is_oscillator_call(value.call())) {
+        return PlanValue::osc_effect_call();
+      }
       if (unsupported_input_name(value.call().name)) return ignore_input(value.call());
       if (value.call().name == "osc") return compile_oscillator(value.call(), scope, osc_depth, resolving);
       value_error("Unsupported DSL value Call \"" + value.call().name + "\"", value.loc);
@@ -506,7 +850,10 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
       // An effect alias used as a value stays the effect's bare name.
       if (const auto* alias = std::get_if<Alias>(&found->second)) return PlanValue::string_value(alias->name);
       auto& binding = std::get<LazyValue>(found->second);
-      if (binding.value.has_value()) return *binding.value;
+      if (binding.value.has_value()) {
+        if (from_string != nullptr && binding.from_string) *from_string = true;
+        return *binding.value;
+      }
       if (std::find(resolving.begin(), resolving.end(), identifier.name) != resolving.end()) {
         std::string message = "Automation cycle detected: ";
         for (const auto& name : resolving) message += name + " -> ";
@@ -514,14 +861,21 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
       }
       auto next = resolving;
       next.push_back(identifier.name);
+      bool binding_from_string = false;
       if (const auto* call = std::get_if<Call>(&binding.expression)) {
         binding.source = SourceForm{Value::Kind::call, call->loc};
-        binding.value = call->name == "osc" ? compile_oscillator(*call, scope, osc_depth, next) : ignore_input(*call);
+        if (call->name == "osc" && !is_oscillator_call(*call)) {
+          binding.value = PlanValue::osc_effect_call();
+        } else {
+          binding.value = call->name == "osc" ? compile_oscillator(*call, scope, osc_depth, next) : ignore_input(*call);
+        }
       } else {
         const auto& expression = std::get<Value>(binding.expression);
         binding.source = source_form(expression, scope);
-        binding.value = evaluate(expression, scope, osc_depth, next);
+        binding.value = evaluate(expression, scope, osc_depth, next, &binding_from_string);
       }
+      binding.from_string = binding_from_string;
+      if (from_string != nullptr && binding.from_string) *from_string = true;
       return *binding.value;
     }
     case Value::Kind::vector: {
@@ -554,6 +908,120 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
     }
   }
   value_error("Unsupported DSL value", value.loc);
+}
+
+// Tracks the unbound identifiers that survive declaration-time substitution,
+// mirroring upstream validator.js substitute(clone(v.expr), [v.name]) so
+// partial and call lets refuse direct and indirect cycles at declaration time.
+// Plain arrays carry no refs, as the authority's array check returns early.
+void collect_unbound_refs(const Value& node, Scope& scope,
+                          const std::vector<std::string>& resolving,
+                          bool throw_on_cycle, std::vector<UnboundRef>& out) {
+  switch (node.kind) {
+    case Value::Kind::identifier: {
+      const std::string& name = node.identifier_value().name;
+      const auto found = std::find(resolving.begin(), resolving.end(), name);
+      if (found != resolving.end()) {
+        if (throw_on_cycle) {
+          std::string message = "Automation cycle detected: ";
+          for (auto it = found; it != resolving.end(); ++it) message += *it + " -> ";
+          throw DslError(message + name, node.loc, "S001");
+        }
+        return;
+      }
+      const auto bound = scope.bindings.find(name);
+      if (bound != scope.bindings.end()) {
+        std::vector<std::string> next = resolving;
+        next.push_back(name);
+        const std::vector<UnboundRef>* refs = nullptr;
+        if (const auto* partial = std::get_if<Partial>(&bound->second)) refs = &partial->unbound_refs;
+        else if (const auto* lazy = std::get_if<LazyValue>(&bound->second)) refs = &lazy->unbound_refs;
+        // Alias bindings carry no refs, as the authority's `?? []` says.
+        if (refs != nullptr) {
+          for (const auto& ref : *refs) {
+            collect_unbound_refs(Value::identifier(ref.name, {}, ref.loc), scope, next, throw_on_cycle, out);
+          }
+        }
+        return;
+      }
+      add_unique_ref(out, UnboundRef{name, node.loc});
+      return;
+    }
+    case Value::Kind::call:
+      {
+        std::vector<UnboundRef> refs = collect_unbound_refs(node.call(), scope, resolving, throw_on_cycle);
+        for (auto& ref : refs) add_unique_ref(out, std::move(ref));
+        return;
+      }
+    case Value::Kind::chain:
+      for (const auto& element : node.chain().calls) {
+        if (const auto* call = std::get_if<Call>(&element)) {
+          for (const auto& argument : call->arguments) {
+            collect_unbound_refs(argument.value, scope, resolving, throw_on_cycle, out);
+          }
+        }
+      }
+      return;
+    case Value::Kind::vector:
+      for (const auto& item : node.vector().values) collect_unbound_refs(item, scope, resolving, throw_on_cycle, out);
+      return;
+    case Value::Kind::unary:
+      collect_unbound_refs(*node.unary().argument, scope, resolving, throw_on_cycle, out);
+      return;
+    case Value::Kind::binary:
+      collect_unbound_refs(*node.binary().left, scope, resolving, throw_on_cycle, out);
+      collect_unbound_refs(*node.binary().right, scope, resolving, throw_on_cycle, out);
+      return;
+    default:
+      return;
+  }
+}
+
+std::vector<UnboundRef> collect_unbound_refs(const Value& node, Scope& scope,
+                                             const std::vector<std::string>& resolving,
+                                             bool throw_on_cycle) {
+  std::vector<UnboundRef> out;
+  collect_unbound_refs(node, scope, resolving, throw_on_cycle, out);
+  return out;
+}
+
+std::vector<UnboundRef> collect_unbound_refs(const Call& call, Scope& scope,
+                                             const std::vector<std::string>& resolving,
+                                             bool throw_on_cycle) {
+  std::vector<UnboundRef> out;
+  // Positional arguments first, then named ones in their first-occurrence
+  // order, with a duplicate keyword collapsed to its last occurrence.
+  const SlotArgs slots = call_args_by_slot(call);
+  for (const auto* argument : slots.positional) {
+    collect_unbound_refs(argument->value, scope, resolving, throw_on_cycle, out);
+  }
+  for (const auto& [name, argument] : slots.named) {
+    static_cast<void>(name);
+    collect_unbound_refs(argument->value, scope, resolving, throw_on_cycle, out);
+  }
+  return out;
+}
+
+std::vector<UnboundRef> resolve_ref_group(const std::vector<UnboundRef>& group, Scope& scope,
+                                          const std::vector<std::string>& resolving,
+                                          bool throw_on_cycle) {
+  std::vector<UnboundRef> out;
+  for (const auto& ref : group) {
+    collect_unbound_refs(Value::identifier(ref.name, {}, ref.loc), scope, resolving, throw_on_cycle, out);
+  }
+  return out;
+}
+
+std::vector<UnboundRef> flatten_partial_refs(const Partial& partial) {
+  std::vector<UnboundRef> refs;
+  for (const auto& group : partial.partial_positional) {
+    for (const auto& ref : group) add_unique_ref(refs, ref);
+  }
+  for (const auto& [name, group] : partial.partial_named) {
+    static_cast<void>(name);
+    for (const auto& ref : group) add_unique_ref(refs, ref);
+  }
+  return refs;
 }
 
 // Inspect aliases without evaluating an argument that might compile an inline chain.
@@ -631,10 +1099,84 @@ void validate_argument_source_form(const SourceForm& source, const effects::Para
   }
 }
 
+PlanValue json_clone_number(double value) {
+  if (!std::isfinite(value)) return PlanValue::null();
+  return PlanValue::number_value(value == 0.0 ? 0.0 : value);
+}
+
+PlanValue resolve_arg_value(const Value& node, const Scope& scope, PlanValue value, bool* json_cloned) {
+  *json_cloned = false;
+  if (value.kind != PlanValue::Kind::number) return value;
+  const bool negative_zero = value.number == 0.0 && std::signbit(value.number);
+  if (std::isfinite(value.number) && !negative_zero) return value;
+  if (node.kind != Value::Kind::identifier) return value;
+  const auto found = scope.bindings.find(node.identifier_value().name);
+  if (found == scope.bindings.end() || !std::holds_alternative<LazyValue>(found->second)) return value;
+  *json_cloned = true;
+  return json_clone_number(value.number);
+}
+
+// Converts the authority's oscEffectCall marker for one resolved argument, as
+// resolveArgs does: a string parameter refuses it with S001, a bool, numeric,
+// vector, color or palette parameter warns with S002 and takes the default,
+// and a member or enum parameter silently takes the default.
+PlanValue resolve_osc_effect_call(const effects::ParameterDefinition* parameter, const std::string& name,
+                                  const Call& call, const CallArgument& argument, Scope& scope) {
+  if (parameter == nullptr) return PlanValue::osc_effect_call();
+  if (parameter->type == "string") {
+    const SourceLocation loc = argument.value.loc.line != 0 ? argument.value.loc
+                               : argument.loc.line != 0     ? argument.loc
+                                                            : call.loc;
+    throw DslError("String parameter '" + name + "' requires a quoted string literal, got Call", loc, "S001");
+  }
+  const bool boolean_parameter = parameter->type == "bool" || parameter->type == "boolean";
+  const bool member_parameter = parameter->type == "member" || parameter->type == "enum";
+  static_cast<void>(member_parameter);  // A member or enum takes the default without a diagnostic.
+  static constexpr std::array<std::string_view, 8> kNumericTypes{
+      "float", "int", "palette", "color", "vec4", "vec3", "vec2", "mat3"};
+  const bool numeric_parameter = std::find(kNumericTypes.begin(), kNumericTypes.end(), parameter->type) !=
+                                 kNumericTypes.end();
+  if (boolean_parameter || numeric_parameter) {
+    scope.diagnostics.push_back(Diagnostic{
+        "S002", "warning", "Argument out of range for '" + name + "' in " + call.name + "()"});
+  }
+  if (!parameter->default_value.has_value()) {
+    return boolean_parameter ? PlanValue::boolean_value(false) : PlanValue::osc_effect_call();
+  }
+  const effects::Value& fallback = *parameter->default_value;
+  if (boolean_parameter) return PlanValue::boolean_value(fallback.kind == effects::ValueKind::boolean && fallback.boolean);
+  if (fallback.kind == effects::ValueKind::number) return PlanValue::number_value(fallback.number);
+  if (fallback.kind == effects::ValueKind::boolean) return PlanValue::boolean_value(fallback.boolean);
+  if (fallback.kind == effects::ValueKind::string) return PlanValue::string_value(fallback.string);
+  if (fallback.kind == effects::ValueKind::array) {
+    std::vector<PlanValue> values;
+    for (const auto& item : fallback.array) values.push_back(PlanValue::number_value(item.number));
+    return PlanValue::array_value(std::move(values));
+  }
+  return PlanValue::osc_effect_call();
+}
+
 std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                                                 const effects::EffectDefinition* definition) {
   std::vector<ResolvedArgument> result;
+  std::size_t positional = 0;
+  struct DiagnosticGroup {
+    std::ptrdiff_t index = 0;
+    std::vector<Diagnostic> entries;
+  };
+  std::vector<DiagnosticGroup> diagnostic_groups;
   for (const auto& argument : call.arguments) {
+    const std::size_t diagnostic_start = scope.diagnostics.size();
+    std::optional<std::string> written;
+    if (argument.name.has_value()) {
+      written = argument.name;
+    } else if (definition != nullptr) {
+      if (positional < definition->parameters.size()) written = definition->parameters[positional].name;
+      ++positional;
+    }
+    std::optional<std::string> name;
+    if (definition != nullptr && written.has_value()) name = canonical_name(*definition, *written);
+    else name = written;
     if (definition) {
       const auto& expr = bound_expression(argument.value, scope);
       if (expr.kind == Value::Kind::chain && std::any_of(expr.chain().calls.begin(), expr.chain().calls.end(),
@@ -642,14 +1184,61 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
             const auto* call = std::get_if<Call>(&element);
             return !call || call->name == "read" || call->name == "read3d";
           })) {
-        const auto name = argument.name ? canonical_name(*definition, *argument.name)
-                                        : definition->parameters.at(result.size()).name;
-        throw DslError("Chain for argument '" + name + "' in " + call.name +
+        throw DslError("Chain for argument '" + (name.has_value() ? *name : std::string()) + "' in " + call.name +
                        "() may contain only effect calls", expr.chain().loc, "S001");
       }
     }
-    PlanValue evaluated = evaluate(argument.value, scope);
-    result.push_back({argument.name, std::move(evaluated), source_form(argument.value, scope), argument.loc});
+    const PlanValue evaluated = evaluate(argument.value, scope);
+    bool json_cloned = false;
+    PlanValue resolved = resolve_arg_value(argument.value, scope, evaluated, &json_cloned);
+    if (resolved.kind == PlanValue::Kind::osc_effect_call) {
+      const effects::ParameterDefinition* parameter = nullptr;
+      if (definition != nullptr && name.has_value()) {
+        for (const auto& item : definition->parameters) {
+          if (item.name == *name) {
+            parameter = &item;
+            break;
+          }
+        }
+      }
+      resolved = resolve_osc_effect_call(parameter, name.value_or(std::string()), call, argument, scope);
+    }
+    result.push_back({argument.name, resolved, source_form(argument.value, scope), argument.loc,
+                      evaluated.kind == PlanValue::Kind::null_value && !json_cloned});
+    const std::ptrdiff_t parameter_index = definition == nullptr
+        ? 0
+        : (name.has_value()
+              ? static_cast<std::ptrdiff_t>(std::distance(definition->parameters.begin(),
+                  std::find_if(definition->parameters.begin(), definition->parameters.end(),
+                               [&](const auto& item) { return item.name == *name; })))
+              : -1);
+    DiagnosticGroup group;
+    group.index = parameter_index == static_cast<std::ptrdiff_t>(definition != nullptr ? definition->parameters.size() : 0)
+                      ? (definition != nullptr ? -1 : 0)
+                      : parameter_index;
+    group.entries.assign(std::make_move_iterator(scope.diagnostics.begin() + static_cast<std::ptrdiff_t>(diagnostic_start)),
+                         std::make_move_iterator(scope.diagnostics.end()));
+    scope.diagnostics.resize(diagnostic_start);
+    diagnostic_groups.push_back(std::move(group));
+  }
+  // libstdc++ 12 instantiates its deprecated get_temporary_buffer from inside
+  // std::stable_sort's own headers, and clang 19 promotes that header-internal
+  // warning to an error here. Sort (index, insertion-order) pairs with
+  // std::sort instead; the insertion-order tiebreak preserves the exact
+  // stable ordering this sort produced.
+  std::vector<std::pair<std::ptrdiff_t, std::size_t>> group_order;
+  group_order.reserve(diagnostic_groups.size());
+  for (std::size_t position = 0; position < diagnostic_groups.size(); ++position)
+    group_order.emplace_back(diagnostic_groups[position].index, position);
+  std::sort(group_order.begin(), group_order.end());
+  std::vector<DiagnosticGroup> ordered_groups;
+  ordered_groups.reserve(group_order.size());
+  for (const auto& ordered : group_order)
+    ordered_groups.push_back(std::move(diagnostic_groups[ordered.second]));
+  diagnostic_groups = std::move(ordered_groups);
+  for (auto& group : diagnostic_groups) {
+    scope.diagnostics.insert(scope.diagnostics.end(), std::make_move_iterator(group.entries.begin()),
+                             std::make_move_iterator(group.entries.end()));
   }
   return result;
 }
@@ -679,20 +1268,71 @@ Partial merge_partial(const Partial& stored, const Call& call) {
     return arg.name != "_id" && arg.name != "_skip";
   });
   for (const auto& arg : call.arguments) merge(arg);
-  if (!positional.empty() && earlier_keyword) {
+  // A call or a stored partial written with mixed forms keeps the mixed mode
+  // after the merge; a merged call keeps both forms without the written flag.
+  const bool written_mixed = stored.call.argument_mode == Call::ArgumentMode::mixed ||
+                             call.argument_mode == Call::ArgumentMode::mixed;
+  if (!positional.empty() && !written_mixed && earlier_keyword) {
     result.color_splat_limit = std::min(result.color_splat_limit, earlier_positionals);
   }
-  merged.argument_mode = positional.empty() ? Call::ArgumentMode::named : Call::ArgumentMode::positional;
+  merged.argument_mode = positional.empty() ? Call::ArgumentMode::named
+                        : written_mixed ? Call::ArgumentMode::mixed
+                        : Call::ArgumentMode::positional;
   merged.arguments = std::move(positional);
   merged.arguments.insert(merged.arguments.end(), named.begin(), named.end());
   return result;
 }
 
 void bind_effect_arguments(Call& call, const effects::EffectDefinition& definition,
-                           const Scope& scope, std::size_t color_splat_limit, bool merged) {
+                           const Scope& scope, std::size_t color_splat_limit, bool merged,
+                           bool mixed) {
   const auto& params = definition.parameters;
   std::vector<CallArgument> positional, named;
   for (auto& arg : call.arguments) (arg.name ? named : positional).push_back(std::move(arg));
+  if (mixed) {
+    // Keywords claim their own slots; positionals fill the remaining unclaimed
+    // slots left to right. Unknown keywords ride along after the bound slots.
+    std::vector<CallArgument> extra_named;
+    std::map<std::string, std::vector<CallArgument>> named_by_canonical;
+    for (auto& arg : named) {
+      const std::string canonical = canonical_name(definition, *arg.name);
+      const bool known = std::any_of(params.begin(), params.end(),
+                                     [&](const auto& parameter) { return parameter.name == canonical; });
+      if (!known) extra_named.push_back(std::move(arg));
+      else named_by_canonical[canonical].push_back(std::move(arg));
+    }
+    std::vector<CallArgument> bound;
+    std::size_t pos_cursor = 0;
+    const CallArgument* splat_arg = nullptr;
+    std::array<double, 3> splat_values{};
+    for (std::size_t i = 0; i < params.size(); ++i) {
+      const auto& param_name = params[i].name;
+      const bool from_keyword = named_by_canonical.contains(param_name);
+      if (pos_cursor < positional.size() && param_name == "r" && params[i].type != "color" &&
+          i + 2 < params.size() && params[i + 1].name == "g" && params[i + 2].name == "b") {
+        const auto& color = bound_expression(positional[pos_cursor].value, scope);
+        if (color.kind == Value::Kind::color && color.color_value().components.size() >= 3) {
+          splat_arg = &positional[pos_cursor++];
+          for (std::size_t c = 0; c < 3; ++c) splat_values[c] = color.color_value().components[c];
+        }
+      }
+      if (from_keyword) {
+        for (auto& arg : named_by_canonical[param_name]) bound.push_back(std::move(arg));
+      } else if (splat_arg != nullptr && (param_name == "r" || param_name == "g" || param_name == "b")) {
+        bound.push_back({param_name, Value::number(splat_values[param_name == "r" ? 0 : param_name == "g" ? 1 : 2], splat_arg->loc), splat_arg->loc});
+      } else if (pos_cursor < positional.size()) {
+        positional[pos_cursor].name = param_name;
+        bound.push_back(std::move(positional[pos_cursor++]));
+      }
+    }
+    if (pos_cursor < positional.size()) {
+      std::cerr << "Too many positional arguments for " << call.name << "(): '" << call.name
+                << "' takes " << params.size() << '\n';
+    }
+    for (auto& arg : extra_named) bound.push_back(std::move(arg));
+    call.arguments = std::move(bound);
+    return;
+  }
   if (positional.size() > params.size()) {
     std::cerr << "Too many positional arguments for " << call.name << "(): '" << call.name
               << "' takes " << params.size() << '\n';
@@ -822,7 +1462,8 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     const bool is_read = call.name == "read" || call.name == "read3d";
     std::optional<std::string> id;
     bool skip = false;
-    const bool merged = call.argument_mode == Call::ArgumentMode::positional &&
+    const bool mixed_mode = call.argument_mode == Call::ArgumentMode::mixed;
+    const bool merged = !mixed_mode && call.argument_mode == Call::ArgumentMode::positional &&
         std::any_of(call.arguments.begin(), call.arguments.end(), [](const auto& arg) { return arg.name.has_value(); });
     std::erase_if(call.arguments, [&](const auto& arg) {
       if (arg.name == "_id") {
@@ -842,7 +1483,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
         definition == nullptr && call.name != "read" && call.name != "read3d") {
       throw DslError("Binding \"" + call.name + "\" is not callable", call.loc);
     }
-    if (definition) bind_effect_arguments(call, *definition, scope, color_splat_limit, merged);
+    if (definition) bind_effect_arguments(call, *definition, scope, color_splat_limit, merged, mixed_mode);
     // Chain arguments compile while the arguments resolve; they belong to this call.
     std::vector<graph::InlineChain> inline_chains;
     auto* const outer_pending = scope.pending;
@@ -925,12 +1566,12 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       const auto parameter = std::find_if(definition->parameters.begin(), definition->parameters.end(),
                                           [&](const auto& item) { return item.name == canonical; });
       const bool known = parameter != definition->parameters.end();
-      if (argument.value.kind == PlanValue::Kind::null_value && known) continue;
+      if (argument.undefined_value && known) continue;
       if (known) validate_argument_source_form(argument.source, *parameter);
       parameter_args.push_back({supplied, argument.value});
     }
     effects::NormalizedArguments normalized;
-    try { normalized = scope.registry->normalize(*definition, parameter_args); }
+    try { normalized = scope.registry->normalize(*definition, parameter_args, true); }
     catch (const std::exception& error) { throw DslError(error.what(), call.loc); }
     graph::EffectStep step;
     step.id = std::move(id);
@@ -954,7 +1595,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     for (std::size_t argument_index = 0; argument_index < args.size(); ++argument_index) {
       const auto& argument = args[argument_index];
       std::string supplied = argument.name.value_or(argument_index < definition->parameters.size() ? definition->parameters[argument_index].name : "argument " + std::to_string(argument_index + 1));
-      if (argument.value.kind == PlanValue::Kind::null_value) continue;
+      if (argument.undefined_value) continue;
       // A deprecated alias records its canonical name, once, as upstream's
       // post-resolution `seen` set does (compiler.js explicitParams).
       for (const auto& alias : definition->parameter_aliases) if (alias.first == supplied) { supplied = alias.second; break; }
@@ -999,20 +1640,62 @@ std::optional<InternalBinding> alias_binding(const Value& value, const Scope& sc
 void declare_binding(const Binding& binding, Scope& scope) {
   if (const auto* call = std::get_if<Call>(&binding.value)) {
     if (call->name != "osc" && !unsupported_input_name(call->name)) {
-      Partial partial{*call};
+      // Other partial arguments keep their existing use-site resolution, but
+      // their unbound identifiers are tracked now, so declaration-time cycles
+      // are refused as the authority refuses them.
+      const std::vector<std::string> resolving{binding.name};
+      const SlotArgs slots = call_args_by_slot(*call);
+      std::vector<std::vector<UnboundRef>> own_positional;
+      std::map<std::string, std::vector<UnboundRef>> own_named;
+      for (const auto* argument : slots.positional) {
+        own_positional.push_back(collect_unbound_refs(argument->value, scope, resolving, true));
+      }
+      for (const auto& [name, argument] : slots.named) {
+        own_named[name] = collect_unbound_refs(argument->value, scope, resolving, true);
+      }
+      Partial partial;
+      partial.call = *call;
       capture_call_colors(partial.call, scope);
       const auto previous = scope.bindings.find(partial.call.name);
       if (previous != scope.bindings.end()) {
-        if (const auto* stored = std::get_if<Partial>(&previous->second)) partial = merge_partial(*stored, partial.call);
-        else if (const auto* alias = std::get_if<Alias>(&previous->second)) partial.call.name = alias->name;
+        if (const auto* stored = std::get_if<Partial>(&previous->second)) {
+          partial = merge_partial(*stored, partial.call);
+          // The merged partial keeps the stored groups, then its own groups;
+          // a same-name own entry replaces the stored one.
+          partial.partial_positional = stored->partial_positional;
+          for (auto& group : own_positional) partial.partial_positional.push_back(std::move(group));
+          partial.partial_named = stored->partial_named;
+          for (auto& [name, group] : own_named) partial.partial_named[name] = std::move(group);
+        } else if (const auto* alias = std::get_if<Alias>(&previous->second)) {
+          partial.call.name = alias->name;
+          partial.partial_positional = std::move(own_positional);
+          partial.partial_named = std::move(own_named);
+        }
+      } else {
+        // A fresh partial keeps its own argument refs, so a later declaration
+        // that walks them refuses an indirect cycle at declaration time.
+        partial.partial_positional = std::move(own_positional);
+        partial.partial_named = std::move(own_named);
       }
+      partial.unbound_refs = flatten_partial_refs(partial);
       scope.bindings.insert_or_assign(binding.name, std::move(partial));
       return;
     }
   } else {
     const auto& value = std::get<Value>(binding.value);
     if (auto alias = alias_binding(value, scope); alias.has_value()) {
-      scope.bindings.insert_or_assign(binding.name, std::move(*alias));
+      if (auto* partial = std::get_if<Partial>(&*alias)) {
+        // An alias of a partial resolves the partial's own argument refs under
+        // the new name, so an indirect cycle is refused at declaration time.
+        std::vector<std::string> resolving{binding.name, value.identifier_value().name};
+        Partial resolved = std::move(*partial);
+        for (auto& group : resolved.partial_positional) group = resolve_ref_group(group, scope, resolving, true);
+        for (auto& [name, group] : resolved.partial_named) group = resolve_ref_group(group, scope, resolving, true);
+        resolved.unbound_refs = flatten_partial_refs(resolved);
+        scope.bindings.insert_or_assign(binding.name, std::move(resolved));
+      } else {
+        scope.bindings.insert_or_assign(binding.name, std::move(*alias));
+      }
       return;
     }
     if (value.kind == Value::Kind::identifier) {
@@ -1023,9 +1706,15 @@ void declare_binding(const Binding& binding, Scope& scope) {
       }
     }
   }
-  LazyValue lazy{binding.value, std::nullopt, std::nullopt};
-  if (auto* value = std::get_if<Value>(&lazy.expression)) capture_hex_colors(*value, scope);
-  else capture_call_colors(std::get<Call>(lazy.expression), scope);
+  LazyValue lazy{binding.value, std::nullopt, std::nullopt, {}};
+  if (auto* value = std::get_if<Value>(&lazy.expression)) {
+    lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, false);
+    capture_hex_colors(*value, scope);
+  } else {
+    auto& call = std::get<Call>(lazy.expression);
+    lazy.unbound_refs = collect_unbound_refs(call, scope, {binding.name}, false);
+    capture_call_colors(call, scope);
+  }
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
 }
 

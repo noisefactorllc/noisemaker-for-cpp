@@ -4,15 +4,15 @@ import {resolve, dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 // The complete relative-import closure of the four modules this capture drives,
-// at noisemaker-for-cpu 9b7294820eec2a0b95c66790b1dae374fa079c13.
+// at noisemaker-for-cpu 5a7ea2c022e58d960005086fad8b7a7e0a7ad658.
 const hashes = {
-  'src/effects/generated/canonical-kernels.js': '2d2ad7a462d2f5e858d1ff339b0be48db097dbf3e7848bde08b90e7e3df1f869',
+  'src/effects/generated/canonical-kernels.js': '63c1dea4ae83a4e7a983a2f4b8f1ae8cb0b2671ee0def7b954ad52ca6d1e504d',
   'src/csl/glsl-kernel.js': 'f5664e2c90289c82f7109cea910fb5de71ae08f5c2204fb569299a9c49a645ff',
-  'src/csl/glsl-runtime.js': '7f05e207246152aafa8b1777c230be86f266b398fcd535dc9c0e5f0b4f81fd30',
+  'src/csl/glsl-runtime.js': 'f3e1fd5d4222643661c2d1270788cd4371179179ca842e5a4bcebf6466fdbfe1',
   'src/csl/metal-division.js': '104cda4fda758fcdfd20f69264a92c1190830102814aec8aa9706058642ce2a8',
   'src/csl/metal-reciprocal-data.js': '08905259e72a066e77675f98b9700d6c3a6467662f5de562d8f8e1e14d082c87',
   'src/csl/metal-reciprocal-grid.js': 'bd6613830c4239ff9b21a4157875a7c92ced898fd706e735527f39552be11e39',
-  'src/runtime/pass-runner.js': 'fbfd53470735a07dca317c384b9985bb55383961199815e67aee9adda7e881aa',
+  'src/runtime/pass-runner.js': '38e3495669d7ac0376d1941b86cb7dd936fbdb3238b0ff3e78c253df10af9826',
   'src/runtime/sampler.js': '5a3e494e79f431605fecd682fd9fe6fc8437dde1332f1dc872632af59d0eeaf5',
   'src/runtime/surface.js': '0cd69c920a710f636a5208e05b49633fc2747cdc2f5fc61113433ceb9ec8ba59',
 };
@@ -69,5 +69,5 @@ try {
     for (let i = 0; i < words.length; ++i) bytes.writeUInt32LE(words[i], i * 4);
     results.push({name: test.name, float32_sha256: sha(bytes), rgba8_sha256: sha(destination.toRgba8())});
   }
-  console.log(JSON.stringify({cpu_revision: '9b7294820eec2a0b95c66790b1dae374fa079c13', source_hashes: hashes, results}));
+  console.log(JSON.stringify({cpu_revision: '5a7ea2c022e58d960005086fad8b7a7e0a7ad658', source_hashes: hashes, results}));
 } finally { await rm(scratch, {recursive: true, force: true}); }

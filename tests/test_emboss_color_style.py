@@ -1142,28 +1142,28 @@ class EmbossColorStyleProfileTests(unittest.TestCase):
         # each projection reproduces its previous frozen digest exactly.
         expected_artifact_hashes = {
             "live182": {
-                "src/typed_generated/typed_slice.cpp": "53c0e0e5cd9d3bf0dcc7fce0b0694a7993f2955474ede6e92f2860aa35b7c5bd",
-                "src/typed_generated/typed_manifest.json": "beff60d7e6c2205b3fc1155e10b4b25d13a42fb5386384a695245b2201ce418e",
+                "src/typed_generated/typed_slice.cpp": "764ac5f4ae50133aec2e7388899f5f3b263749f8e2b856ecaa05d665858657ac",
+                "src/typed_generated/typed_manifest.json": "6d40acd896bec88b8e5940cfe92204c8a897cb10a800fa0984ebb86cc250f080",
                 "include/noisemaker/generated/catalog.hpp": "c167d502824e6ee052d404f403c524e75c49ee8d153aed5b7ef18a3bb7d66dc6",
             },
             "emboss181": {
-                "src/typed_generated/typed_slice.cpp": "8ce331ad506a9578580cc4d996032449efb4d14ed606d6f38384e656af890795",
-                "src/typed_generated/typed_manifest.json": "9ab82b9bdb90ba5e085b56aa3ead78a7bb41ff42d6adb3af71a8aa8b866d474a",
+                "src/typed_generated/typed_slice.cpp": "2dc21322a52c2b6daacbe11be12766c167477f95b632fc0c7c6fd6bb4c2ca7c9",
+                "src/typed_generated/typed_manifest.json": "7c2f418978c1d716497bd369673f1f29034804b820802e05a916116c107a6bc7",
                 "include/noisemaker/generated/catalog.hpp": "afa8e867e782e540a323113549c3b5e6d6f1a7c2abd504846661999359ff4673",
             },
             "glitch180": {
-                "src/typed_generated/typed_slice.cpp": "946af18c35612c8e80d2cc4e8f96c0ddc9bb1e97dedf7d900d5180a067425bb9",
-                "src/typed_generated/typed_manifest.json": "d4f1805710d0e1591bfa557548cfae3e0af37281325a6f34285c10d4688e0860",
+                "src/typed_generated/typed_slice.cpp": "a9dc9d62728e5ccb1f96adc35592f7574dd709c207ec4b08ae4296757395c1ff",
+                "src/typed_generated/typed_manifest.json": "f9c6f4cac5591ecd2719c624e637be5c374686477460b52f5277c493ad91125b",
                 "include/noisemaker/generated/catalog.hpp": "dedfbfa3f14fe7e0267a5ccac9a6d385717a64cded35d0374cf7e4320142c1f2",
             },
             "edge179": {
-                "src/typed_generated/typed_slice.cpp": "761f9b59548fc92eadaf9b2d97fdd6e51a4ca66ddb6a2d12bb4331321f9c1952",
-                "src/typed_generated/typed_manifest.json": "cc0e9981382e5a9634d38bf203bcf44b69fd43afba2064f49bfd00c096004b41",
+                "src/typed_generated/typed_slice.cpp": "488ceb961bf6dd6517bf4a231de013c54cf25a4dcee5118aad9cdaab8ee1c610",
+                "src/typed_generated/typed_manifest.json": "5a30d974867f48d5c2943359d5e992843c80b108d0d3d2c8cfa789e9a5f90cef",
                 "include/noisemaker/generated/catalog.hpp": "b493116184614b37edc2416ebb9c16822bab9032aaadc28e60650020f33b8f42",
             },
             "glyph178": {
-                "src/typed_generated/typed_slice.cpp": "01b0f3f2f675c1404dfb395395c63f3fb29779092d03647caf1e2bf930e4b57d",
-                "src/typed_generated/typed_manifest.json": "62e5d67a0b8f08d5ce922c766da3732929423b380f4c16dc1391c52a677f7117",
+                "src/typed_generated/typed_slice.cpp": "2822d25f26041505e8d42933bac246bbd518ba4f90ab31aa5087a242f791b5b5",
+                "src/typed_generated/typed_manifest.json": "4cfa671d662e17c17adc20044dcb606223c75713a25b1b957802b2c54466e914",
                 "include/noisemaker/generated/catalog.hpp": "a9e99e5bc57bb06d2e0307b8255fc39a2fb769b7e9aff808e18b2bd4de1b4f53",
             },
         }

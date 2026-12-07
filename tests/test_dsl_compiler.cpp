@@ -1,5 +1,6 @@
 #include "noisemaker/dsl/compiler.hpp"
 #include "noisemaker/js_number.hpp"
+#include "noisemaker/renderer.hpp"
 #include "noisemaker/effects/catalog.hpp"
 
 #include "test_harness.hpp"
@@ -177,15 +178,57 @@ TEST(dsl_compiler_ignores_invalid_id_expressions_and_enforces_io_argument_forms)
     REQUIRE(!std::get<noisemaker::graph::WriteStep>(plan.chains[0].steps[1]).id);
     REQUIRE(!std::get<noisemaker::graph::ReadStep>(plan.chains[1].steps[0]).id);
   }
-  for (std::string call : {"noise(1,_id:'x').write(o0)", "noise(_id:'x',1).write(o0)",
+  for (std::string call : {
       "noise().write(o0,)", "noise().write(surface:o0,_id:'x')", "noise().write(o0,_id:'x',)",
       "noise().write(o0,other:1)", "noise(_skip:true).write(o0)", "read(o0,other:1).write(o0)",
-      "read(o0,_skip:true).write(o0)", "noise3d().write3d(vol0,geo0,_id:'x',)",
+      "noise3d().write3d(vol0,geo0,_id:'x',)",
       "read3d(vol0,geo0,other:1).render3d().write(o0)"}) {
     REQUIRE_THROWS_AS(catalog_plan("search synth,synth3d,render; " + call), noisemaker::dsl::DslError);
   }
+  // The authority binds a read's _skip metadata even when a keyword claims it:
+  // the read still runs and fetches the texture, so this source compiles.
+  {
+    const auto skipped = catalog_plan("search synth,synth3d,render; read(o0,_skip:true).write(o0)");
+    const auto& read = std::get<noisemaker::graph::ReadStep>(skipped.chains[0].steps.front());
+    REQUIRE(read.skip);
+  }
+  // Upstream's parseCall sets allowMixed = true for every call: keywords claim
+  // their own slots and positionals fill remaining unclaimed slots, and the
+  // element _id binds no slot on an effect call either.
+  {
+    const auto mixed = catalog_plan("search synth; noise(12,seed:7).write(o0)");
+    const auto& step = effect_step(mixed.chains[0], 0);
+    REQUIRE(param_value(step, "type").number == 12.0);
+    REQUIRE(param_value(step, "seed").number == 7.0);
+    REQUIRE(step.explicit_params == std::vector<std::string>({"type", "seed"}));
+    const auto named_first = catalog_plan("search synth; noise(seed:7,12).write(o0)");
+    REQUIRE(param_value(effect_step(named_first.chains[0], 0), "type").number == 12.0);
+    REQUIRE(param_value(effect_step(named_first.chains[0], 0), "seed").number == 7.0);
+    const auto element_id = catalog_plan("search synth; noise(1,_id:'x').write(o0)");
+    REQUIRE(effect_step(element_id.chains[0], 0).id == "x");
+    REQUIRE(param_value(effect_step(element_id.chains[0], 0), "type").number == 1.0);
+    const auto id_first = catalog_plan("search synth; noise(_id:'x',1).write(o0)");
+    REQUIRE(effect_step(id_first.chains[0], 0).id == "x");
+    REQUIRE(param_value(effect_step(id_first.chains[0], 0), "type").number == 1.0);
+  }
   auto plan = catalog_plan("search synth,mixer; noise().blendMode(tex:read(_id:'r',tex:o1,_skip:true)).write(o0)");
   REQUIRE(param_value(effect_step(plan.chains[0],1),"tex").surface.name == "o1");
+}
+
+TEST(dsl_compiler_binds_let_variables_named_like_object_prototype_properties) {
+  // Lexer keyword lookup is limited to own keyword names, so a lexeme named
+  // like an Object prototype property lexes as an identifier and binds as a
+  // let variable.
+  auto noise = effect("noise");
+  noisemaker::effects::ParameterDefinition scale;
+  scale.name = "scale";
+  scale.type = "float";
+  scale.default_value = noisemaker::effects::Value::number_value(4.0);
+  noise.parameters.push_back(scale);
+  noisemaker::effects::EffectRegistry registry({noise});
+  const auto plan = noisemaker::dsl::compile(
+      "search fixture\nlet constructor = 2\nnoise(scale: constructor).write(o0)\nrender(o0)\n", registry);
+  REQUIRE(param_value(std::get<noisemaker::graph::EffectStep>(plan.chains[0].steps[0]), "scale").number == 2.0);
 }
 
 TEST(dsl_compiler_binds_stable_lists_discards_unused_expressions_and_captures_hex_colors) {
@@ -195,7 +238,7 @@ TEST(dsl_compiler_binds_stable_lists_discards_unused_expressions_and_captures_he
     REQUIRE(param_value(effect_step(plan.chains[0],0),"color").array[1].number == 0.25);
   }
   for (std::string call : {"solid([1,,0])", "solid([,1])", "noise(,)", "noise(12,,)", "noise(scaleX:,)",
-                          "noise(seed:7,12)", "noise(12,seed:7)", "noise({seed:7})"}) {
+                          "noise({seed:7})"}) {
     REQUIRE_THROWS_AS(catalog_plan("search synth; " + call + ".write(o0)"), noisemaker::dsl::DslError);
   }
   for (std::string body : {"let t=noise(seed:7); t(3,4,)", "let t=noise(3,4); t(seed:7,)",
@@ -295,7 +338,9 @@ TEST(dsl_compiler_shadowed_calls_preserve_callable_bindings_and_unknown_errors) 
   REQUIRE_THROWS_AS(catalog_plan("search synth\nlet foo = 5\nfoo().write(o0)\n"),
                     noisemaker::dsl::DslError);
   try {
-    static_cast<void>(catalog_plan("search synth\nlet x = 1\nx(-true).write(o0)\n"));
+    // Arithmetic folds at parse time; use an unresolved compile-time argument so
+    // the compiler itself proves the non-callable binding check precedes argument evaluation.
+    static_cast<void>(catalog_plan("search synth\nlet x = 1\nx(missing_var).write(o0)\n"));
     REQUIRE(false);
   } catch (const noisemaker::dsl::DslError& error) {
     REQUIRE(error.detail() == "Binding \"x\" is not callable");
@@ -314,9 +359,15 @@ TEST(dsl_compiler_lets_reject_pending_reads_in_inline_chains) {
 }
 
 TEST(dsl_compiler_lets_resolve_forward_expressions_once_at_first_use) {
-  const auto plan = catalog_plan("search synth\nlet a = b + 1\nlet b = 5\nnoise(scaleX: a).write(o0)\nlet b = 90\nnoise(scaleX: a).write(o1)\nrender(o1)\n");
-  REQUIRE(param_value(effect_step(plan.chains[0], 0), "scaleX").number == 6.0);
-  REQUIRE(param_value(effect_step(plan.chains[1], 0), "scaleX").number == 6.0);
+  // Arithmetic folds at parse time now, so a forward value reference rides an
+  // osc() argument: the expression resolves once, at its first use.
+  const auto plan = catalog_plan("search synth\nlet a = osc(speed: b)\nlet b = 5\nnoise(scaleX: a).write(o0)\nlet b = 90\nnoise(scaleX: a).write(o1)\nrender(o1)\n");
+  const auto& scaleX = param_value(effect_step(plan.chains[0], 0), "scaleX");
+  REQUIRE(scaleX.kind == noisemaker::graph::PlanValue::Kind::oscillator);
+  REQUIRE(scaleX.array.at(2).number == 5.0);
+  const auto& second = param_value(effect_step(plan.chains[1], 0), "scaleX");
+  REQUIRE(second.kind == noisemaker::graph::PlanValue::Kind::oscillator);
+  REQUIRE(second.array.at(2).number == 5.0);
 }
 
 TEST(dsl_compiler_lets_reject_unresolved_bare_names_at_declaration) {
@@ -341,15 +392,47 @@ TEST(dsl_compiler_lets_resolve_nested_oscillator_forward_references) {
 }
 
 TEST(dsl_compiler_lets_report_cycles_through_arithmetic_and_oscillators) {
-  for (const auto& source : {"search synth\nlet a = b + 1\nlet b = a + 1\nnoise(scaleX: a).write(o0)\n", "search synth\nlet a = osc(speed: b)\nlet b = osc(speed: a)\nnoise(scaleX: a).write(o0)\n"}) {
+  // Arithmetic on identifiers fails at parse time now ("Expected number"), so
+  // the cycle surfaces through an oscillator argument, at the declaration.
+  try {
+    static_cast<void>(catalog_plan("search synth\nlet a = b + 1\nlet b = a + 1\nnoise(scaleX: a).write(o0)\n"));
+    REQUIRE(false);
+  } catch (const noisemaker::dsl::DslError& error) {
+    REQUIRE(std::string(error.what()).find("Expected number") != std::string::npos);
+    REQUIRE(error.line == 2);
+  }
+  for (const auto& source : {"search synth\nlet a = osc(speed: b)\nlet b = osc(speed: a)\nnoise(scaleX: a).write(o0)\n"}) {
     try {
       static_cast<void>(catalog_plan(source));
       REQUIRE(false);
     } catch (const noisemaker::dsl::DslError& error) {
       REQUIRE(std::string(error.what()).find("Automation cycle detected: a -> b -> a") != std::string::npos);
-      REQUIRE(error.line == 3);
     }
   }
+}
+
+TEST(dsl_compiler_tracks_fresh_partial_argument_refs_for_declaration_cycles) {
+  // The authority stores a fresh partial's own argument refs, so an indirect
+  // cycle through two partial bindings is refused at the second declaration,
+  // while the same chain through a value call stays accepted.
+  try {
+    static_cast<void>(catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = noise(scaleX: a)\nnoise(seed: 1).write(o0)\n"));
+    REQUIRE(false);
+  } catch (const noisemaker::dsl::DslError& error) {
+    REQUIRE(std::string(error.what()).find("Automation cycle detected: b -> a -> b") != std::string::npos);
+    REQUIRE(error.line == 2);
+  }
+  const auto value_path = catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = osc(speed: a)\nnoise(seed: 1).write(o0)\n");
+  static_cast<void>(value_path);
+  const auto forward = catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = 5\na().write(o0)\n");
+  REQUIRE(param_value(effect_step(forward.chains[0], 0), "seed").number == 5.0);
+}
+
+TEST(dsl_compiler_collapses_duplicate_named_arguments_to_the_last_before_ref_collection) {
+  // A repeated keyword keeps only its last occurrence before unbound-ref
+  // collection, so a cycle through the first occurrence is not refused.
+  const auto plan = catalog_plan("search synth\nlet a = noise(seed: a, seed: 1)\nnoise(seed: 2).write(o0)\n");
+  REQUIRE(param_value(effect_step(plan.chains[0], 0), "seed").number == 2.0);
 }
 
 TEST(dsl_compiler_lets_resolve_partial_arguments_at_each_call) {
@@ -773,6 +856,145 @@ TEST(dsl_compiler_snapshot_authenticates_every_scatter_contract_field) {
   rejects([](auto& scatter) { scatter.outputs[0].cpp_type = "changed"; });
 }
 
+// The pinned reference compiler (noisemaker, as recorded in its reference
+// evidence: REF ridges=true / channel=Infinity / channel=null / index=Infinity
+// lines) evaluates a bool parameter from a Number argument with `value !== 0`,
+// passes a direct non-finite Number through member/palette validation, and
+// resolves a `let`-bound non-finite Number to its JSON-serialized form (null,
+// with -0 becoming 0). The port matched float/int handling this way and must
+// not throw DslError on these arguments either.
+
+TEST(dsl_compiler_coerces_non_finite_bool_arguments_with_value_not_zero) {
+  for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+    const auto direct = catalog_plan(std::string("search synth\nnoise(ridges: ") + value + ").write(o0)\nrender(o0)\n");
+    const auto& direct_ridges = param_value(effect_step(direct.chains[0], 0), "ridges");
+    REQUIRE(direct_ridges.kind == noisemaker::graph::PlanValue::Kind::boolean);
+    REQUIRE(direct_ridges.boolean);
+    const auto curl = catalog_plan(std::string("search synth, filter\ncurl(ridges: ") + value + ").write(o0)\nrender(o0)\n");
+    const auto& curl_ridges = param_value(effect_step(curl.chains[0], 0), "ridges");
+    REQUIRE(curl_ridges.kind == noisemaker::graph::PlanValue::Kind::boolean);
+    REQUIRE(curl_ridges.boolean);
+    const auto bound = catalog_plan(std::string("search synth\nlet x = ") + value + "\nnoise(ridges: x).write(o0)\nrender(o0)\n");
+    REQUIRE(param_value(effect_step(bound.chains[0], 0), "ridges").boolean);
+  }
+  REQUIRE(!param_value(effect_step(catalog_plan("search synth\nnoise(ridges: 0).write(o0)\nrender(o0)\n").chains[0], 0), "ridges").boolean);
+  REQUIRE(param_value(effect_step(catalog_plan("search synth\nnoise(ridges: 2).write(o0)\nrender(o0)\n").chains[0], 0), "ridges").boolean);
+}
+
+namespace {
+const noisemaker::graph::PlanValue& step_param(const noisemaker::graph::ExecutionPlan& plan,
+                                               std::size_t chain, std::size_t step, std::string_view name) {
+  return param_value(effect_step(plan.chains.at(chain), step), name);
+}
+
+bool same_number(const noisemaker::graph::PlanValue& value, double expected) {
+  return value.kind == noisemaker::graph::PlanValue::Kind::number &&
+         (std::isnan(expected) ? std::isnan(value.number) : value.number == expected);
+}
+
+std::string replace_all(std::string text, const std::string& from, const std::string& to) {
+  std::size_t position = 0;
+  while ((position = text.find(from, position)) != std::string::npos) {
+    text.replace(position, from.size(), to);
+    position += to.size();
+  }
+  return text;
+}
+
+const std::vector<std::string>& nonfinite_case_templates() {
+  static const std::vector<std::string> templates = {
+      "search synth\nBINDINGnoise(ridges: ARG).write(o0)\nrender(o0)\n",
+      "search synth, filter\nBINDINGcurl(ridges: ARG).write(o0)\nrender(o0)\n",
+      "search synth, filter\nBINDINGnoise().channel(channel: ARG).write(o0)\nrender(o0)\n",
+      "search synth\nBINDINGosc2d(oscType: ARG).write(o0)\nrender(o0)\n",
+      "search synth, filter\nBINDINGnoise().palette(index: ARG).write(o0)\nrender(o0)\n",
+      "search synth3d, filter3d, render\nBINDINGnoise3d(seed: 1).palette3d(index: ARG).render3d().write(o0)\nrender(o0)\n",
+  };
+  return templates;
+}
+}  // namespace
+
+TEST(dsl_runtime_renders_non_finite_member_and_palette_values_without_throwing) {
+  noisemaker::Renderer renderer;
+  noisemaker::RenderOptions options;
+  options.width = 8U;
+  options.height = 8U;
+  options.time = 0.25;
+  options.frame = 0;
+  options.seed = 1.0;
+  for (const bool bound : {false, true}) {
+    for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+      const std::string binding = bound ? std::string("let x = ") + value + "\n" : "";
+      const std::string argument = bound ? "x" : value;
+      for (const auto& base : nonfinite_case_templates()) {
+        const std::string source = replace_all(replace_all(base, "BINDING", binding), "ARG", argument);
+        const std::string source3d = replace_all(
+            replace_all(replace_all(source, "noise3d(seed: 1)", "noise3d(seed: 1, volumeSize: x16)"),
+                        "palette3d(", "palette3d(volumeSize: x16, "),
+            "render3d()", "render3d(volumeSize: v16)");
+        const auto result = renderer.render(source3d, options, "dsl-nonfinite-params.dsl");
+        REQUIRE(result.width() == 8U);
+        for (const float channel : result.surface().data()) REQUIRE(std::isfinite(channel));
+      }
+    }
+  }
+}
+
+TEST(dsl_compiler_member_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
+  for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+    const double expected = std::string(value) == "1 / 0" ? std::numeric_limits<double>::infinity()
+                            : std::string(value) == "-1 / 0" ? -std::numeric_limits<double>::infinity()
+                                                             : std::numeric_limits<double>::quiet_NaN();
+    const auto direct = catalog_plan(std::string("search synth, filter\nnoise().channel(channel: ") + value + ").write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(direct, 0, 1, "channel"), expected));
+    const auto osc = catalog_plan(std::string("search synth\nosc2d(oscType: ") + value + ").write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(osc, 0, 0, "oscType"), expected));
+    const auto palette3d = catalog_plan(std::string("search synth3d, filter3d, render\nnoise3d(seed: 1).palette3d(index: ") + value + ").render3d().write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(palette3d, 0, 1, "index"), expected));
+    const auto bound = catalog_plan(std::string("search synth, filter\nlet x = ") + value + "\nnoise().channel(channel: x).write(o0)\nrender(o0)\n");
+    REQUIRE(step_param(bound, 0, 1, "channel").kind == noisemaker::graph::PlanValue::Kind::null_value);
+  }
+  const auto bound_zero = catalog_plan("search synth, filter\nlet x = -0\nnoise().channel(channel: x).write(o0)\nrender(o0)\n");
+  const auto& zero = step_param(bound_zero, 0, 1, "channel");
+  REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
+  REQUIRE(zero.number == 0.0);
+  REQUIRE(!std::signbit(zero.number));
+}
+
+TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
+  for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
+    const double expected = std::string(value) == "1 / 0" ? std::numeric_limits<double>::infinity()
+                            : std::string(value) == "-1 / 0" ? -std::numeric_limits<double>::infinity()
+                                                             : std::numeric_limits<double>::quiet_NaN();
+    const auto direct = catalog_plan(std::string("search synth, filter\nnoise().palette(index: ") + value + ").write(o0)\nrender(o0)\n");
+    REQUIRE(same_number(step_param(direct, 0, 1, "index"), expected));
+    const auto bound = catalog_plan(std::string("search synth, filter\nlet x = ") + value + "\nnoise().palette(index: x).write(o0)\nrender(o0)\n");
+    REQUIRE(step_param(bound, 0, 1, "index").kind == noisemaker::graph::PlanValue::Kind::null_value);
+  }
+  const auto bound_zero = catalog_plan("search synth, filter\nlet x = -0\nnoise().palette(index: x).write(o0)\nrender(o0)\n");
+  const auto& zero = step_param(bound_zero, 0, 1, "index");
+  REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
+  REQUIRE(zero.number == 0.0);
+  REQUIRE(!std::signbit(zero.number));
+}
+
+TEST(dsl_compiler_direct_registry_api_still_rejects_non_finite_member_and_numeric_bool_arguments) {
+  using noisemaker::graph::PlanValue;
+  noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto* channel = registry.get("filter", "channel");
+  REQUIRE(channel != nullptr);
+  REQUIRE_THROWS_AS(registry.normalize(*channel, {{"channel", PlanValue::number_value(std::numeric_limits<double>::infinity())}}),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS(registry.normalize(*channel, {{"channel", PlanValue::null()}}), std::invalid_argument);
+  const auto* noise = registry.get("synth", "noise");
+  REQUIRE(noise != nullptr);
+  REQUIRE_THROWS_AS(registry.normalize(*noise, {{"seed", PlanValue::number_value(1.0)}, {"ridges", PlanValue::number_value(2.0)}}),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS(registry.normalize(*noise, {{"seed", PlanValue::number_value(1.0)},
+                                                {"ridges", PlanValue::number_value(std::numeric_limits<double>::infinity())}}),
+                    std::invalid_argument);
+}
+
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN
 namespace {
 std::string oracle_escape(const std::string& value) {
@@ -877,7 +1099,13 @@ std::string oracle_effect_string_pairs(const std::vector<std::pair<std::string, 
   std::string result = "[";
   for (std::size_t index = 0; index < values.size(); ++index) {
     if (index) result += ',';
-    result += "[" + oracle_escape(values[index].first) + "," + oracle_escape(values[index].second) + "]";
+    // Sequential appends: a single chained concatenation here trips a GCC 12
+    // -Werror=restrict false positive under inlining.
+    result += '[';
+    result += oracle_escape(values[index].first);
+    result += ',';
+    result += oracle_escape(values[index].second);
+    result += ']';
   }
   return result + "]";
 }
@@ -886,7 +1114,11 @@ std::string oracle_effect_value_pairs(const std::vector<std::pair<std::string, n
   std::string result = "[";
   for (std::size_t index = 0; index < values.size(); ++index) {
     if (index) result += ',';
-    result += "[" + oracle_escape(values[index].first) + "," + oracle_effect_value(values[index].second) + "]";
+    result += '[';
+    result += oracle_escape(values[index].first);
+    result += ',';
+    result += oracle_effect_value(values[index].second);
+    result += ']';
   }
   return result + "]";
 }

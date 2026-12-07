@@ -33,10 +33,12 @@ class EffectRegistry {
                                                  const std::vector<std::string>& search) const noexcept;
   [[nodiscard]] std::vector<const EffectDefinition*> list() const;
   [[nodiscard]] NormalizedArguments normalize(const EffectDefinition& definition,
-                                               const std::vector<ParameterArgument>& arguments) const;
+                                               const std::vector<ParameterArgument>& arguments,
+                                               bool allow_non_finite_number = false) const;
   [[nodiscard]] NormalizedArguments normalize_arguments(const EffectDefinition& definition,
-                                                         const std::vector<ParameterArgument>& arguments) const {
-    return normalize(definition, arguments);
+                                                         const std::vector<ParameterArgument>& arguments,
+                                                         bool allow_non_finite_number = false) const {
+    return normalize(definition, arguments, allow_non_finite_number);
   }
   [[nodiscard]] graph::PassAdmission admission(const EffectDefinition& definition,
                                                 std::size_t pass_index) const;

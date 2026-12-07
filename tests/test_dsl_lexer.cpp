@@ -31,6 +31,24 @@ TEST(dsl_lexer_covers_authority_surface) {
   REQUIRE(tokens.back().type == TokenType::eof);
 }
 
+TEST(dsl_lexer_lexes_prototype_property_names_as_identifiers) {
+  // Lexer keyword lookup is limited to own keyword names: a lexeme named like
+  // an Object prototype property must lex as an identifier and bind as a let
+  // variable rather than as a keyword.
+  for (const char* name : {"toString", "valueOf", "constructor", "hasOwnProperty", "__proto__"}) {
+    const auto tokens = tokenize(name, "fixture");
+    REQUIRE(tokens.size() == 2);
+    REQUIRE(tokens[0].type == TokenType::identifier && tokens[0].lexeme == name);
+    REQUIRE(tokens[1].type == TokenType::eof);
+  }
+  const auto member = tokenize("scale.toString", "fixture");
+  REQUIRE(member.size() == 4);
+  REQUIRE(member[0].type == TokenType::identifier && member[0].lexeme == "scale");
+  REQUIRE(member[1].type == TokenType::punctuation && member[1].lexeme == ".");
+  REQUIRE(member[2].type == TokenType::identifier && member[2].lexeme == "toString");
+  REQUIRE(member[3].type == TokenType::eof);
+}
+
 TEST(dsl_lexer_accepts_malformed_exponents_as_nan) {
   const auto tokens = tokenize("1e 1e+ 1e- 1e2 -0 1e999 -1e999");
   REQUIRE(tokens.size() == 10);

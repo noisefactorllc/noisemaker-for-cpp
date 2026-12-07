@@ -1878,9 +1878,9 @@ and item["program_key"] != "filter/wobble:wobble"
         # internally consistent. cpp/catalog digests were unaffected.
         expected_prior_hashes = {
             "src/typed_generated/typed_slice.cpp":
-                "5b5146dbb185886e8333736f119891ee9b10e44763fd474e0ed8d6f82032e397",
+                "53eabcfe7d3bda2091613646b5512fe3b09d145873249d556eefee62e040d87c",
             "src/typed_generated/typed_manifest.json":
-                "c1059bea09c6960e763cbe8d728f1b0aa8601b82394f17617dd71db2a784c5e4",
+                "16260faa260f611e617ffa446a966f7f8a3579502d9ead240e8384fa1a0793b7",
             "include/noisemaker/generated/catalog.hpp":
                 "5ca9c58b712b493ec5ef548bf7fc75deec99dbe9546b22bdb0b9d0386885f52a",
         }
@@ -3688,9 +3688,6 @@ and item["program_key"] != "filter/wobble:wobble"
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof,
         )
-        from tools.glslcpp.frontend.refract_compatibility import (
-            apply_refract_vector_conditional_keeps,
-        )
         from tools.glslcpp.frontend.semantic import analyze_program
 
         root = check_corpus._corpus_root(REPOSITORY)
@@ -3700,8 +3697,7 @@ and item["program_key"] != "filter/wobble:wobble"
         raw = (root / entry["source"]).read_text()
         analyzed = analyze_program(
             parse_program(raw, entry["program_key"], {}), entry["program_key"])
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         generate_typed_slice.validate_capabilities(
             typed, generate_typed_slice.APPROVED_CAPABILITIES,
             source_hash=entry["raw_sha256"])
@@ -3739,8 +3735,11 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertNotIn("std::string", namespace_body)
         self.assertNotIn("virtual ", namespace_body)
         self.assertNotIn("throw ", namespace_body)
-        # Each burn/dodge arm keeps `middle` when the GLSL vector equality holds.
-        self.assertEqual(4, emitted.count("? glsl::Vec4(middle) : "))
+        # Each burn/dodge arm assigns its authored source operand when the GLSL
+        # vector equality holds (no kept-middle compatibility rewrite).
+        self.assertEqual(0, emitted.count("? glsl::Vec4(middle) : "))
+        self.assertEqual(3, emitted.count("? glsl::Vec4(color2) : "))
+        self.assertEqual(1, emitted.count("? glsl::Vec4(color1) : "))
         self.assertEqual(4, sum("glsl::vector_all_equal(" in line
                                 for line in emitted.splitlines() if "middle =" in line))
 
@@ -3786,8 +3785,7 @@ and item["program_key"] != "filter/wobble:wobble"
         raw = (root / entry["source"]).read_text()
         analyzed = analyze_program(
             parse_program(raw, entry["program_key"], {}), entry["program_key"])
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         proof = typed.fixed_array_in_parameter_proof
         self.assertIsNotNone(proof)
 
@@ -3815,8 +3813,8 @@ and item["program_key"] != "filter/wobble:wobble"
                     if function.signature.id == 42 and function.body)
 
         def mutate_first_self_assignment(statement, changed):
-            # Re-point the first kept arm (`? middle :`) back at the source, the
-            # authored `? color2 :` the transform must have replaced.
+            # Re-point the first source arm (`? color2 :`) at `middle`,
+            # simulating a stale kept-middle compatibility rewrite.
             expressions = []
             for value in statement.expressions:
                 if (not changed[0] and value.kind == "assign"
@@ -3826,14 +3824,14 @@ and item["program_key"] != "filter/wobble:wobble"
                         and value.children[1].kind == "conditional"
                         and len(value.children[1].children) == 3
                         and value.children[1].children[1].kind == "id"
-                        and value.children[1].children[1].symbol_id == 47):
+                        and value.children[1].children[1].symbol_id == 34):
                     changed[0] = True
-                    condition, kept, false_value = value.children[1].children
-                    source = dataclasses.replace(
-                        kept, symbol_id=34, symbol=blend.parameters[1])
+                    condition, source_arm, false_value = value.children[1].children
+                    kept = dataclasses.replace(
+                        source_arm, symbol_id=47, symbol=value.children[0].symbol)
                     value = dataclasses.replace(
                         value, children=(value.children[0], dataclasses.replace(
-                            value.children[1], children=(condition, source, false_value))))
+                            value.children[1], children=(condition, kept, false_value))))
                 expressions.append(value)
             return dataclasses.replace(
                 statement, expressions=tuple(expressions),
@@ -3874,7 +3872,7 @@ and item["program_key"] != "filter/wobble:wobble"
             return replace_function(
                 typed, dataclasses.replace(source, body=body))
 
-        # The transformed arm: `middle = (source == vec4(c)) ? middle : builtin(...)`.
+        # The authored arm: `middle = (source == vec4(c)) ? source : builtin(...)`.
         self_assignment = lambda value: (
             value.kind == "assign" and len(value.children) == 2
             and value.children[0].kind == "id"
@@ -3882,7 +3880,7 @@ and item["program_key"] != "filter/wobble:wobble"
             and value.children[1].kind == "conditional"
             and len(value.children[1].children) == 3
             and value.children[1].children[1].kind == "id"
-            and value.children[1].children[1].symbol_id == 47)
+            and value.children[1].children[1].symbol_id == 34)
         raw_conditional = lambda value: value.kind == "conditional"
         compatibility_target = compatibility_program(
             "target", self_assignment,
@@ -3914,8 +3912,8 @@ and item["program_key"] != "filter/wobble:wobble"
             lambda value: dataclasses.replace(
                 value, children=(value.children[0],
                                  dataclasses.replace(
-                                     value.children[1], symbol_id=34,
-                                     symbol=raw_blend.parameters[1]),
+                                     value.children[1], symbol_id=33,
+                                     symbol=raw_blend.parameters[0]),
                                  value.children[2])), raw_blend)
         compatibility_raw_false = compatibility_program(
             "raw-false", raw_conditional,
@@ -4575,7 +4573,10 @@ and item["program_key"] != "filter/wobble:wobble"
             "extra-global": dataclasses.replace(
                 typed, declarations=(*typed.declarations, forged_global)),
             "compatibility-rhs": compatibility,
-            "compatibility-restored-original": replace_function(typed, raw_blend),
+            "compatibility-restored-original": replace_function(
+                typed, next(
+                    function for function in apply_refract_vector_conditional_keeps(analyzed).functions
+                    if function.signature.id == 35 and function.body)),
             "compatibility-target": compatibility_target,
             "compatibility-wrong-operator": compatibility_extra,
             "compatibility-raw-operand": compatibility_raw_operand,
@@ -4871,8 +4872,7 @@ and item["program_key"] != "filter/wobble:wobble"
             return entry, analyze_program(parse_program(raw, key, {}), key)
 
         entry, analyzed = corpus_program("classicNoisedeck/refract:refract")
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         convolve = next(function for function in typed.functions
                         if function.signature.id == 38 and function.body)
 
@@ -5479,8 +5479,6 @@ and item["program_key"] != "filter/wobble:wobble"
                 parsed["raw_source"] = raw
             analyzed = analyze_program(
                 parsed, key)
-            if key == "classicNoisedeck/refract:refract":
-                analyzed = apply_refract_vector_conditional_keeps(analyzed)
             typed = attach_fixed_array_in_parameter_proof(analyzed)
             if runtime_effects:
                 self.assertIsNotNone(typed.fixed_array_in_parameter_proof)
@@ -8169,10 +8167,7 @@ and item["program_key"] != "filter/wobble:wobble"
         transformed = {program["program_key"]: program["compatibility_transform"]
                        for program in manifest["programs"]
                        if program["compatibility_transform"] != "none"}
-        self.assertEqual({"classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-                          "classicNoisedeck/refract:refract":
-                              "refract-vector-conditional-keep-v1",
-                          "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
+        self.assertEqual({"filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
                           "filter/crt:crt": "crt-metal-sine-v1",
                           "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
                           "synth/polygon:shape": "polygon-zero-smoothing-v1",
@@ -8254,19 +8249,19 @@ and item["program_key"] != "filter/wobble:wobble"
         # internally consistent. cpp/catalog digests were unaffected.
         expected_current = {
             "src/typed_generated/typed_slice.cpp":
-                "439b0d5c5f8ad9b5b46ae6a0556905ea148e4f1bae5c2b8738aae14c0421d6d9",
+                "d5d4de3edabdca45504c10c8eadc32fad08f1e69ddde60d5dc4ca7ec188906a3",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "cd5adbb7912e9ae7aa7d99d427e0751a34d490f0b0ba06361e88b6a11ca8458a",
+                "ffa371eb06cc681862b9dbf0358490966cf7d0b5df81e2e9e5aac76e1f0afd90",
             "include/noisemaker/generated/catalog.hpp":
                 "b504016dc7512d091dc318a68df6685147a0e7f7dd00353bcb2e5fb1a606ae4e",
         }
         expected_prior = {
             "src/typed_generated/typed_slice.cpp":
-                "a7b3bafa1dd7411f3ff77e6dbea18e528bfe9f76157ac5faf1f1168005aa9fd2",
+                "65fb12d92ca99d64848d39d75980716f1b776cf79d6c34b9b5088930949f129e",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "21bb19a3e79206ca2f16779af8d7d8c2bee07e8e73e19f009731a9f275124993",
+                "8423530fbaaec618ef9d0d6c4f216fce6ca851bf50ad9dc99fb85b19ca2bd125",
             "include/noisemaker/generated/catalog.hpp":
                 "00d9b5d45081f6b8e844f29dcf713fb9a0354079a6a24c0de14899b522227bab",
         }
@@ -8391,19 +8386,19 @@ and item["program_key"] != "filter/wobble:wobble"
         # internally consistent. cpp/catalog digests were unaffected.
         expected_current = {
             "src/typed_generated/typed_slice.cpp":
-                "a132a10c8ea70580678f1143861155491375795b87525363dd0b64db4823242a",
+                "06cc71ca8f82843bae73ea690a988f25970c0c3c83e2b91ec0c91bfae49c2c28",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "9d7456d7f7110b715ebf3f6ab65f2d3b5883e84b3f38d8facab77c09d7409f98",
+                "af7316819694b45d9ad02bb632c1c2edccf9f2c493e9261a730665ddb63d92d4",
             "include/noisemaker/generated/catalog.hpp":
                 "48da5035af0d4766080612f7646d3b4484fc3db2acc9a496706123c0edc0ae71",
         }
         expected_prior = {
             "src/typed_generated/typed_slice.cpp":
-                "439b0d5c5f8ad9b5b46ae6a0556905ea148e4f1bae5c2b8738aae14c0421d6d9",
+                "d5d4de3edabdca45504c10c8eadc32fad08f1e69ddde60d5dc4ca7ec188906a3",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "cd5adbb7912e9ae7aa7d99d427e0751a34d490f0b0ba06361e88b6a11ca8458a",
+                "ffa371eb06cc681862b9dbf0358490966cf7d0b5df81e2e9e5aac76e1f0afd90",
             "include/noisemaker/generated/catalog.hpp":
                 "b504016dc7512d091dc318a68df6685147a0e7f7dd00353bcb2e5fb1a606ae4e",
         }
@@ -8529,19 +8524,19 @@ and item["program_key"] != "filter/wobble:wobble"
         # internally consistent. cpp/catalog digests were unaffected.
         expected_current = {
             "src/typed_generated/typed_slice.cpp":
-                "d2bea2ad2ae5ebb517db31701aa43ed4b6dc69330a844acfcc6717b42b52a3a0",
+                "12c58663e58b1a13ed60f79081f6ced21aad670096ca35e3bc74e04d56d0f4cc",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "533a21af42fb9a12c7f0536862ee8e3a19d0ef6e0e9df09b0e1433dcc244e558",
+                "b1491503dd35f3c4bb925d3f1bcc120172bfbe3c47d3d9a98a46c6adffa3015d",
             "include/noisemaker/generated/catalog.hpp":
                 "11036c546e43d4eebe2c2ce7ce569cc659bbd2b3c42a3058786cca0958220266",
         }
         expected_prior = {
             "src/typed_generated/typed_slice.cpp":
-                "a132a10c8ea70580678f1143861155491375795b87525363dd0b64db4823242a",
+                "06cc71ca8f82843bae73ea690a988f25970c0c3c83e2b91ec0c91bfae49c2c28",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "9d7456d7f7110b715ebf3f6ab65f2d3b5883e84b3f38d8facab77c09d7409f98",
+                "af7316819694b45d9ad02bb632c1c2edccf9f2c493e9261a730665ddb63d92d4",
             "include/noisemaker/generated/catalog.hpp":
                 "48da5035af0d4766080612f7646d3b4484fc3db2acc9a496706123c0edc0ae71",
         }
@@ -8665,19 +8660,19 @@ and item["program_key"] != "filter/wobble:wobble"
         # internally consistent. cpp/catalog digests were unaffected.
         expected_current = {
             "src/typed_generated/typed_slice.cpp":
-                "9873428846e1d18d15d01fe1dafe22e6aa0a1c3f23d99b7ca58de6c259b5615f",
+                "372a10e14947ecbbd57f0bdf5dedd471d59939b0901bb99ebc152f7850fe564d",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "4a77ec9cac753ab9edab3170aec96a4f2d85f57a3c5470ed8583fa0190aa91a2",
+                "ea509edbafee404310ba007e59073d99bf5e7f47983f8d8a8e0d6fe353f02750",
             "include/noisemaker/generated/catalog.hpp":
                 "6ef5745db2723e09cf8908106a9c4b7ebdb5f9ec661a1c409d42fbffcf340a28",
         }
         expected_prior = {
             "src/typed_generated/typed_slice.cpp":
-                "d2bea2ad2ae5ebb517db31701aa43ed4b6dc69330a844acfcc6717b42b52a3a0",
+                "12c58663e58b1a13ed60f79081f6ced21aad670096ca35e3bc74e04d56d0f4cc",
             "src/typed_generated/typed_manifest.json":
                 # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-                "533a21af42fb9a12c7f0536862ee8e3a19d0ef6e0e9df09b0e1433dcc244e558",
+                "b1491503dd35f3c4bb925d3f1bcc120172bfbe3c47d3d9a98a46c6adffa3015d",
             "include/noisemaker/generated/catalog.hpp":
                 "11036c546e43d4eebe2c2ce7ce569cc659bbd2b3c42a3058786cca0958220266",
         }
@@ -9733,8 +9728,6 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertEqual({"filter/scatter:scatterJitter": "source-double"},
                          spec["numeric_literal_contracts"])
         self.assertEqual({
-            "classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-            "classicNoisedeck/refract:refract": "refract-vector-conditional-keep-v1",
             "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
             "filter/crt:crt": "crt-metal-sine-v1",
             "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
@@ -10796,9 +10789,6 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertEqual({"filter/scatter:scatterJitter": "source-double"},
                          spec["numeric_literal_contracts"])
         self.assertEqual({
-            "classicNoisedeck/coalesce:coalesce": "coalesce-blend-conditional-keep-v1",
-            "classicNoisedeck/refract:refract":
-                "refract-vector-conditional-keep-v1",
             "filter/corrupt:corrupt": "corrupt-sample-uv-copy-v2",
             "filter/crt:crt": "crt-metal-sine-v1",
             "mixer/shapeMask:shapeMask": "shape-mask-sequential-lanes-v1",
@@ -11536,7 +11526,7 @@ synth/subdivide:subdivide""".splitlines())
                     {'factory': 'bind_classicNoisedeck_lensDistortion_lensDistortion',
                      'kind': 'typed_emitter',
                      'source': 'src/typed_generated/typed_slice.cpp',
-                     'source_sha256': '6df1f7abe70a1969906c4d91dea0acac1385cb1e9f283cb4cce76b389dd03e77'},
+                     'source_sha256': '8eb4ca9d724ad7621589fab1faf216ffe9751df373aec348677c143c5d7e830c'},
                 "typed_abi":
                     {'outputs': ['fragColor'],
                      'samplers': ['inputTex'],
@@ -11592,7 +11582,7 @@ synth/subdivide:subdivide""".splitlines())
                     {'factory': 'bind_filter_prismaticAberration_prismaticAberration',
                      'kind': 'typed_emitter',
                      'source': 'src/typed_generated/typed_slice.cpp',
-                     'source_sha256': '6df1f7abe70a1969906c4d91dea0acac1385cb1e9f283cb4cce76b389dd03e77'},
+                     'source_sha256': '8eb4ca9d724ad7621589fab1faf216ffe9751df373aec348677c143c5d7e830c'},
                 "typed_abi":
                     {'outputs': ['fragColor'],
                      'samplers': ['inputTex'],
@@ -11679,7 +11669,7 @@ synth/subdivide:subdivide""".splitlines())
         # re-captures the scatterJitter math-slice row and the craquelure Task 15
         # defaults row from the authority.
         self.assertEqual(
-            "00f031055ba8913b98d9a7436f87ac35cffb927c5145549b4abe1471200b71c1",
+            "cfda6e755e920fca324e9004f55728fa899131a1d4af886d54c771ad33e2b821",
             hashlib.sha256((REPOSITORY / "tests/test_typed_slice.cpp").read_bytes()
                            ).hexdigest())
 
@@ -11692,11 +11682,9 @@ synth/subdivide:subdivide""".splitlines())
             (REPOSITORY / "tools/glslcpp/typed_slice.json").read_text())
         task24 = corpus_census.without_expansion(current)
         # Exercise the current loader's missing lane-carrier boundary, after
-        # satisfying its unrelated current Corrupt, Coalesce, Refract and Lens
-        # compatibility contracts.
-        for key in ("filter/corrupt:corrupt", "classicNoisedeck/coalesce:coalesce",
-                    "classicNoisedeck/refract:refract"):
-            task24["compatibility_transforms"][key] = current["compatibility_transforms"][key]
+        # satisfying its unrelated current compatibility contracts.
+        task24["compatibility_transforms"] = copy.deepcopy(
+            current["compatibility_transforms"])
         task24["custom_comparer_profiles"] = copy.deepcopy(current["custom_comparer_profiles"])
         task24["programs"] = [item for item in task24["programs"]
                               if item["program_key"] not in KEYS
@@ -15134,9 +15122,9 @@ class Task27PerlinTests(unittest.TestCase):
         # internally consistent. cpp/catalog digests were unaffected.
         expected_task26_hashes = {
             "src/typed_generated/typed_slice.cpp":
-                "366197359d3785a5de829655ad89a71ce12bc5782fd80d9932359df22fd92b80",
+                "d50865988da6812552e636cfcc0e2689da28075f9e7de10c01ee6f266ba9430b",
             "src/typed_generated/typed_manifest.json":
-                "15d9e81d52ea26496c00f7d2fe5ac788c26fb845faf1be90a208273d5d74f649",
+                "7bb9f45e8888c40cd1333a2789e4b1ae3cce040aded8bb277ed21df5f89fa14a",
             "include/noisemaker/generated/catalog.hpp":
                 "2a0c8a3abb57b8fed2d29e5bdc9791a53a4e119ccf224ba751022fbd0f7dd59e",
         }
@@ -15705,13 +15693,19 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
     def exact_program():
         import hashlib
         from tools.glslcpp.frontend import parse_program
-        from tools.glslcpp.frontend.semantic import analyze_program
+        from tools.glslcpp.frontend.metal_parity_source import transform_metal_lowered_source
         from tools.glslcpp.frontend.rotate_mat2_return_profile import ROTATE_KEY
+        from tools.glslcpp.frontend.semantic import analyze_program
         source = (REPOSITORY / "tools/glslcpp/corpus/"
                   f"{CORPUS_REVISION}/"
                   "sources/filter/rotate/rot.glsl").read_text()
+        # Mirror the generator pipeline: the profile authenticates the metal-
+        # lowered rotate source while raw_source keeps the pinned corpus bytes.
+        transformed = transform_metal_lowered_source(source, ROTATE_KEY)
+        parsed = parse_program(transformed, ROTATE_KEY, {})
+        parsed["raw_source"] = source
         return (source, hashlib.sha256(source.encode()).hexdigest(),
-                analyze_program(parse_program(source, ROTATE_KEY, {}), ROTATE_KEY))
+                analyze_program(parsed, ROTATE_KEY))
 
     def test_task28_profile_validator_and_emitter_exact_identity(self) -> None:
         import dataclasses
@@ -16231,8 +16225,8 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         # translation-unit hash carriers, so the projected manifest is
         # internally consistent. cpp/catalog digests were unaffected.
         expected = {
-            "src/typed_generated/typed_slice.cpp": "597eb1a2d4bdd4e43027d43ea31a4df4d8dd2fe09002875cb1db122502585266",
-            "src/typed_generated/typed_manifest.json": "2c32db46ad6532f1205a8cee3f7e6a94b2e95672c8cadeb9a8e5266f680e5474",
+            "src/typed_generated/typed_slice.cpp": "fa656657ff116f765089ae2f38d55568c6c6a1468b5613ad8527b5daa6c91820",
+            "src/typed_generated/typed_manifest.json": "3192c6e42c4a2500bc58ed8fb7756f86186447f76155bddb5bf1b19c5b7bef88",
             "include/noisemaker/generated/catalog.hpp": "67d72e3417329523e40a214fb058e5ed9fb8cd74aeee108c6dacda1036bda704",
         }
         for path, digest in expected.items():
@@ -16245,7 +16239,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         oracle_bytes = pathlib.Path(
             REPOSITORY / "tests/oracles/task-28-oracles.json").read_bytes()
         self.assertEqual(
-            "ef979ce3f3b14fb84b56f258d57980e94ea4ea7850cbf7c33e1b6fa3e9fc6b9f",
+            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
             hashlib.sha256(oracle_bytes).hexdigest())
         oracle = json.loads(oracle_bytes)
         cpp = (REPOSITORY / "tests/test_generated_kernels.cpp").read_text()
@@ -16366,7 +16360,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
                 continue
             self.assertNotEqual(parsed, changed, f"executable token {ordinal}: {old}")
         self.assertEqual(
-            "ef979ce3f3b14fb84b56f258d57980e94ea4ea7850cbf7c33e1b6fa3e9fc6b9f",
+            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
             hashlib.sha256(oracle_bytes).hexdigest())
 
 
@@ -17110,9 +17104,9 @@ class Task29FocusBlurBorrowedSamplerTests(unittest.TestCase):
         # internally consistent. cpp/catalog digests were unaffected.
         expected_task28 = {
             "src/typed_generated/typed_slice.cpp":
-                "64d66eb5e9a12d2c3ce3d886a8cb01d854e6b5782fe447500a6f87a78b851936",
+                "51c75e2b53412b89effaeadce4bc4d1227a6610bbe2c355c91004ae237d84487",
             "src/typed_generated/typed_manifest.json":
-                "91dc46613667eb262a48a952a5d2a05b4962d3fb9e1ee47753fea570b2fe36a8",
+                "30c93a69d94ad6e061b435fb3ec890fe3467fba18719ed692120c435b8881dee",
             "include/noisemaker/generated/catalog.hpp":
                 "85f146ae07c41f97c57850229d3fcac788295dbdf236d025f03dd0b8d05f4cdd",
         }
@@ -17976,9 +17970,9 @@ class Task30ExtrudeBvec2RelationalReductionTests(unittest.TestCase):
         # internally consistent. cpp/catalog digests were unaffected.
         expected_task29 = {
             "src/typed_generated/typed_slice.cpp":
-                "75d357347e1dd8cb185230250672e94b0c6e31aeb57fc4b4abab6345a8856f21",
+                "374b223e936ab7ee3b0c564f12cbc020af55ba2a27a779f609b95602694d323a",
             "src/typed_generated/typed_manifest.json":
-                "b1ef8123c57ab4cdad15c180f14f6d49a46d36cb10ae358045cd86cbf982e6df",
+                "51a53caca1ce3566dcb28357f8f798135d99077144dc2e29e07f30249c2eef8c",
             "include/noisemaker/generated/catalog.hpp":
                 "a0bbb90c96f6647ede3e6910b97010a35e33d1e1191325883a11073ad6a45fb0",
         }
@@ -18989,9 +18983,9 @@ class Task31CurlVectorMathTests(unittest.TestCase):
         # internally consistent. cpp/catalog digests were unaffected.
         expected_task30 = {
             "src/typed_generated/typed_slice.cpp":
-                "595c6d5629802ea2147cf895cb9453f46b81adc7f8d958d78868b6f53e62a864",
+                "a3edc49bae34b8035bf41601a6b519a1d47f5bc25665143baea57a77a7be2aa4",
             "src/typed_generated/typed_manifest.json":
-                "3880ac519bc83c5770ea6ba01a64c166a5faa66f9d673ce40061a24831a967eb",
+                "8eea57989a687b456c2baf2967f3ab7f6245f588743ba9c6a2294aa38a6c10bb",
             "include/noisemaker/generated/catalog.hpp":
                 "a47c84fb2bd9a5fbe7c336f5aad7c002c1a06101149cc117d7b3a73e0a9923f4",
         }
@@ -19562,9 +19556,9 @@ class Task32GradeClusterTests(unittest.TestCase):
         # internally consistent. cpp/catalog digests were unaffected.
         expected_task31 = {
             "src/typed_generated/typed_slice.cpp":
-                "cef42907dfeee5dea4d74919ff37ba4dd218e54156db8fb6943b08c9aa7a86fd",
+                "a6a009f08a2a1d9929370317d8bd428c9b8b5e4b69bf94932d70df12e4b44434",
             "src/typed_generated/typed_manifest.json":
-                "2a371b28ac02d5ad0d00c8ed2cae7b6bacb78b93662094ce75a2bacebdfcb5dc",
+                "e3e0185b13a46594ac5ed4ac8cdac549a730ab9c00119924c81fb7d5368834cc",
             "include/noisemaker/generated/catalog.hpp":
                 "25b838ccd789bbe5163023ba112917c70f7c6bc3f78cade1eb08a4d795b3b663",
         }
@@ -20282,12 +20276,12 @@ class MutableGlobalFrameIntegrationTests(unittest.TestCase):
             23952,
             "d01b5aa25b6c8989e6992560820929aa347ab425e17a3e8636465aa39edc3699"),
         "src/typed_generated/typed_slice.cpp": (
-            1963717,
-            "5cfdf388a0d3807b81317b8abddd060a51208f78279ee16555de996daa759ce7"),
+            1963865,
+            "16039bae023afc067b11aec755bc96884174158e218c4bfc2d01fb687e4bfbff"),
         "src/typed_generated/typed_manifest.json": (
             525837,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "17f5f8adf70217001151a0a2092d6cadb1bba6426b2b45914d1451b9883d2ba8"),
+            "497bf305360498e5c4b5e422a5b9077f2462562a3aa31813097f983d71c9b1bd"),
         "include/noisemaker/generated/catalog.hpp": (
             17919,
             "c0a37f0c625ba0a2feaa8c9193cbfdf5a81bea2f8bf52e06f92890f38fb8a76d"),
@@ -21008,12 +21002,12 @@ class ConstGlobalNineTableIntegrationTests(unittest.TestCase):
             24217,
             "f1a2c8f53035734ce6aecfe1d06e7530d056c43605ac70d61ecbd803dfde46da"),
         "src/typed_generated/typed_slice.cpp": (
-            2018158,
-            "abec9fea699f3c63e0228a3ad1d07061b2f032f89ea521515ec4e4138677b6f4"),
+            2018306,
+            "e0e873a98d28f3fda7b60306a1725a042d698e17f1435da4c57d3d4ada3e85ad"),
         "src/typed_generated/typed_manifest.json": (
             528955,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "0aa7d427017201788873569e99f4f169866dca4e73772ba9133a5008fbb2ddbf"),
+            "097490776f98e70d7e397f360c69fa02d8cafa85f305938792f5d5bcd9ee5cb4"),
         "include/noisemaker/generated/catalog.hpp": (
             18001,
             "84df05fade5267b58a4569f57e1fce65907ced14e799d55d3036f620472b2a65"),
@@ -22235,12 +22229,12 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
             24426,
             "8a29e3948cf66e860b5e8c9311044903139c11528fc9db3aec30c623123a5052"),
         "src/typed_generated/typed_slice.cpp": (
-            2032256,
-            "d2e4a60ccd70498972df5ccd298a60e0a9ff11dc69c37d0d6eb200a2cabe1eb6"),
+            2032404,
+            "0f2a6bbfdaeca74cd0915bf092eaa8a19d4453129451d26daf96419a8e7978d4"),
         "src/typed_generated/typed_manifest.json": (
             531600,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "a4c7a301fcf94793c1e4b27bd81147beb9126b053196859e8d6a7f205c2033ed"),
+            "f63923de8e51ee7818799e57a95f831d10888054acb428e688bab934a146bcdc"),
         "include/noisemaker/generated/catalog.hpp": (
             18092,
             "88eabb05a709bf85c91186cdbc3bf9a546339b0c1c2d009971c3a9313c6b4f64"),
@@ -22896,11 +22890,11 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         # THE GENERATED FILES at regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ad896ffde868a68aa869675180086b33ad5f67b5239dcc03fe395e82d259b56f"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3924391, "fc8419ed430dd003c74c2415e79e6e48ce01f55eb8399bc3dfef3ec1d6140fcc"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "1b38bf961903d41a06bfc22f64bad209b7c1360f7308e2bd2a78419c7c70666d"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -23097,12 +23091,12 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
             24653,
             "39773516bc501476ef7fc96d0a17cf220d62663cf4878aa3726c449301b54457"),
         "src/typed_generated/typed_slice.cpp": (
-            2069532,
-            "f770a3ad046148c509c0b42312bea3b64f49ae876d7128ad4b0e876abb92e01c"),
+            2069680,
+            "81cab6f1e5489b03a31858559aabfd48036ab6e2ad8ae2c69bda495b43af351e"),
         "src/typed_generated/typed_manifest.json": (
             535233,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "abc6c95b5ba12a6ba36ed82d4efe49ae386bad271ab3bf470c005d9309c05764"),
+            "415f411026ad3b9fee2d23da18597290c11c94eac69fc73363098cb4fc28abbb"),
         "include/noisemaker/generated/catalog.hpp": (
             18197,
             "3a1ea13b5080947064ca559f2723cde386f6b4c154d9f0ced82e87d592e673a3"),
@@ -23682,11 +23676,11 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ad896ffde868a68aa869675180086b33ad5f67b5239dcc03fe395e82d259b56f"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3924391, "fc8419ed430dd003c74c2415e79e6e48ce01f55eb8399bc3dfef3ec1d6140fcc"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "1b38bf961903d41a06bfc22f64bad209b7c1360f7308e2bd2a78419c7c70666d"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24453,11 +24447,11 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ad896ffde868a68aa869675180086b33ad5f67b5239dcc03fe395e82d259b56f"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3924391, "fc8419ed430dd003c74c2415e79e6e48ce01f55eb8399bc3dfef3ec1d6140fcc"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "1b38bf961903d41a06bfc22f64bad209b7c1360f7308e2bd2a78419c7c70666d"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24491,12 +24485,12 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
             24975,
             "c86d68f5ba6328edf94ed86a36a860a11cffc9b8539dd8217a9139da32b9f641"),
         "src/typed_generated/typed_slice.cpp": (
-            2148303,
-            "5c28be7997eebfddb428826b3398072480bb126e5970c9917c59bda502fe12b5"),
+            2148451,
+            "d3923295b1bebea0c16348696c51daa8966e06b0ede73048a3b3e7b14e603a8f"),
         "src/typed_generated/typed_manifest.json": (
             538586,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "40721456fc93c470e4135ff88e6a5b16dc34b479ba3efa54c076682c0b1adc9d"),
+            "ec64786ae5b06848e766ed92979fd9c4aa94fe4602aa5494e8406b5c7a4ffb32"),
         "include/noisemaker/generated/catalog.hpp": (
             18294,
             "c5db2e990e1275af6ea153a0da6b7b2db698e19316094a57443d0c5184dbc922"),
@@ -24990,11 +24984,11 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ad896ffde868a68aa869675180086b33ad5f67b5239dcc03fe395e82d259b56f"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3924391, "fc8419ed430dd003c74c2415e79e6e48ce01f55eb8399bc3dfef3ec1d6140fcc"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "1b38bf961903d41a06bfc22f64bad209b7c1360f7308e2bd2a78419c7c70666d"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -25028,12 +25022,12 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
             25310,
             "cec468cdd57d4bc108cd53b8e49d7a70821e0e7681a7a7dd7729bbad34a2573a"),
         "src/typed_generated/typed_slice.cpp": (
-            2206499,
-            "b7657e7fe0e0231fab3452206eef26ac5e3e0185175a79d443eaf81052297e48"),
+            2206647,
+            "ea81fdb8693c642e6015a2483ce9bf595aada20019623d4502f33c5f8ecd4b94"),
         "src/typed_generated/typed_manifest.json": (
             542085,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "4cddee54d8e748b859bf11a08ecf575ddcaf267568cd71c288f069c2708dcf65"),
+            "e5e7014793519a09a90a080b396b91e540c3a75fad7bc35710c8e2737c51973a"),
         "include/noisemaker/generated/catalog.hpp": (
             18391,
             "3c6e2064f41971e7d13026f409e7f7f8d029c8baa670e3d0a51ece0cd3252fc9"),
@@ -25591,11 +25585,11 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ad896ffde868a68aa869675180086b33ad5f67b5239dcc03fe395e82d259b56f"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3924391, "fc8419ed430dd003c74c2415e79e6e48ce01f55eb8399bc3dfef3ec1d6140fcc"),
+                3934637, "8d8ccfe5f846b0c457f39c4cdea061f561728a24e1866d5f7cb38c99ec09e29a"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "1b38bf961903d41a06bfc22f64bad209b7c1360f7308e2bd2a78419c7c70666d"),
+                931830, "58a5d09ea47cd25a7badb5454c2349c2690b5ea9144e315a40cf2b9c26a5f7ea"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -25632,12 +25626,12 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
             25440,
             "c5f6961ab8d5f7db7b35a8691b94354a8eb32df5862c6f4d2847971ab470196d"),
         "src/typed_generated/typed_slice.cpp": (
-            2217402,
-            "f61ca07848dbb28c86dfbab94cca5f550d29d2a883838387c86d99fbd076d109"),
+            2217550,
+            "e385c275b29073b794a7c13732a5ad77f33e54e72f00a37bed93f2b38a2e806a"),
         "src/typed_generated/typed_manifest.json": (
             544674,
             # Re-frozen 2026-10-19: the snow custom_adapter route records the live src/effects/snow.cpp SHA-256.
-            "5f4f01005f3e7ca837e11e381fcca22f5785a38211dde4e0f061875a73be5e55"),
+            "a775f9e0850260f12cda8245e15afd85df1e7d51f4c5f3a8efb6892531763909"),
         "include/noisemaker/generated/catalog.hpp": (
             18476,
             "0d6ddfabe13a090468faea3c6849e298b88ad36f321bb7a89e0b0a3b5a4d67ed"),

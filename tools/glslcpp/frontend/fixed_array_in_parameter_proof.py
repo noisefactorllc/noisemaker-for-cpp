@@ -35,8 +35,8 @@ RAW_SOURCE_SHA256 = "d9675b5de9c329aa619f4ef68129611faac8cbe515b6e80aa8528c593a4
 NORMALIZED_SOURCE_SHA256 = "bff1818ad5db7e637a01d6f10476cebba8ac04d6ffdf467d02508fa23671757e"
 CANONICAL_FACTORY_SHA256 = "b404a801dea1ba438da7bad20d7cae059d0aa7f25c76610221ca07546fdfe2f6"
 INTERFACE_SHA256 = "36d7815ce5aa9efedf3144e199ae7b49dc5819c751475b815708424269033229"
-TYPED_IR_SHA256 = "fd8038f0384e11f71499f6dd1aeb2c9620fdae3747d3742cd02ed5201a436865"
-WHOLE_PROGRAM_SHA256 = "24a38b183300b5e2516f6c2bca021e42729a5385bacc350639df1be4b37c43c8"
+TYPED_IR_SHA256 = "ccde114d367313d1feb218c7f956df4059534b5c139c757a30ae156292e9cc09"
+WHOLE_PROGRAM_SHA256 = "0b2ebb355e506de21ffd829a72302494bd8c77d7bd35fb7f7a5e4b3407ce7003"
 
 CELLREFRACT_KEY = "classicNoisedeck/cellRefract:cellRefract"
 CELLREFRACT_SOURCE_PROFILE = "cellrefract-convolve-v1"
@@ -76,10 +76,11 @@ _CALLER_PROFILES = (
     (40, "derivY", 60, "deriv_y",
      (0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0)),
 )
-# The refract compatibility transform leaves each guarded arm as
-# `middle = (source == vec4(constant)) ? middle : builtin(...)`. Historical
-# reconstructions select "noop", the pre-8ae8e2a `middle = middle`.
-_COMPATIBILITY_RHS = "kept-conditional"
+# Authority 5a7ea2c0 parenthesizes ternary vector assignments before `.reduce`,
+# so unmodified GLSL `middle = (source == vec4(constant)) ? source : builtin(...)`
+# matches the authority. Historical reconstructions select "kept-conditional" or
+# "noop".
+_COMPATIBILITY_RHS = "source-conditional"
 
 _COMPATIBILITY = {
     # mode: source id, equality constant, false builtin, predicate offsets,
@@ -609,12 +610,13 @@ def _compatibility_sites(program: TypedProgram,
                 if (assignment.children[1].kind != "id"
                         or assignment.children[1].symbol_id != 47):
                     return None
-            elif _COMPATIBILITY_RHS == "kept-conditional":
+            elif _COMPATIBILITY_RHS in ("kept-conditional", "source-conditional"):
                 if (assignment.children[1].kind != "conditional"
                         or len(assignment.children[1].children) != 3):
                     return None
                 condition, kept, false_value = assignment.children[1].children
-                if (kept.kind != "id" or kept.symbol_id != 47
+                expected_true_id = 47 if _COMPATIBILITY_RHS == "kept-conditional" else source_id
+                if (kept.kind != "id" or kept.symbol_id != expected_true_id
                         or false_value.kind != "builtin" or false_value.callee != builtin
                         or condition.kind != "binary" or condition.operator != "=="
                         or len(condition.children) != 2
