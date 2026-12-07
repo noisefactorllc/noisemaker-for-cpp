@@ -129,6 +129,8 @@ struct DimensionExpression {
   Value raw = Value::null();
 };
 
+inline constexpr int kMaxSupportedPortableVersion = 2;
+
 struct ParameterDefinition {
   std::string name;
   std::string type;
@@ -145,6 +147,10 @@ struct ParameterDefinition {
   std::optional<std::string> color_mode_uniform;
   bool cpu_only = false;
   std::vector<std::pair<std::string, Value>> raw;
+  std::optional<std::string> unset;
+  std::optional<std::string> ui_category;
+  std::optional<int> display_order;
+  bool inherits_seed = false;
 };
 
 struct TextureDefinition {
@@ -213,6 +219,13 @@ struct EffectDefinition {
   std::vector<std::pair<std::string, Value>> raw;
   std::optional<std::string> output_tex;
   std::vector<CooperatingGroupDefinition> cooperating_groups;
+  std::optional<std::string> tiling;
+  std::optional<std::string> tiling_reason;
+  std::optional<Value> sampling_radius;
+  std::optional<std::string> loop_level;
+  std::optional<std::string> portable_format;
+  std::optional<int> portable_version;
+  std::vector<std::string> includes;
 };
 
 struct ProgramCompatibility {

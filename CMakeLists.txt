@@ -189,6 +189,7 @@ add_executable(noisemaker-cpu-tests
   tests/test_scatter_flow3d.cpp
   tests/test_worm_overlay.cpp
   tests/test_effect_catalog.cpp
+  tests/test_definition_fields.cpp
   tests/test_dsl_lexer.cpp
   tests/test_dsl_parser.cpp
   tests/test_shaders_pragma.cpp

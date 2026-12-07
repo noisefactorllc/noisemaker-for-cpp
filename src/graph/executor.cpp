@@ -2661,6 +2661,19 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
   const PlanValue* value = nullptr;
   if (abi.source == "effect_parameter") {
     value = parameter(step, abi.source_name);
+    // Dynamic inheritsSeed: an unauthored parameter declaring inherits_seed
+    // inherits the render seed just like the built-in `seed` parameter.
+    if (context.definition != nullptr && context.inputs != nullptr) {
+      for (const auto& declared : context.definition->parameters) {
+        if (declared.name == abi.source_name && declared.inherits_seed &&
+            std::find(step.explicit_params.begin(), step.explicit_params.end(), declared.name) ==
+                step.explicit_params.end()) {
+          owned = PlanValue::number_value(context.inputs->seed);
+          value = &owned;
+          break;
+        }
+      }
+    }
     // A surface parameter contributes no uniform of its own; it publishes the
     // authority's colorModeUniform flag, which is 0 when the surface is
     // unbound and 1 otherwise.

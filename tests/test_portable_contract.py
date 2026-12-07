@@ -1,0 +1,82 @@
+"""Tests for Portable v2 definition validation and new 2.x definition metadata."""
+
+from __future__ import annotations
+
+import unittest
+
+from tools.dsl import generate_effect_catalog as catalog
+
+
+class PortableContractTests(unittest.TestCase):
+    def _valid_v2(self) -> dict:
+        return {
+            "format": "noisemaker-portable-effect",
+            "version": 2,
+            "name": "Sample",
+            "namespace": "user",
+            "func": "sample",
+            "tiling": "overlap",
+            "tilingReason": "3x3 kernel",
+            "samplingRadius": 4,
+            "loopLevel": "exact",
+            "includes": ["shared/hash.glsl"],
+            "cooperatingGroups": [
+                {"group": "particles", "role": "reader", "resources": {"global_xyz": "read"}},
+            ],
+            "globals": {
+                "heightTex": {
+                    "type": "surface",
+                    "default": "none",
+                    "unset": "chain",
+                    "ui": {"category": "input", "label": "height map"},
+                    "displayOrder": 1,
+                },
+                "jitterSeed": {
+                    "type": "int",
+                    "default": 1,
+                    "inheritsSeed": True,
+                },
+            },
+            "passes": {
+                "main": {"program": "main"},
+            },
+        }
+
+    def test_valid_portable_v2_definition_is_accepted(self) -> None:
+        doc = self._valid_v2()
+        catalog.validate_portable_definition(doc)
+
+    def test_unsupported_format_version_fails_closed(self) -> None:
+        for mutation in (
+            {"version": 3},
+            {"version": 1},
+            {"version": "2"},
+            {"formatVersion": 3},
+            {"format": "other-portable-format"},
+        ):
+            doc = self._valid_v2()
+            doc.update(mutation)
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(catalog.CatalogError):
+                    catalog.validate_portable_definition(doc)
+
+    def test_invalid_metadata_fields_fail_closed(self) -> None:
+        bad_cases = [
+            {"tiling": "tiled"},
+            {"loopLevel": "approximate"},
+            {"includes": ["shared/../hash.glsl"]},
+            {"includes": ["shared/b.glsl", "shared/a.glsl"]},
+            {"cooperatingGroups": [{"group": "particles", "role": "invalid", "resources": {"global_xyz": "read"}}]},
+            {"globals": {"amount": {"type": "float", "unset": "chain"}}},
+            {"globals": {"blendTex": {"type": "surface", "unset": "bogus"}}},
+        ]
+        for mutation in bad_cases:
+            doc = self._valid_v2()
+            doc.update(mutation)
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(catalog.CatalogError):
+                    catalog.validate_portable_definition(doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,6 +19,7 @@ if __package__ in (None, ""):
 
 from tools.dsl import generate_backend_compatibility as backend
 from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tools.glslcpp.frontend import preprocess as shader_preprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_COMPATIBILITY = ROOT / "src/effects/generated/backend_compatibility.json"
@@ -29,12 +30,27 @@ CATALOG_SCHEMA = "noisemaker-cpp.cpu-effect-catalog.v1"
 GENERATOR_SCHEMA = "noisemaker-cpp.effect-catalog-generator.v1"
 BACKEND_SCHEMA = "noisemaker-cpp.backend-compatibility.v1"
 COMPATIBILITY_SHA256 = "fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4"
+MAX_SUPPORTED_PORTABLE_VERSION = 2
+PORTABLE_FORMAT = "noisemaker-portable-effect"
+TILING_MODES = frozenset({"exact", "overlap", "none"})
+LOOP_LEVELS = frozenset({"noise", "exact"})
+UNSET_BEHAVIORS = frozenset({"chain", "black", "own", "named"})
+INPUT_TEXTURE_TYPES = frozenset({"surface", "volume", "geometry"})
+COOPERATING_GROUP_ROLES = frozenset({"owner", "writer", "reader", "reader-writer", "host-filled"})
+COOPERATING_RESOURCE_ROLES = frozenset({"read", "write", "read-write", "host-filled"})
+
 EFFECT_KEYS = frozenset({
     "id", "directoryName", "name", "namespace", "func", "kind", "domain", "tags",
     "description", "paramAliases", "params", "passes", "textures", "externalTexture",
     "outputTex", "outputTex3d", "outputGeo", "outputXyz", "outputVel", "outputRgba", "iterated", "loopRole",
+    "tiling", "tilingReason", "samplingRadius", "loopLevel", "cooperatingGroups",
+    "includes", "format", "version", "formatVersion",
 })
-PARAM_KEYS = frozenset({"type", "default", "define", "uniform", "zero", "enum", "choices", "min", "max", "texture", "colorModeUniform", "cpuOnly"})
+PARAM_KEYS = frozenset({
+    "type", "default", "define", "uniform", "zero", "enum", "choices", "min", "max",
+    "texture", "colorModeUniform", "cpuOnly", "unset", "inheritsSeed", "displayOrder",
+    "uiCategory", "uiOrder", "ui",
+})
 PASS_KEYS = frozenset({"name", "program", "inputs", "outputs", "storageTextures", "uniforms", "count", "repeat", "conditions", "viewport", "blend", "drawMode", "drawBuffers", "type", "defines"})
 TEXTURE_KEYS = frozenset({"width", "height", "format"})
 DIMENSION_KEYS = frozenset({"default", "param", "paramDefault", "screenDivide", "inputOverride", "power", "inherit"})
@@ -42,6 +58,65 @@ DIMENSION_KEYS = frozenset({"default", "param", "paramDefault", "screenDivide", 
 
 class CatalogError(ValueError):
     pass
+
+
+def validate_portable_definition(definition: dict[str, Any]) -> None:
+    """Validate Portable v2 format/version and 2.x declarative metadata fields.
+
+    Fails closed when `formatVersion` or `version` exceeds
+    `MAX_SUPPORTED_PORTABLE_VERSION`, or when any 2.x metadata field is invalid.
+    """
+    if not isinstance(definition, dict):
+        raise CatalogError("Portable definition must be an object")
+    fmt = definition.get("format")
+    if fmt is not None and fmt != PORTABLE_FORMAT:
+        raise CatalogError(f"unsupported Portable format: {fmt!r}")
+    format_version = definition.get("formatVersion")
+    if format_version is not None:
+        if isinstance(format_version, bool) or not isinstance(format_version, int) or format_version < 1 or format_version > MAX_SUPPORTED_PORTABLE_VERSION:
+            raise CatalogError(f"unsupported Portable formatVersion: {format_version!r}")
+    if fmt == PORTABLE_FORMAT:
+        version = definition.get("version")
+        if isinstance(version, bool) or not isinstance(version, int) or version != MAX_SUPPORTED_PORTABLE_VERSION:
+            raise CatalogError(f"unsupported Portable package version: {version!r}")
+    tiling = definition.get("tiling")
+    if tiling is not None and tiling not in TILING_MODES:
+        raise CatalogError(f"invalid tiling mode: {tiling!r}")
+    loop_level = definition.get("loopLevel")
+    if loop_level is not None and loop_level not in LOOP_LEVELS:
+        raise CatalogError(f"invalid loopLevel: {loop_level!r}")
+    includes = definition.get("includes")
+    if includes is not None:
+        try:
+            shader_preprocess.validate_declared_includes(includes)
+        except shader_preprocess.PreprocessError as error:
+            raise CatalogError(str(error)) from error
+    groups = definition.get("cooperatingGroups")
+    if groups is not None:
+        if not isinstance(groups, list):
+            raise CatalogError("cooperatingGroups must be a list")
+        for index, entry in enumerate(groups):
+            if not isinstance(entry, dict) or not isinstance(entry.get("group"), str) or not entry["group"]:
+                raise CatalogError(f"cooperatingGroups[{index}] requires a non-empty group")
+            if entry.get("role") not in COOPERATING_GROUP_ROLES:
+                raise CatalogError(f"cooperatingGroups[{index}] has invalid role {entry.get('role')!r}")
+            resources = entry.get("resources")
+            if not isinstance(resources, dict):
+                raise CatalogError(f"cooperatingGroups[{index}].resources must be an object")
+            for res_name, res_role in resources.items():
+                if not isinstance(res_name, str) or not res_name or res_role not in COOPERATING_RESOURCE_ROLES:
+                    raise CatalogError(f"cooperatingGroups[{index}].resources.{res_name} has invalid role {res_role!r}")
+    globals_map = definition.get("globals") or definition.get("params") or {}
+    if isinstance(globals_map, dict):
+        for param_name, spec in globals_map.items():
+            if not isinstance(spec, dict):
+                continue
+            unset = spec.get("unset")
+            if unset is not None:
+                if spec.get("type") not in INPUT_TEXTURE_TYPES:
+                    raise CatalogError(f"globals.{param_name}.unset is only valid for surface, volume, or geometry parameters")
+                if unset not in UNSET_BEHAVIORS:
+                    raise CatalogError(f"globals.{param_name}.unset has invalid value {unset!r}")
 
 
 def _decode(value: Any, context: str = "value") -> Any:

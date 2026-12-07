@@ -1210,6 +1210,66 @@ EffectRegistry& EffectRegistry::register_effect(EffectDefinition definition) {
   const std::vector<std::string> domains = {"image", "volume-generator", "volume-filter", "volume-renderer", "loop-begin", "loop-end"};
   if (std::find(domains.begin(), domains.end(), definition.domain) == domains.end()) throw std::invalid_argument("Invalid effect domain \"" + definition.domain + "\"");
   if (get(definition.name_space, definition.function) != nullptr) throw std::invalid_argument("Effect \"" + definition.id + "\" is already registered");
+  // Portable v2 format/version fail-closed validation.
+  std::optional<std::string> declared_format = definition.portable_format;
+  std::optional<double> declared_version;
+  if (definition.portable_version.has_value()) declared_version = static_cast<double>(*definition.portable_version);
+  for (const auto& [key, val] : definition.raw) {
+    if (key == "format" && !declared_format.has_value() && val.kind == ValueKind::string) {
+      declared_format = val.string;
+    } else if ((key == "version" || key == "formatVersion") && val.kind == ValueKind::number) {
+      if (key == "formatVersion" && (!std::isfinite(val.number) || std::trunc(val.number) != val.number ||
+                                     val.number < 1.0 || val.number > static_cast<double>(kMaxSupportedPortableVersion))) {
+        throw std::invalid_argument("Unsupported Portable formatVersion in effect \"" + definition.id + "\"");
+      }
+      if (!declared_version.has_value()) declared_version = val.number;
+    }
+  }
+  if (declared_format.has_value()) {
+    if (*declared_format != "noisemaker-portable-effect") {
+      throw std::invalid_argument("Unsupported Portable format \"" + *declared_format + "\" in effect \"" + definition.id + "\"");
+    }
+    if (!declared_version.has_value() || !std::isfinite(*declared_version) ||
+        std::trunc(*declared_version) != *declared_version ||
+        static_cast<int>(*declared_version) != kMaxSupportedPortableVersion) {
+      throw std::invalid_argument("Unsupported Portable package version in effect \"" + definition.id + "\"");
+    }
+  } else if (declared_version.has_value() &&
+             (!std::isfinite(*declared_version) || std::trunc(*declared_version) != *declared_version ||
+              static_cast<int>(*declared_version) > kMaxSupportedPortableVersion)) {
+    throw std::invalid_argument("Unsupported Portable package version in effect \"" + definition.id + "\"");
+  }
+  if (definition.tiling.has_value() && *definition.tiling != "exact" &&
+      *definition.tiling != "overlap" && *definition.tiling != "none") {
+    throw std::invalid_argument("Invalid tiling mode \"" + *definition.tiling + "\" in effect \"" + definition.id + "\"");
+  }
+  if (definition.loop_level.has_value() && *definition.loop_level != "noise" &&
+      *definition.loop_level != "exact") {
+    throw std::invalid_argument("Invalid loopLevel \"" + *definition.loop_level + "\" in effect \"" + definition.id + "\"");
+  }
+  for (const auto& group : definition.cooperating_groups) {
+    if (group.group.empty()) throw std::invalid_argument("Cooperating group name must be non-empty");
+    if (group.role != "owner" && group.role != "writer" && group.role != "reader" &&
+        group.role != "reader-writer" && group.role != "host-filled") {
+      throw std::invalid_argument("Invalid cooperating group role \"" + group.role + "\"");
+    }
+    for (const auto& [res_name, res_role] : group.resources) {
+      if (res_name.empty() ||
+          (res_role != "read" && res_role != "write" && res_role != "read-write" && res_role != "host-filled")) {
+        throw std::invalid_argument("Invalid cooperating group resource role \"" + res_role + "\"");
+      }
+    }
+  }
+  for (const auto& param : definition.parameters) {
+    if (param.unset.has_value()) {
+      if (param.type != "surface" && param.type != "volume" && param.type != "geometry") {
+        throw std::invalid_argument("Parameter \"" + param.name + "\" unset policy is only valid for surface, volume, or geometry types");
+      }
+      if (*param.unset != "chain" && *param.unset != "black" && *param.unset != "own" && *param.unset != "named") {
+        throw std::invalid_argument("Invalid unset behavior \"" + *param.unset + "\" for parameter \"" + param.name + "\"");
+      }
+    }
+  }
   for (const auto* route : {&definition.output_tex, &definition.output_tex3d, &definition.output_geo,
                             &definition.output_xyz, &definition.output_velocity, &definition.output_rgba}) {
     if (*route && dsl::is_blank(**route)) throw std::invalid_argument("Effect output name must be a non-empty string");
