@@ -51,6 +51,7 @@ add_library(noisemaker-cpu
   src/dsl/error.cpp
   src/dsl/lexer.cpp
   src/dsl/parser.cpp
+  src/dsl/migration.cpp
   src/effects/registry.cpp
   src/dsl/compiler.cpp
   src/graph/resource.cpp
@@ -195,6 +196,7 @@ add_executable(noisemaker-cpu-tests
   tests/test_shaders_pragma.cpp
   tests/test_effect_registry.cpp
   tests/test_dsl_compiler.cpp
+  tests/test_input_aliases.cpp
   tests/test_graph_resources.cpp
   tests/test_graph_blur.cpp
   tests/test_graph_features.cpp

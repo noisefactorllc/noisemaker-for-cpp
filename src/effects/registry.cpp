@@ -23,7 +23,7 @@ using graph::PlanValue;
 
 // Hard removal date for every deprecated parameter alias: definition.js
 // ALIAS_EOL_DATE, mirroring upstream shaders/src/lang/paramAliases.js.
-constexpr std::string_view kParameterAliasEolDate = "2027-06-01";
+constexpr std::string_view kParameterAliasEolDate = "2028-06-01";
 
 // Generic over the entry containers in play: std::pair<std::string, Value>
 // rows (definition.raw and friends), Value's own ObjectEntry rows
