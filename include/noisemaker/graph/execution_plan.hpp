@@ -252,6 +252,20 @@ struct ExecutionPlan {
 [[nodiscard]] bool is_legacy_1x_edition(const ExecutionPlan& plan) noexcept;
 [[nodiscard]] std::optional<ParsedShadersPragma> parse_shaders_pragma(std::string_view version);
 
+struct StepStateScope {
+  std::size_t chain_index = 0;
+  std::size_t step_index = 0;
+  std::string effect_id;
+  std::string op;
+  std::optional<std::string> identity;
+  std::optional<std::string> element_key;
+  std::vector<std::pair<std::string, std::string>> own_state;
+  std::vector<std::pair<std::string, std::string>> shared_state;
+};
+
+[[nodiscard]] std::string element_state_key(std::string_view id, std::string_view op);
+[[nodiscard]] std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan);
+
 // Returns true only when every owned snapshot, step reference, and the plan
 // payload authenticate against their canonical value-owned bytes.
 [[nodiscard]] bool validate_execution_plan(const ExecutionPlan& plan) noexcept;

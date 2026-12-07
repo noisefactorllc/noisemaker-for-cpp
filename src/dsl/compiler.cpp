@@ -1876,6 +1876,142 @@ std::optional<ParsedShadersPragma> parse_shaders_pragma(std::string_view version
   return parsed;
 }
 
+std::string element_state_key(std::string_view id, std::string_view op) {
+  return "id_" + std::string(id) + "@" + std::string(op);
+}
+
+std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {
+  std::vector<StepStateScope> result;
+  const bool legacy1x = is_legacy_1x_edition(plan);
+  const auto is_owner_role = [](std::string_view role) {
+    return role == "owner" || role == "writer" || role == "host-filled";
+  };
+  const auto find_group_resource = [](const effects::EffectDefinition& def,
+                                      std::string_view tex_name)
+      -> const effects::CooperatingGroupDefinition* {
+    for (const auto& entry : def.cooperating_groups) {
+      for (const auto& [res_name, res_role] : entry.resources) {
+        if (res_name == tex_name) return &entry;
+      }
+    }
+    return nullptr;
+  };
+  const auto collect_global_refs = [](const effects::EffectDefinition& def) {
+    std::vector<std::string> refs;
+    const auto add = [&](const std::string& name) {
+      if (!name.starts_with("global_")) return;
+      if (std::find(refs.begin(), refs.end(), name) == refs.end()) refs.push_back(name);
+    };
+    for (const auto& tex : def.textures) add(tex.name);
+    for (const auto& pass : def.passes) {
+      for (const auto& [u, name] : pass.inputs) add(name);
+      for (const auto& [u, name] : pass.outputs) add(name);
+      for (const auto& [u, name] : pass.storage_textures) add(name);
+    }
+    for (const auto* out : {&def.output_tex, &def.output_tex3d, &def.output_geo,
+                            &def.output_xyz, &def.output_velocity, &def.output_rgba}) {
+      if (out->has_value()) add(**out);
+    }
+    return refs;
+  };
+
+  for (std::size_t chain_index = 0; chain_index < plan.chains.size(); ++chain_index) {
+    const auto& chain = plan.chains[chain_index];
+    const std::string chain_scope = "chain_" + std::to_string(chain_index);
+    // Pre-scan non-particle cooperating groups for owner identity keying.
+    std::map<std::string, std::string> group_scopes;
+    if (!legacy1x) {
+      for (std::size_t step_index = 0; step_index < chain.steps.size(); ++step_index) {
+        const auto* step = std::get_if<EffectStep>(&chain.steps[step_index]);
+        if (!step || step->snapshot_index >= plan.effects.size()) continue;
+        const auto& def = plan.effects[step->snapshot_index].definition;
+        const std::string op = def.name_space + "." + def.function;
+        const std::optional<std::string> el_key =
+            step->id.has_value() ? std::optional<std::string>(element_state_key(*step->id, op))
+                                 : std::nullopt;
+        for (const auto& entry : def.cooperating_groups) {
+          if (entry.group == "particles") continue;
+          const bool owner = is_owner_role(entry.role);
+          auto it = group_scopes.find(entry.group);
+          if (it == group_scopes.end()) {
+            group_scopes[entry.group] = (owner && el_key.has_value()) ? *el_key : chain_scope;
+          } else if (owner && el_key.has_value() && it->second == chain_scope) {
+            it->second = *el_key;
+          }
+        }
+      }
+    }
+
+    std::string current_particle_scope;
+    std::map<std::string, std::size_t> seen_private_globals;
+
+    for (std::size_t step_index = 0; step_index < chain.steps.size(); ++step_index) {
+      const auto* step = std::get_if<EffectStep>(&chain.steps[step_index]);
+      if (!step || step->snapshot_index >= plan.effects.size()) continue;
+      const auto& def = plan.effects[step->snapshot_index].definition;
+      const std::string op = def.name_space + "." + def.function;
+      const std::string node_id = "node_" + std::to_string(step_index);
+      const std::optional<std::string> el_key =
+          step->id.has_value() ? std::optional<std::string>(element_state_key(*step->id, op))
+                               : std::nullopt;
+      const std::string state_id = el_key.value_or(chain_scope + "_" + node_id);
+      const bool creates_particles = std::any_of(
+          def.textures.begin(), def.textures.end(),
+          [](const auto& t) { return t.name == "global_xyz"; });
+      if (creates_particles) {
+        current_particle_scope = el_key.value_or(chain_scope + "_" + node_id);
+      }
+
+      StepStateScope scope_entry;
+      scope_entry.chain_index = chain_index;
+      scope_entry.step_index = step_index;
+      scope_entry.effect_id = def.id;
+      scope_entry.op = op;
+      scope_entry.identity = step->id;
+      scope_entry.element_key = el_key;
+
+      const auto private_scope_for = [&](const std::string& tex_name) -> std::string {
+        if (el_key.has_value()) return *el_key;
+        auto [it, inserted] = seen_private_globals.emplace(tex_name, step_index);
+        if (inserted || it->second == step_index) return chain_scope;
+        return chain_scope + "_" + node_id;
+      };
+
+      for (const auto& tex_name : collect_global_refs(def)) {
+        if (legacy1x) {
+          const std::string scope_id = el_key.value_or(chain_scope);
+          scope_entry.own_state.emplace_back(tex_name, tex_name + "_" + scope_id);
+          continue;
+        }
+        const auto* group_decl = find_group_resource(def, tex_name);
+        if (group_decl != nullptr) {
+          if (group_decl->group == "particles") {
+            const std::string scope_id =
+                current_particle_scope.empty() ? private_scope_for(tex_name) : current_particle_scope;
+            const std::string virtual_id = tex_name + "_" + scope_id;
+            const bool is_owner =
+                group_decl->role == "owner" || creates_particles || current_particle_scope.empty();
+            if (is_owner) scope_entry.own_state.emplace_back(tex_name, virtual_id);
+            else scope_entry.shared_state.emplace_back(tex_name, virtual_id);
+          } else {
+            const auto it = group_scopes.find(group_decl->group);
+            const std::string scope_id = it != group_scopes.end() ? it->second : chain_scope;
+            const std::string virtual_id = tex_name + "_" + scope_id;
+            if (is_owner_role(group_decl->role)) scope_entry.own_state.emplace_back(tex_name, virtual_id);
+            else scope_entry.shared_state.emplace_back(tex_name, virtual_id);
+          }
+          continue;
+        }
+        const std::string virtual_id = tex_name + "_" + private_scope_for(tex_name);
+        scope_entry.own_state.emplace_back(tex_name, virtual_id);
+      }
+      (void)state_id;
+      result.push_back(std::move(scope_entry));
+    }
+  }
+  return result;
+}
+
 bool validate_execution_plan(const ExecutionPlan& plan) noexcept {
   try {
     for (const auto& snapshot : plan.effects) {

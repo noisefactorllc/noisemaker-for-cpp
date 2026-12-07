@@ -1,0 +1,161 @@
+#include "test_harness.hpp"
+
+#include "noisemaker/dsl/compiler.hpp"
+#include "noisemaker/effects/registry.hpp"
+#include "noisemaker/graph/execution_plan.hpp"
+#include "noisemaker/renderer.hpp"
+
+#include <string>
+#include <vector>
+
+namespace {
+
+using noisemaker::effects::CooperatingGroupDefinition;
+using noisemaker::effects::EffectDefinition;
+using noisemaker::effects::EffectRegistry;
+using noisemaker::effects::PassDefinition;
+using noisemaker::effects::TextureDefinition;
+using noisemaker::graph::StepStateScope;
+
+EffectDefinition make_stateful(const std::string& ns, const std::string& fn,
+                               const std::string& kind, const std::string& domain,
+                               const std::string& global_tex,
+                               std::vector<CooperatingGroupDefinition> groups = {},
+                               bool has_input = false) {
+  EffectDefinition def;
+  def.id = ns + "/" + fn;
+  def.name_space = ns;
+  def.function = fn;
+  def.kind = kind;
+  def.domain = domain;
+  def.cooperating_groups = std::move(groups);
+  if (!global_tex.empty()) {
+    TextureDefinition tex;
+    tex.name = global_tex;
+    def.textures.push_back(tex);
+  }
+  PassDefinition pass;
+  pass.name = "main";
+  pass.program = fn;
+  if (has_input) pass.inputs = {{"inputTex", "inputTex"}};
+  if (!global_tex.empty()) {
+    pass.inputs.push_back({"stateTex", global_tex});
+    pass.outputs.push_back({"stateOut", global_tex});
+  }
+  pass.outputs.push_back({"fragColor", "outputTex"});
+  def.passes.push_back(pass);
+  return def;
+}
+
+std::string find_key(const std::vector<std::pair<std::string, std::string>>& list,
+                     std::string_view name) {
+  for (const auto& [k, v] : list) {
+    if (k == name) return v;
+  }
+  return {};
+}
+
+}  // namespace
+
+TEST(element_state_key_uses_id_at_resolved_namespaced_op) {
+  REQUIRE(noisemaker::graph::element_state_key("rd1", "synth.reactionDiffusion") ==
+          "id_rd1@synth.reactionDiffusion");
+  REQUIRE(noisemaker::graph::element_state_key("ca", "synth3d.cellularAutomata3d") ==
+          "id_ca@synth3d.cellularAutomata3d");
+}
+
+TEST(private_globals_never_share_by_name_match_alone_in_2x) {
+  // 2D and 3D cellular automata declaring the same private `global_ca_state` texture
+  // must keep isolated state scopes in one chain (never shared by name match alone).
+  auto ca2d = make_stateful("synth", "ca2d", "generator", "image", "global_ca_state");
+  auto ca3d = make_stateful("synth3d", "ca3d", "filter", "image", "global_ca_state", {}, true);
+  EffectRegistry registry({ca2d, ca3d});
+
+  const auto plan = noisemaker::dsl::compile(
+      "search synth, synth3d\nca2d().ca3d().write(o0)\n", registry);
+  const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+  REQUIRE(scopes.size() == 2U);
+  const std::string key0 = find_key(scopes[0].own_state, "global_ca_state");
+  const std::string key1 = find_key(scopes[1].own_state, "global_ca_state");
+  REQUIRE(key0 == "global_ca_state_chain_0");
+  REQUIRE(key1 == "global_ca_state_chain_0_node_1");
+  REQUIRE(key0 != key1);
+  REQUIRE(scopes[0].shared_state.empty());
+  REQUIRE(scopes[1].shared_state.empty());
+}
+
+TEST(element_id_keys_own_state_and_replacement_op_gets_distinct_key) {
+  auto rd = make_stateful("synth", "rd", "generator", "image", "global_state");
+  auto ca = make_stateful("synth", "ca", "generator", "image", "global_state");
+  EffectRegistry registry({rd, ca});
+
+  const auto plan_rd = noisemaker::dsl::compile(
+      "search synth\nrd(_id: \"slot\").write(o0)\n", registry);
+  const auto plan_ca = noisemaker::dsl::compile(
+      "search synth\nca(_id: \"slot\").write(o0)\n", registry);
+  const auto scopes_rd = noisemaker::graph::resolve_state_scopes(plan_rd);
+  const auto scopes_ca = noisemaker::graph::resolve_state_scopes(plan_ca);
+  REQUIRE(scopes_rd.size() == 1U && scopes_ca.size() == 1U);
+  REQUIRE(scopes_rd[0].element_key == "id_slot@synth.rd");
+  REQUIRE(scopes_ca[0].element_key == "id_slot@synth.ca");
+  REQUIRE(find_key(scopes_rd[0].own_state, "global_state") == "global_state_id_slot@synth.rd");
+  REQUIRE(find_key(scopes_ca[0].own_state, "global_state") == "global_state_id_slot@synth.ca");
+  REQUIRE(find_key(scopes_rd[0].own_state, "global_state") !=
+          find_key(scopes_ca[0].own_state, "global_state"));
+}
+
+TEST(cooperating_groups_share_declared_resources_and_key_by_owner_id) {
+  CooperatingGroupDefinition mesh_owner{"mesh", "host-filled", {{"global_mesh_pos", "host-filled"}}};
+  CooperatingGroupDefinition mesh_reader{"mesh", "reader", {{"global_mesh_pos", "read"}}};
+  auto loader = make_stateful("render", "meshLoad", "generator", "image", "global_mesh_pos", {mesh_owner});
+  auto renderer = make_stateful("render", "meshDraw", "filter", "image", "", {mesh_reader}, true);
+  renderer.passes[0].inputs.push_back({"meshPos", "global_mesh_pos"});
+  EffectRegistry registry({loader, renderer});
+
+  const auto plan = noisemaker::dsl::compile(
+      "search render\nmeshLoad(_id: \"m0\").meshDraw().write(o0)\n", registry);
+  const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+  REQUIRE(scopes.size() == 2U);
+  REQUIRE(find_key(scopes[0].own_state, "global_mesh_pos") ==
+          "global_mesh_pos_id_m0@render.meshLoad");
+  REQUIRE(find_key(scopes[1].shared_state, "global_mesh_pos") ==
+          "global_mesh_pos_id_m0@render.meshLoad");
+  REQUIRE(scopes[1].own_state.empty());
+}
+
+TEST(particle_pipelines_scope_to_owning_emitter_and_reset_on_second_emitter) {
+  CooperatingGroupDefinition p_owner{"particles", "owner", {{"global_xyz", "write"}}};
+  CooperatingGroupDefinition p_rw{"particles", "reader-writer", {{"global_xyz", "read-write"}}};
+  auto emit = make_stateful("render", "emit", "generator", "image", "global_xyz", {p_owner});
+  auto step = make_stateful("points", "step", "filter", "image", "", {p_rw}, true);
+  step.passes[0].inputs.push_back({"xyzTex", "global_xyz"});
+  step.passes[0].outputs.push_back({"xyzOut", "global_xyz"});
+  auto emit2 = make_stateful("render", "emit2", "filter", "image", "global_xyz", {p_owner}, true);
+  EffectRegistry registry({emit, step, emit2});
+
+  const auto plan = noisemaker::dsl::compile(
+      "search render, points\nemit(_id: \"e1\").step().emit2(_id: \"e2\").step().write(o0)\n",
+      registry);
+  const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+  REQUIRE(scopes.size() == 4U);
+  REQUIRE(find_key(scopes[0].own_state, "global_xyz") == "global_xyz_id_e1@render.emit");
+  REQUIRE(find_key(scopes[1].shared_state, "global_xyz") == "global_xyz_id_e1@render.emit");
+  REQUIRE(find_key(scopes[2].own_state, "global_xyz") == "global_xyz_id_e2@render.emit2");
+  REQUIRE(find_key(scopes[3].shared_state, "global_xyz") == "global_xyz_id_e2@render.emit2");
+}
+
+TEST(cellular_automata_2d_and_3d_render_with_isolated_state_in_one_program) {
+  const noisemaker::Renderer renderer;
+  noisemaker::RenderOptions opts;
+  opts.width = 8U;
+  opts.height = 8U;
+  opts.time = 0.25;
+  opts.seed = 1.0;
+  const auto combined = renderer.render(
+      "search synth, synth3d, render, mixer\n"
+      "cellularAutomata3d(volumeSize: x16).render3d().write(o1)\n"
+      "cellularAutomata(zoom: x8).blendMode(tex: read(o1)).write(o0)\n"
+      "render(o0)\n",
+      opts);
+  REQUIRE(combined.to_rgba8().size() == 8U * 8U * 4U);
+}

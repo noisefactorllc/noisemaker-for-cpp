@@ -182,6 +182,12 @@ struct PassDefinition {
   std::vector<std::pair<std::string, std::string>> storage_textures;
 };
 
+struct CooperatingGroupDefinition {
+  std::string group;
+  std::string role;
+  std::vector<std::pair<std::string, std::string>> resources;
+};
+
 struct EffectDefinition {
   std::string id;
   std::string directory_name;
@@ -206,6 +212,7 @@ struct EffectDefinition {
   std::optional<std::string> loop_role;
   std::vector<std::pair<std::string, Value>> raw;
   std::optional<std::string> output_tex;
+  std::vector<CooperatingGroupDefinition> cooperating_groups;
 };
 
 struct ProgramCompatibility {

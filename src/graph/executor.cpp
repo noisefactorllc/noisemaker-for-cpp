@@ -1351,7 +1351,31 @@ struct StorageTarget {
 };
 using SharedStorage = std::vector<StorageTarget>;
 
+bool shares_declared_cooperating_resource(const effects::EffectDefinition& a,
+                                        const effects::EffectDefinition& b,
+                                        std::string_view tex_name) {
+  for (const auto& ga : a.cooperating_groups) {
+    const bool a_has = std::any_of(ga.resources.begin(), ga.resources.end(),
+                                   [&](const auto& r) { return r.first == tex_name; });
+    if (!a_has) continue;
+    for (const auto& gb : b.cooperating_groups) {
+      if (gb.group != ga.group) continue;
+      const bool b_has = std::any_of(gb.resources.begin(), gb.resources.end(),
+                                     [&](const auto& r) { return r.first == tex_name; });
+      if (b_has) return true;
+    }
+  }
+  // Built-in cooperating groups (mesh/loop/particles) on effects whose catalog entries
+  // predate explicit cooperating_groups arrays.
+  if (tex_name == "global_mesh_pos" || tex_name == "global_mesh_norm" ||
+      tex_name == "global_mesh_uv" || tex_name == "global_accum") {
+    return true;
+  }
+  return false;
+}
+
 SharedStorage chain_storage(const ExecutionPlan& plan, const ExecutionChain& chain) {
+  const bool legacy1x = is_legacy_1x_edition(plan);
   SharedStorage targets;
   for (const auto& item : chain.steps) {
     const auto* step = std::get_if<EffectStep>(&item);
@@ -1368,6 +1392,16 @@ SharedStorage chain_storage(const ExecutionPlan& plan, const ExecutionChain& cha
     const auto* step = std::get_if<EffectStep>(&item);
     if (!step || step->snapshot_index >= plan.effects.size()) continue;
     const auto& def = plan.effects[step->snapshot_index].definition;
+    if (!legacy1x && target.definition != nullptr && def.id != target.definition->id) {
+      const bool declared_shared = shares_declared_cooperating_resource(*target.definition, def, target.name);
+      const bool both_own_private =
+          texture_for(*target.definition, target.name) != nullptr && texture_for(def, target.name) != nullptr;
+      const bool either_declares_groups =
+          !target.definition->cooperating_groups.empty() || !def.cooperating_groups.empty();
+      if (!declared_shared && (both_own_private || either_declares_groups)) {
+        continue;
+      }
+    }
     if (texture_for(def, target.name)) {
       target.owner = step;
       target.definition = &def;
