@@ -698,13 +698,10 @@ class SemanticTests(unittest.TestCase):
                 with self.subTest(key=key, forgery=name), self.assertRaises(ValueError):
                     validate_source_global_literal_int_program(candidate, profile)
 
-    def test_refract_post_transform_retains_exact_fixed_array_input_parameter_proof(self) -> None:
+    def test_refract_retains_exact_fixed_array_input_parameter_proof(self) -> None:
         from tools.glslcpp.frontend import parse_program
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof,
-        )
-        from tools.glslcpp.frontend.refract_compatibility import (
-            apply_refract_vector_conditional_keeps,
         )
         from tools.glslcpp.frontend.semantic import analyze_program
 
@@ -716,8 +713,7 @@ class SemanticTests(unittest.TestCase):
         analyzed = analyze_program(parse_program(raw, entry["program_key"], {}),
                                    entry["program_key"])
         self.assertIsNone(analyzed.fixed_array_in_parameter_proof)
-        typed = attach_fixed_array_in_parameter_proof(
-            apply_refract_vector_conditional_keeps(analyzed))
+        typed = attach_fixed_array_in_parameter_proof(analyzed)
         proof = typed.fixed_array_in_parameter_proof
         self.assertIsNotNone(proof)
         self.assertEqual("fixed-array-in-parameter-v1", proof.proof_kind)
@@ -803,10 +799,10 @@ class SemanticTests(unittest.TestCase):
             "36d7815ce5aa9efedf3144e199ae7b49dc5819c751475b815708424269033229",
             proof.interface_sha256)
         self.assertEqual(
-            "fd8038f0384e11f71499f6dd1aeb2c9620fdae3747d3742cd02ed5201a436865",
+            "ccde114d367313d1feb218c7f956df4059534b5c139c757a30ae156292e9cc09",
             proof.typed_ir_sha256)
         self.assertEqual(
-            "24a38b183300b5e2516f6c2bca021e42729a5385bacc350639df1be4b37c43c8",
+            "0b2ebb355e506de21ffd829a72302494bd8c77d7bd35fb7f7a5e4b3407ce7003",
             proof.whole_program_sha256)
 
     def test_cellrefract_convolve_fixed_array_input_parameter_record_is_frozen(self) -> None:

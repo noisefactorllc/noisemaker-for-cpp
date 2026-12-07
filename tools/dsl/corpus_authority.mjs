@@ -12,11 +12,11 @@ import { pathToFileURL } from 'node:url'
 export const AUTHORITY_LEDGER_ENV = 'NOISEMAKER_CPU_AUTHORITY_LEDGER'
 
 export const EXPECTED = Object.freeze({
-  ledgerEntries: 923,
+  ledgerEntries: 924,
   packageSha256: 'f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807',
   packageLockSha256: '724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d',
   sourceLockSha256: 'a6405abf0a508d4b99c21ee122fda2ba16f42ad43dcdcb3ca433626a26b13d4a',
-  behavioralLockSha256: 'de5c45fb2a798fe82a9ffe7dfb090e6165dec1efac1cceeca029980662baafe3',
+  behavioralLockSha256: '7be4bc58110272c0e8bd35963640ce7441f33244ea91eac687115faa46a6fbce',
   behavioralFileCount: 98,
   upstreamRevision: '0c96a71abdf2808309865741390d8dec71b87ba4',
   upstreamSourceDigest: '498eed221eadeeeb8712af2027f90f0c793062d1caa7bd9c8b77eb26572b2a8f',

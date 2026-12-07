@@ -8237,11 +8237,14 @@ class _Emitter:
             self.emitted_local_vec4_nodes.append(value)
             target, conditional = value.children
             condition, first, second = conditional.children
-            # CPU9f3 emits `condition ? cur : s.reduce(..., slots[n])`.
-            # Only the false branch writes the slot. The true branch leaves
-            # its initial zero value, even though the GLSL suggests a copy.
-            return ("(" + self.expression(condition) + " ? " + self.expression(first)
-                    + " : (" + self.expression(target) + " = glsl::Vec4("
+            # CPU 5a7ea2c lowers the whole-vector store as
+            # `(condition ? cur : s).reduce((res,el,i)=>(res[i] = el, res), slot)`:
+            # the ternary is parenthesized before the reduce-accumulator, so
+            # both arms write the slot. The store is therefore the plain
+            # `slot = condition ? cur : s` assignment.
+            return ("(" + self.expression(target) + " = ("
+                    + self.expression(condition) + " ? glsl::Vec4("
+                    + self.expression(first) + ") : glsl::Vec4("
                     + self.expression(second) + ")))")
         if local_proof is not None and any(value is node for node in local_proof.indexes):
             if any(value is node for node in self.emitted_local_vec4_nodes):
@@ -12308,19 +12311,21 @@ class _Emitter:
             diffuse_outputs = self.authorized_particle_diffuse_outputs
             if (diffuse_outputs is not None
                     and any(assignment is node for node in diffuse_outputs.assignments)):
-                # The authority's JavaScript stores only the false arm:
-                # `cond ? a : b.reduce(..., outRGBA)`. The true arm is
-                # evaluated and discarded, so outRGBA keeps the value an
-                # earlier pixel of this kernel binding stored.
+                # CPU 5a7ea2c parenthesizes the ternary before the
+                # reduce-accumulator: `(cond ? a : b).reduce(
+                # (res,el,i)=>(res[i] = el, res), outRGBA)`. Both arms store
+                # into outRGBA, so the store is the plain conditional
+                # assignment the GLSL source declares.
                 if any(assignment is node for node in self.emitted_particle_diffuse_outputs):
                     raise _error(self.program, assignment,
                                  "authenticated particle diffuse output store emitted twice")
                 self.emitted_particle_diffuse_outputs.append(assignment)
                 target, conditional = assignment.children
                 condition, first, second = conditional.children
-                return [f"{indent}(void)(({self.expression(condition)}) ? "
+                return [f"{indent}{self.expression(target)} = "
+                        f"(({self.expression(condition)}) ? "
                         f"glsl::Vec4({self.expression(first)}) : "
-                        f"({self.expression(target)} = glsl::Vec4({self.expression(second)})));"]
+                        f"glsl::Vec4({self.expression(second)}));"]
             self._consume_bitwise_number_expression(assignment)
             self._consume_emboss_expression(assignment)
             if assignment.operator not in _ASSIGNMENT_OPERATORS:

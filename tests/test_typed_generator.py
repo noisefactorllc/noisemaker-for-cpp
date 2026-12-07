@@ -16251,7 +16251,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         oracle_bytes = pathlib.Path(
             REPOSITORY / "tests/oracles/task-28-oracles.json").read_bytes()
         self.assertEqual(
-            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
+            "af0fe1b25654afdc84235612e2a5c7176699d3e05f3d677af7565716062dde91",
             hashlib.sha256(oracle_bytes).hexdigest())
         oracle = json.loads(oracle_bytes)
         cpp = (REPOSITORY / "tests/test_generated_kernels.cpp").read_text()
@@ -16372,7 +16372,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
                 continue
             self.assertNotEqual(parsed, changed, f"executable token {ordinal}: {old}")
         self.assertEqual(
-            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
+            "af0fe1b25654afdc84235612e2a5c7176699d3e05f3d677af7565716062dde91",
             hashlib.sha256(oracle_bytes).hexdigest())
 
 
@@ -22902,11 +22902,11 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         # THE GENERATED FILES at regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ec611f02026f0e4f2efc492fd9d6076759802a98e6941565139503aed3432507"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934649, "3ccfd31f19230018ee5457201b34764da023aa547bca38b665733b4d0584e136"),
+                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "5272f182b990b8a0770817d742e0fbee098ecefa31bf0a3bf175b1a2a970f30c"),
+                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -23688,11 +23688,11 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ec611f02026f0e4f2efc492fd9d6076759802a98e6941565139503aed3432507"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934649, "3ccfd31f19230018ee5457201b34764da023aa547bca38b665733b4d0584e136"),
+                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "5272f182b990b8a0770817d742e0fbee098ecefa31bf0a3bf175b1a2a970f30c"),
+                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24459,11 +24459,11 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ec611f02026f0e4f2efc492fd9d6076759802a98e6941565139503aed3432507"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934649, "3ccfd31f19230018ee5457201b34764da023aa547bca38b665733b4d0584e136"),
+                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "5272f182b990b8a0770817d742e0fbee098ecefa31bf0a3bf175b1a2a970f30c"),
+                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24996,11 +24996,11 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ec611f02026f0e4f2efc492fd9d6076759802a98e6941565139503aed3432507"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934649, "3ccfd31f19230018ee5457201b34764da023aa547bca38b665733b4d0584e136"),
+                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "5272f182b990b8a0770817d742e0fbee098ecefa31bf0a3bf175b1a2a970f30c"),
+                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -25597,11 +25597,11 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39634, "ec611f02026f0e4f2efc492fd9d6076759802a98e6941565139503aed3432507"),
+                39480, "5655f64bfbd3a5e874158b5e215628063c19cea9256ca616b1712139c1c69ce4"),
             "src/typed_generated/typed_slice.cpp": (
-                3934649, "3ccfd31f19230018ee5457201b34764da023aa547bca38b665733b4d0584e136"),
+                3934641, "5d3d212d6b4665ae2512f4472f035803d620fb637f132c03482096158afaa78b"),
             "src/typed_generated/typed_manifest.json": (
-                931890, "5272f182b990b8a0770817d742e0fbee098ecefa31bf0a3bf175b1a2a970f30c"),
+                931830, "5dc663fc2e834d3dcec7a6651784c8104585ef103fe8c32f3fecb9127b910a0c"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),

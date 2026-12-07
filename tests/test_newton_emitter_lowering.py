@@ -30,7 +30,7 @@ def _program():
 
 class NewtonEmitterLoweringTests(unittest.TestCase):
     def test_poi_offsets_materialize_before_center_addition(self):
-        # CPU 26743342a92e08ae31bddd84da4a61f5036ebd11, canonicalFactory272:
+        # CPU 5a7ea2c022e58d960005086fad8b7a7e0a7ad658, canonicalFactory272:
         # each vec2(centerHi/LoX, centerHi/LoY) is a Float32Array before
         # vec2.add. Keeping those constructor lanes as doubles changes the
         # Newton starting coordinates and sampled v18's converged output.

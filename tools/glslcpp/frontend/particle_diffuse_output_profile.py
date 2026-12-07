@@ -6,13 +6,13 @@ statement of this form:
     outRGBA = diffuseActive > 0.5 ? selectedDiffuse(...) : base;
 
 The CPU authority's transpiled JavaScript lowers that statement as
-``diffuseActive > 0.5 ? selectedDiffuse(...) : base.reduce(..., outRGBA)``.
-Only the false arm stores into ``outRGBA``. When a diffuse map is bound, the
-true arm is evaluated, its value is discarded, and ``outRGBA`` keeps the value
-that the same kernel binding stored for an earlier pixel (initially zero).
-This module admits exactly those statements, by object identity, keyed by each
-program's exact source digest. The emitter lowers each one with the same
-false-arm-only store. Every other assignment keeps its GLSL semantics.
+``(diffuseActive > 0.5 ? selectedDiffuse(...) : base).reduce(
+(res,el,i)=>(res[i] = el, res), outRGBA)`` (CPU 5a7ea2c parenthesizes the
+ternary before the reduce-accumulator). Both arms store into ``outRGBA``,
+matching the GLSL source's plain conditional assignment. This module admits
+exactly those statements, by object identity, keyed by each program's exact
+source digest; the emitter lowers each one with the same both-arms store.
+Every other assignment keeps its GLSL semantics.
 """
 
 from __future__ import annotations
