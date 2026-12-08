@@ -163,7 +163,7 @@ set_source_files_properties(
 # would restore the 29-minute build, so keep passing it here.
 if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
   set_property(
-    SOURCE src/effects/generated/effect_catalog.cpp src/legacy_1x/v1_5_46_catalog.cpp
+    SOURCE src/effects/generated/effect_catalog.cpp
     APPEND
     PROPERTY COMPILE_OPTIONS
     "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-fno-sanitize=all>")
