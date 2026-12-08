@@ -15,12 +15,12 @@ inline constexpr std::string_view kErrLegacyEditionUnavailable =
     "ERR_LEGACY_EDITION_UNAVAILABLE";
 
 struct LegacyEditionBundle {
-  std::string version;
-  std::string noisemaker_commit;
-  std::string port_commit;
+  std::string version = {};
+  std::string noisemaker_commit = {};
+  std::string port_commit = {};
   const EffectCatalog* catalog = nullptr;
-  std::span<const generated::FactoryRoute> routes{};
-  std::span<const generated::FactoryRouteMrt> routes_mrt{};
+  std::span<const generated::FactoryRoute> routes = {};
+  std::span<const generated::FactoryRouteMrt> routes_mrt = {};
 };
 
 using LegacyEditionProvider = std::function<std::optional<LegacyEditionBundle>(

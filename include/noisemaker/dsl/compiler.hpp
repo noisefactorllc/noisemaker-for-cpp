@@ -12,7 +12,7 @@ namespace noisemaker::dsl {
 struct CompileOptions {
   bool require_executable = false;
   bool legacy_1x = false;
-  effects::LegacyEditionProvider legacy_edition_provider;
+  effects::LegacyEditionProvider legacy_edition_provider = {};
 };
 
 [[nodiscard]] graph::ExecutionPlan compile(std::string_view source,
