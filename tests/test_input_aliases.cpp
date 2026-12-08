@@ -129,13 +129,13 @@ TEST(catalog_alias_renders_byte_identically_to_canonical_input_name) {
   const auto alias_bytes = renderer.render(
       "search synth, render, points\n"
       "noise(seed: 1).write(o1)\n"
-      "solid(color: #808080).pointsEmit(stateSize: x64).flow(fieldTex: read(o1), iterationCount: 1).pointsRender().write(o0)\n"
+      "noise(seed: 2).pointsEmit(stateSize: x64).flow(fieldTex: read(o1), iterationCount: 1).pointsRender().write(o0)\n"
       "render(o0)\n",
       opts).to_rgba8();
   const auto canonical_bytes = renderer.render(
       "search synth, render, points\n"
       "noise(seed: 1).write(o1)\n"
-      "solid(color: #808080).pointsEmit(stateSize: x64).flow(heightTex: read(o1), iterationCount: 1).pointsRender().write(o0)\n"
+      "noise(seed: 2).pointsEmit(stateSize: x64).flow(heightTex: read(o1), iterationCount: 1).pointsRender().write(o0)\n"
       "render(o0)\n",
       opts).to_rgba8();
   REQUIRE(alias_bytes == canonical_bytes);

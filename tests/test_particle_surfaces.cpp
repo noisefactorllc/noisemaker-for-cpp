@@ -31,12 +31,12 @@ ParameterDefinition surface_param(const std::string& name, const std::string& fl
 
 EffectRegistry particle_registry() {
   EffectDefinition src;
-  src.id = "synth/solid";
+  src.id = "synth/noise";
   src.name_space = "synth";
-  src.function = "solid";
+  src.function = "noise";
   src.kind = "generator";
   src.domain = "image";
-  src.passes.push_back({"main", "solid", {}, {{"fragColor", "outputTex"}}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}});
+  src.passes.push_back({"main", "noise", {}, {{"fragColor", "outputTex"}}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}});
 
   EffectDefinition emit;
   emit.id = "render/pointsEmit";
@@ -96,9 +96,9 @@ TEST(points_emit_forwards_height_and_diffuse_surfaces_to_downstream_behaviors) {
   const auto registry = particle_registry();
   const auto plan = noisemaker::dsl::compile(
       "search synth, render, points\n"
-      "solid().write(o1)\n"
-      "solid().write(o2)\n"
-      "solid().pointsEmit(heightTex: read(o1), diffuseTex: read(o2)).flow().flock().write(o0)\n",
+      "noise().write(o1)\n"
+      "noise().write(o2)\n"
+      "noise().pointsEmit(heightTex: read(o1), diffuseTex: read(o2)).flow().flock().write(o0)\n",
       registry);
   REQUIRE(noisemaker::graph::validate_execution_plan(plan));
   const auto& flow = std::get<EffectStep>(plan.chains[2].steps[2]);
@@ -119,9 +119,9 @@ TEST(particle_behavior_local_override_is_isolated_from_later_behaviors) {
   {
     const auto plan = noisemaker::dsl::compile(
         "search synth, render, points\n"
-        "solid().write(o1)\n"
-        "solid().write(o3)\n"
-        "solid().pointsEmit(heightTex: read(o1)).flow(heightTex: read(o3)).flock().write(o0)\n",
+        "noise().write(o1)\n"
+        "noise().write(o3)\n"
+        "noise().pointsEmit(heightTex: read(o1)).flow(heightTex: read(o3)).flock().write(o0)\n",
         registry);
     const auto& flow = std::get<EffectStep>(plan.chains[2].steps[2]);
     const auto& flock = std::get<EffectStep>(plan.chains[2].steps[3]);
@@ -132,8 +132,8 @@ TEST(particle_behavior_local_override_is_isolated_from_later_behaviors) {
   {
     const auto plan = noisemaker::dsl::compile(
         "search synth, render, points\n"
-        "solid().write(o1)\n"
-        "solid().pointsEmit(heightTex: read(o1)).flow(heightTex: none).flock().write(o0)\n",
+        "noise().write(o1)\n"
+        "noise().pointsEmit(heightTex: read(o1)).flow(heightTex: none).flock().write(o0)\n",
         registry);
     const auto& flow = std::get<EffectStep>(plan.chains[1].steps[2]);
     const auto& flock = std::get<EffectStep>(plan.chains[1].steps[3]);
@@ -147,8 +147,8 @@ TEST(second_particle_emitter_resets_forwarded_surfaces) {
   const auto registry = particle_registry();
   const auto plan = noisemaker::dsl::compile(
       "search synth, render, points\n"
-      "solid().write(o1)\n"
-      "solid().pointsEmit(heightTex: read(o1)).flow().pointsEmit().flock().write(o0)\n",
+      "noise().write(o1)\n"
+      "noise().pointsEmit(heightTex: read(o1)).flow().pointsEmit().flock().write(o0)\n",
       registry);
   const auto& first_flow = std::get<EffectStep>(plan.chains[1].steps[2]);
   const auto& second_flock = std::get<EffectStep>(plan.chains[1].steps[4]);
@@ -162,7 +162,7 @@ TEST(points_emit_chain_argument_surface_forwards_to_downstream_behaviors) {
   const auto registry = particle_registry();
   const auto plan = noisemaker::dsl::compile(
       "search synth, render, points\n"
-      "solid().pointsEmit(heightTex: solid()).flow().write(o0)\n",
+      "noise().pointsEmit(heightTex: noise()).flow().write(o0)\n",
       registry);
   const auto& emit = std::get<EffectStep>(plan.chains[0].steps[1]);
   const auto& flow = std::get<EffectStep>(plan.chains[0].steps[2]);
@@ -176,8 +176,8 @@ TEST(shaders_1x_pragma_disables_points_emit_surface_forwarding) {
   const auto plan = noisemaker::dsl::compile(
       "search synth, render, points\n"
       "shaders 1\n"
-      "solid().write(o1)\n"
-      "solid().pointsEmit(heightTex: read(o1)).flow().write(o0)\n",
+      "noise().write(o1)\n"
+      "noise().pointsEmit(heightTex: read(o1)).flow().write(o0)\n",
       registry);
   const auto& flow = std::get<EffectStep>(plan.chains[1].steps[2]);
   REQUIRE(param_of(flow, "heightTex").kind == PlanValue::Kind::null_value);
