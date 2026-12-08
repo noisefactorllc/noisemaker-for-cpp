@@ -1,5 +1,6 @@
 #pragma once
 
+#include "noisemaker/effects/legacy_edition.hpp"
 #include "noisemaker/effects/registry.hpp"
 #include "noisemaker/graph/executor.hpp"
 #include "noisemaker/render_result.hpp"
@@ -20,6 +21,8 @@ class Renderer final {
   Renderer& operator=(Renderer&&) noexcept;
   ~Renderer();
 
+  void set_legacy_edition_provider(effects::LegacyEditionProvider provider);
+
   [[nodiscard]] graph::ExecutionPlan compile(
       std::string_view source, std::string_view source_name = "<dsl>") const;
   [[nodiscard]] RenderResult render(
@@ -30,6 +33,7 @@ class Renderer final {
 
  private:
   effects::EffectRegistry registry_;
+  effects::LegacyEditionProvider legacy_edition_provider_;
 };
 
 }  // namespace noisemaker

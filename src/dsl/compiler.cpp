@@ -328,6 +328,10 @@ std::string plan_payload_sha256(const ExecutionPlan& input) {
     writer.token("shaders");
     writer.token(*input.shaders_pragma);
   }
+  if (input.legacy_edition.has_value()) {
+    writer.token("legacy_edition");
+    writer.token(*input.legacy_edition);
+  }
   return sha256(writer.bytes());
 }
 
@@ -1595,7 +1599,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       if (argument.undefined_value && known) continue;
       if (known) validate_argument_source_form(argument.source, *parameter);
       PlanValue passed = argument.value;
-      if (known && parameter->type == "int" &&
+      if (known && !legacy1x && parameter->type == "int" &&
           (passed.kind == PlanValue::Kind::number || passed.kind == PlanValue::Kind::boolean)) {
         const double raw = passed.kind == PlanValue::Kind::boolean ? (passed.boolean ? 1.0 : 0.0) : passed.number;
         const std::optional<double> min_v =
@@ -1625,7 +1629,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       parameter_args.push_back({supplied, std::move(passed)});
     }
     effects::NormalizedArguments normalized;
-    try { normalized = scope.registry->normalize(*definition, parameter_args, true); }
+    try { normalized = scope.registry->normalize(*definition, parameter_args, true, legacy1x); }
     catch (const std::exception& error) { throw DslError(error.what(), call.loc); }
     graph::EffectStep step;
     step.id = std::move(id);
@@ -1880,9 +1884,58 @@ ExecutionPlan compile(std::string_view source, const effects::EffectRegistry& re
 ExecutionPlan compile(const Program& program, const effects::EffectRegistry& registry,
                       CompileOptions options) {
   if (program.search.empty()) throw DslError("Missing required search directive", program.loc);
+
+  // When a program declares `shaders 1*` against a manifest-backed registry
+  // (or an explicit host LegacyEditionProvider), resolve an isolated authentic
+  // 1.x edition without mutating the caller's 2.x registry. Fail closed with
+  // ERR_LEGACY_EDITION_UNAVAILABLE if the version is unavailable or incomplete.
+  std::optional<effects::EffectRegistry> isolated_legacy_registry;
+  std::optional<effects::LegacyEditionBundle> resolved_legacy_bundle;
+  const effects::EffectRegistry* active_registry = &registry;
+  if (program.shaders.has_value() && !options.legacy_1x &&
+      (options.legacy_edition_provider || registry.manifest_backed())) {
+    const auto parsed = graph::parse_shaders_pragma(program.shaders->value);
+    if (!parsed.has_value()) {
+      throw DslError(
+          std::string(effects::kErrLegacyEditionUnavailable) +
+              ": invalid legacy shader edition '" + program.shaders->value + "'",
+          program.shaders->loc, std::string(effects::kErrLegacyEditionUnavailable));
+    }
+    if (options.legacy_edition_provider) {
+      resolved_legacy_bundle =
+          options.legacy_edition_provider(parsed->version, parsed->path_segment);
+    } else {
+      resolved_legacy_bundle = effects::resolve_bundled_legacy_edition(parsed->version);
+    }
+    if (!resolved_legacy_bundle.has_value()) {
+      throw DslError(
+          std::string(effects::kErrLegacyEditionUnavailable) +
+              ": legacy shader edition '" + parsed->version + "' (" +
+              parsed->path_segment + ") is unavailable",
+          program.shaders->loc, std::string(effects::kErrLegacyEditionUnavailable));
+    }
+    std::string reason;
+    if (!effects::validate_legacy_edition_bundle(*resolved_legacy_bundle, &reason)) {
+      throw DslError(
+          std::string(effects::kErrLegacyEditionUnavailable) +
+              ": legacy shader edition '" + parsed->version + "' is incomplete (" +
+              reason + ")",
+          program.shaders->loc, std::string(effects::kErrLegacyEditionUnavailable));
+    }
+    isolated_legacy_registry.emplace(*resolved_legacy_bundle->catalog);
+    // Overlay any custom non-catalog definitions registered on the caller's registry.
+    for (const auto* def : registry.list()) {
+      if (def != nullptr &&
+          isolated_legacy_registry->get(def->name_space, def->function) == nullptr) {
+        isolated_legacy_registry->register_effect(*def);
+      }
+    }
+    active_registry = &(*isolated_legacy_registry);
+  }
+
   ExecutionPlan plan;
   Scope scope;
-  scope.registry = &registry;
+  scope.registry = active_registry;
   scope.search = program.search;
   scope.plan = &plan;
   scope.legacy_1x_oracle = options.legacy_1x;
@@ -1897,9 +1950,15 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   if (program.shaders.has_value()) {
     plan.shaders_pragma = program.shaders->value;
   }
+  if (resolved_legacy_bundle.has_value()) {
+    plan.legacy_edition = resolved_legacy_bundle->version;
+    plan.legacy_catalog = resolved_legacy_bundle->catalog;
+    plan.legacy_routes = resolved_legacy_bundle->routes;
+    plan.legacy_routes_mrt = resolved_legacy_bundle->routes_mrt;
+  }
   plan.require_executable = options.require_executable;
-  const auto& provenance = registry.provenance();
-  plan.provenance.kind = registry.manifest_backed() ? "manifest" : "custom";
+  const auto& provenance = active_registry->provenance();
+  plan.provenance.kind = active_registry->manifest_backed() ? "manifest" : "custom";
   plan.provenance.schema = provenance.schema;
   plan.provenance.backend_schema = provenance.backend_schema;
   plan.provenance.corpus_revision = provenance.corpus_revision;

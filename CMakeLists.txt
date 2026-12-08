@@ -48,6 +48,10 @@ add_library(noisemaker-cpu
   src/effects/scatter/catalog.cpp
   src/effects/mesh_render.cpp
   src/effects/generated/effect_catalog.cpp
+  src/effects/legacy_edition.cpp
+  src/legacy_1x/v1_5_46_catalog.cpp
+  src/legacy_1x/v1_5_46_kernels.cpp
+  src/legacy_1x/v1_0_351_delta.cpp
   src/dsl/error.cpp
   src/dsl/lexer.cpp
   src/dsl/parser.cpp
@@ -81,6 +85,8 @@ add_library(NoisemakerForCpp::noisemaker-cpu ALIAS noisemaker-cpu)
 # them, and all warnings elsewhere, remain -Werror.
 set_source_files_properties(
   src/typed_generated/typed_slice.cpp
+  src/legacy_1x/v1_5_46_kernels.cpp
+  src/legacy_1x/v1_0_351_delta.cpp
   tests/test_generated_kernels.cpp
   tests/test_typed_slice.cpp
   PROPERTIES COMPILE_OPTIONS
@@ -146,14 +152,19 @@ set_source_files_properties(src/generated/synth_solid.cpp PROPERTIES
 # .size()-bounded with its memo mutex-guarded in the header. The real fixes,
 # both queued in the handoff: emit find() into its own TU so the carve-out
 # covers only data, and split the initializer at the emitter.
-set_source_files_properties(src/effects/generated/effect_catalog.cpp PROPERTIES
+set_source_files_properties(
+  src/effects/generated/effect_catalog.cpp
+  src/legacy_1x/v1_5_46_catalog.cpp
+  PROPERTIES
   COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-O0>"
 )
 # Only CMAKE_CXX_FLAGS is inspected, which is how CI passes -fsanitize; a
 # sanitizer arriving through CMAKE_CXX_FLAGS_<CONFIG> or a toolchain file
 # would restore the 29-minute build, so keep passing it here.
 if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
-  set_property(SOURCE src/effects/generated/effect_catalog.cpp APPEND
+  set_property(
+    SOURCE src/effects/generated/effect_catalog.cpp src/legacy_1x/v1_5_46_catalog.cpp
+    APPEND
     PROPERTY COMPILE_OPTIONS
     "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-fno-sanitize=all>")
 endif()
@@ -194,6 +205,7 @@ add_executable(noisemaker-cpu-tests
   tests/test_dsl_lexer.cpp
   tests/test_dsl_parser.cpp
   tests/test_shaders_pragma.cpp
+  tests/test_legacy_edition.cpp
   tests/test_effect_registry.cpp
   tests/test_dsl_compiler.cpp
   tests/test_input_aliases.cpp

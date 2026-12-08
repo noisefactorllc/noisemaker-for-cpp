@@ -1,5 +1,6 @@
 #pragma once
 
+#include "noisemaker/effects/legacy_edition.hpp"
 #include "noisemaker/effects/registry.hpp"
 #include "noisemaker/graph/execution_plan.hpp"
 #include "noisemaker/dsl/ast.hpp"
@@ -11,6 +12,7 @@ namespace noisemaker::dsl {
 struct CompileOptions {
   bool require_executable = false;
   bool legacy_1x = false;
+  effects::LegacyEditionProvider legacy_edition_provider;
 };
 
 [[nodiscard]] graph::ExecutionPlan compile(std::string_view source,

@@ -1,16 +1,22 @@
 #pragma once
 
 #include "noisemaker/effects/catalog_types.hpp"
+#include "noisemaker/generated/catalog.hpp"
 #include "noisemaker/dsl/error.hpp"
 
 #include <cstddef>
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
+
+namespace noisemaker::effects {
+struct EffectCatalog;
+}  // namespace noisemaker::effects
 
 namespace noisemaker::graph {
 
@@ -241,6 +247,10 @@ struct ParsedShadersPragma {
 struct ExecutionPlan {
   std::vector<std::string> search;
   std::optional<std::string> shaders_pragma;
+  std::optional<std::string> legacy_edition;
+  const effects::EffectCatalog* legacy_catalog = nullptr;
+  std::span<const generated::FactoryRoute> legacy_routes{};
+  std::span<const generated::FactoryRouteMrt> legacy_routes_mrt{};
   std::vector<PlanEffectSnapshot> effects;
   std::vector<ExecutionChain> chains;
   SurfaceReference render_surface;

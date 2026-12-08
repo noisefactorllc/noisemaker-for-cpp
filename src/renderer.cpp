@@ -18,15 +18,26 @@ Renderer& Renderer::operator=(Renderer&&) noexcept = default;
 
 Renderer::~Renderer() = default;
 
+void Renderer::set_legacy_edition_provider(
+    effects::LegacyEditionProvider provider) {
+  legacy_edition_provider_ = std::move(provider);
+}
+
 graph::ExecutionPlan Renderer::compile(std::string_view source,
                                        std::string_view source_name) const {
-  return dsl::compile(source, registry_, {}, source_name);
+  return dsl::compile(
+      source, registry_,
+      {.legacy_edition_provider = legacy_edition_provider_}, source_name);
 }
 
 RenderResult Renderer::render(std::string_view source,
                               const RenderOptions& options,
                               std::string_view source_name) const {
-  auto plan = dsl::compile(source, registry_, {.require_executable = true}, source_name);
+  auto plan = dsl::compile(
+      source, registry_,
+      {.require_executable = true,
+       .legacy_edition_provider = legacy_edition_provider_},
+      source_name);
   return render(plan, options);
 }
 

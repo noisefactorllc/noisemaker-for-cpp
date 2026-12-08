@@ -1,4 +1,5 @@
 #include "noisemaker/effects/registry.hpp"
+#include "noisemaker/effects/legacy_edition.hpp"
 #include "noisemaker/effects/mesh_render_contract.hpp"
 
 #include "noisemaker/dsl/lexer.hpp"
@@ -187,11 +188,13 @@ void required_binding_array(const Value& value, const std::string& context, bool
   }
 }
 
-void validate_compatible_raw(const ProgramCompatibility& row) {
+void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351 = false) {
   const auto& raw = row.raw;
   const std::string context = row.program_key;
   if (context == mesh_contract::route.program_key) {
-    if (!same_value(Value::object_value(raw), Value::object_value(mesh_contract::expected_row())) ||
+    const auto& expected_mesh_row = is_v1_0_351 ? legacy_1_0_351_mesh_contract_expected_row()
+                                                : mesh_contract::expected_row();
+    if (!same_value(Value::object_value(raw), Value::object_value(expected_mesh_row)) ||
         row.canonical_factory != mesh_contract::route.canonical_factory ||
         row.source_sha256 != mesh_contract::route.source_sha256 || row.semantic_sha256.has_value()) {
       throw std::invalid_argument("Malformed mesh whole-pass source/ABI contract");
@@ -821,7 +824,8 @@ PlanValue color_value(PlanValue value, const std::string& name) {
 }
 
 PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
-                          const std::string& name, bool allow_non_finite_number) {
+                          const std::string& name, bool allow_non_finite_number,
+                          bool legacy_1x = false) {
   // An `osc(...)` automation value (numeric parameters only, matching
   // upstream's uniformSpecs contract) is kept as-is here and resolved to a
   // concrete number per render; static values validate as before.
@@ -835,23 +839,30 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
     if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number)) type_error(name, "must be a finite number");
   } else if (parameter.type == "int") {
     if (!choices_for(parameter).empty()) value = enum_value(parameter, std::move(value), name);
-    if (value.kind == PlanValue::Kind::boolean) value = PlanValue::number_value(value.boolean ? 1.0 : 0.0);
-    if (value.kind != PlanValue::Kind::number) type_error(name, "must be an integer");
-    const std::optional<double> min_v =
-        (parameter.min.has_value() && parameter.min->kind == ValueKind::number)
-            ? std::optional<double>(parameter.min->number)
-            : std::nullopt;
-    const std::optional<double> max_v =
-        (parameter.max.has_value() && parameter.max->kind == ValueKind::number)
-            ? std::optional<double>(parameter.max->number)
-            : std::nullopt;
-    const auto coerced = noisemaker::coerce_discrete_int(value.number, min_v, max_v);
-    if (!coerced.ok) {
-      type_error(name, coerced.error == noisemaker::DiscreteIntError::non_finite
-                           ? "requires a finite number"
-                           : "must round to an exact integer within |value| < 16777216");
+    if (legacy_1x) {
+      if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number) ||
+          std::trunc(value.number) != value.number) {
+        type_error(name, "must be an integer");
+      }
+    } else {
+      if (value.kind == PlanValue::Kind::boolean) value = PlanValue::number_value(value.boolean ? 1.0 : 0.0);
+      if (value.kind != PlanValue::Kind::number) type_error(name, "must be an integer");
+      const std::optional<double> min_v =
+          (parameter.min.has_value() && parameter.min->kind == ValueKind::number)
+              ? std::optional<double>(parameter.min->number)
+              : std::nullopt;
+      const std::optional<double> max_v =
+          (parameter.max.has_value() && parameter.max->kind == ValueKind::number)
+              ? std::optional<double>(parameter.max->number)
+              : std::nullopt;
+      const auto coerced = noisemaker::coerce_discrete_int(value.number, min_v, max_v);
+      if (!coerced.ok) {
+        type_error(name, coerced.error == noisemaker::DiscreteIntError::non_finite
+                             ? "requires a finite number"
+                             : "must round to an exact integer within |value| < 16777216");
+      }
+      value.number = coerced.value;
     }
-    value.number = coerced.value;
   } else if (parameter.type == "bool" || parameter.type == "boolean") {
     if (allow_non_finite_number &&
         (value.kind == PlanValue::Kind::number || value.kind == PlanValue::Kind::null_value)) {
@@ -941,26 +952,52 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   // The generated singleton's address is the private provenance capability.
   // Copies and caller-constructed catalogs retain no manifest authority, even
   // when their public fields and stored locks are copied byte-for-byte.
-  if (&catalog != &effect_catalog())
+  const bool is_rolling_singleton = (&catalog == &effect_catalog());
+  const bool is_bundled_legacy = is_bundled_legacy_catalog(&catalog);
+  if (!is_rolling_singleton && !is_bundled_legacy)
     throw std::invalid_argument("Production catalog requires the generated singleton");
-  if (provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
-      provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
-      provenance_.corpus_revision != "0c96a71abdf2808309865741390d8dec71b87ba4" ||
-      provenance_.generated_payload_sha256 != "2cb41654c9635ace9546e4db13ae0979b338a8b1254e65f14f829ed77789d890" ||
-      provenance_.normalized_record_stream_sha256 != "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" ||
-      provenance_.compatibility_sha256 != "fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4" ||
-      provenance_.cpu_behavioral_lock != "7be4bc58110272c0e8bd35963640ce7441f33244ea91eac687115faa46a6fbce" ||
-      provenance_.cpu_behavioral_file_count != 98 ||
-      provenance_.cpu_revision != "7be4bc58110272c0e8bd35963640ce7441f33244ea91eac687115faa46a6fbce" ||
-      provenance_.source_lock_sha256 != "498eed221eadeeeb8712af2027f90f0c793062d1caa7bd9c8b77eb26572b2a8f" ||
-      provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
-      provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
-      provenance_.cpu_source_lock_sha256 != "a6405abf0a508d4b99c21ee122fda2ba16f42ad43dcdcb3ca433626a26b13d4a" ||
-      provenance_.upstream_revision != "0c96a71abdf2808309865741390d8dec71b87ba4" ||
-      provenance_.upstream_tree != "6d0414db69ef06de823e1270a53da764850b0036" ||
-      provenance_.upstream_package_sha256 != "f4f3631825c68351c5b47d6e71f94da7cea030e7e1b84cdcd4306ba82b6466e5" ||
-      provenance_.upstream_package_lock_sha256 != "b7aa419cfd1b161e86cd6eb5708f02d959aa354e4c511463ec9a57da9a9d39cb" ||
-      provenance_.first_effect_id != "classicNoisedeck/bitEffects" || provenance_.last_effect_id != "synth3d/shape3d")
+  const bool matches_v1_5_46 =
+      provenance_.schema == "noisemaker-cpp.effect-catalog-generator.v1" &&
+      provenance_.backend_schema == "noisemaker-cpp.backend-compatibility.v1" &&
+      provenance_.corpus_revision == "0c96a71abdf2808309865741390d8dec71b87ba4" &&
+      provenance_.generated_payload_sha256 == "2cb41654c9635ace9546e4db13ae0979b338a8b1254e65f14f829ed77789d890" &&
+      provenance_.normalized_record_stream_sha256 == "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" &&
+      provenance_.compatibility_sha256 == "fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4" &&
+      provenance_.cpu_behavioral_lock == "7be4bc58110272c0e8bd35963640ce7441f33244ea91eac687115faa46a6fbce" &&
+      provenance_.cpu_behavioral_file_count == 98 &&
+      provenance_.cpu_revision == "7be4bc58110272c0e8bd35963640ce7441f33244ea91eac687115faa46a6fbce" &&
+      provenance_.source_lock_sha256 == "498eed221eadeeeb8712af2027f90f0c793062d1caa7bd9c8b77eb26572b2a8f" &&
+      provenance_.cpu_package_sha256 == "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" &&
+      provenance_.cpu_package_lock_sha256 == "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" &&
+      provenance_.cpu_source_lock_sha256 == "a6405abf0a508d4b99c21ee122fda2ba16f42ad43dcdcb3ca433626a26b13d4a" &&
+      provenance_.upstream_revision == "0c96a71abdf2808309865741390d8dec71b87ba4" &&
+      provenance_.upstream_tree == "6d0414db69ef06de823e1270a53da764850b0036" &&
+      provenance_.upstream_package_sha256 == "f4f3631825c68351c5b47d6e71f94da7cea030e7e1b84cdcd4306ba82b6466e5" &&
+      provenance_.upstream_package_lock_sha256 == "b7aa419cfd1b161e86cd6eb5708f02d959aa354e4c511463ec9a57da9a9d39cb" &&
+      provenance_.first_effect_id == "classicNoisedeck/bitEffects" &&
+      provenance_.last_effect_id == "synth3d/shape3d";
+  const bool matches_v1_0_351 =
+      is_bundled_legacy &&
+      provenance_.schema == "noisemaker-cpp.effect-catalog-generator.v1" &&
+      provenance_.backend_schema == "noisemaker-cpp.backend-compatibility.v1" &&
+      provenance_.corpus_revision == "b631fc2c37d75f4cedbdc5e760486f7ecd3a2ca8" &&
+      provenance_.generated_payload_sha256 == "eb0a8a3ed382fde41670caf54386979e60035d2f4d4a5294ac69db1b766a35e7" &&
+      provenance_.normalized_record_stream_sha256 == "fb72ad197ea19e667c5697fd234d983e5b70f299bad1d79bde69661969342215" &&
+      provenance_.compatibility_sha256 == "21d474e62727301aa24cd2e84c7b4c8daec65f084f3f1eb448b2c369030b9002" &&
+      provenance_.cpu_behavioral_lock == "5371081fc7103609a0051b17e330a17b9d0819ba3a063e810024642794c8a1e3" &&
+      provenance_.cpu_behavioral_file_count == 98 &&
+      provenance_.cpu_revision == "5371081fc7103609a0051b17e330a17b9d0819ba3a063e810024642794c8a1e3" &&
+      provenance_.source_lock_sha256 == "fe3de11f8c4c0627024fb281e0cab112d4f017647be4b9e979535fdfb1088e39" &&
+      provenance_.cpu_package_sha256 == "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" &&
+      provenance_.cpu_package_lock_sha256 == "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" &&
+      provenance_.cpu_source_lock_sha256 == "71bb1db2b645caf3e52abda1b616ce42f8815d3d9275f9152ca80b48f2bd80a9" &&
+      provenance_.upstream_revision == "b631fc2c37d75f4cedbdc5e760486f7ecd3a2ca8" &&
+      provenance_.upstream_tree == "0b911a99c9d93ec2fa98c56f62964a945753d407" &&
+      provenance_.upstream_package_sha256 == "f744dec27bfa1c3408c58da88e916c4da71fe5f3fd34dc5633dfa9af05cc8b69" &&
+      provenance_.upstream_package_lock_sha256 == "7bc2eaa3d228d4c69c6e0ef74e37efdd5f18b936297b42877d0efe0d9ae0b520" &&
+      provenance_.first_effect_id == "classicNoisedeck/bitEffects" &&
+      provenance_.last_effect_id == "synth3d/shape3d";
+  if (!matches_v1_5_46 && !matches_v1_0_351)
     throw std::invalid_argument("Production catalog provenance authentication failed");
   manifest_backed_ = true;
   definitions_.reserve(catalog.definitions.size());
@@ -992,7 +1029,7 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
     for (std::size_t i = 0; i < definition->passes.size(); ++i) if (definition->passes[i].program == row.program) { pass_index = i; break; }
     if (pass_index == definition->passes.size()) throw std::invalid_argument("Canonical compatibility pass is not registered: " + row.program_key);
     if (row.status == "compatible") {
-      validate_compatible_raw(row);
+      validate_compatible_raw(row, matches_v1_0_351);
       const auto* raw_effect = field(row.raw, "effect_id");
       const auto* raw_program = field(row.raw, "program");
       const auto* raw_key = field(row.raw, "program_key");
@@ -1310,13 +1347,14 @@ std::vector<const EffectDefinition*> EffectRegistry::list() const {
 
 NormalizedArguments EffectRegistry::normalize(const EffectDefinition& definition,
                                               const std::vector<ParameterArgument>& arguments,
-                                              bool allow_non_finite_number) const {
+                                              bool allow_non_finite_number,
+                                              bool legacy_1x) const {
   std::vector<ParameterDefinition> params = definition.parameters;
   std::vector<std::pair<std::string, PlanValue>> values;
   std::vector<bool> present(params.size(), false);
   values.reserve(params.size());
   for (const auto& parameter : params) {
-    if (parameter.default_value.has_value()) values.emplace_back(parameter.name, normalize_value(parameter, copy_value(*parameter.default_value), parameter.name, allow_non_finite_number));
+    if (parameter.default_value.has_value()) values.emplace_back(parameter.name, normalize_value(parameter, copy_value(*parameter.default_value), parameter.name, allow_non_finite_number, legacy_1x));
     else values.emplace_back(parameter.name, PlanValue::null());
   }
   const bool named = !arguments.empty() && arguments.front().name.has_value();
@@ -1352,13 +1390,13 @@ NormalizedArguments EffectRegistry::normalize(const EffectDefinition& definition
         std::cerr << "param '" << supplied_name << "' is deprecated, use '" << name
                   << "' instead. Aliases will be removed on " << kParameterAliasEolDate << ".\n";
         if (canonical_supplied.count(name) == 0U) {
-          values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, name, allow_non_finite_number);
+          values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, name, allow_non_finite_number, legacy_1x);
           present[parameter_index] = true;
         }
       }
       continue;
     }
-    values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, supplied_name, allow_non_finite_number);
+    values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, supplied_name, allow_non_finite_number, legacy_1x);
     present[parameter_index] = true;
   }
   for (std::size_t index = 0; index < params.size(); ++index) {

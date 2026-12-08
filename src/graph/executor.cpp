@@ -2,6 +2,7 @@
 
 #include "noisemaker/effects/cpu/worm_overlay.hpp"
 #include "noisemaker/effects/catalog.hpp"
+#include "noisemaker/effects/legacy_edition.hpp"
 #include "noisemaker/effects/scatter/catalog.hpp"
 #include "noisemaker/effects/scatter/registry.hpp"
 #include "noisemaker/effects/mesh_render.hpp"
@@ -30,6 +31,8 @@
 #include <xlocale.h>  // Darwin declares strtod_l here, not in <locale.h>.
 #endif
 #include <limits>
+#include <map>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -37,6 +40,11 @@
 #include <tuple>
 #include <type_traits>
 #include <unordered_set>
+
+namespace noisemaker::legacy_1x::v1_0_351 {
+std::span<const generated::FactoryRoute> canonical_routes() noexcept;
+const graph::FactoryRouteDescriptor& mesh_contract_route() noexcept;
+}  // namespace noisemaker::legacy_1x::v1_0_351
 
 namespace noisemaker::graph {
 
@@ -896,10 +904,22 @@ void restore_pass_backdrop(const effects::PassDefinition& pass,
          (!pass.viewport.has_value() || same_catalog_value(*pass.viewport, *authority.viewport));
 }
 
+namespace {
+
+thread_local const effects::EffectCatalog* g_active_catalog = nullptr;
+thread_local std::span<const FactoryRouteDescriptor> g_active_routes{};
+thread_local std::span<const FactoryRouteDescriptorMrt> g_active_routes_mrt{};
+
+const effects::EffectCatalog& active_catalog() {
+  return g_active_catalog != nullptr ? *g_active_catalog : effects::effect_catalog();
+}
+
+}  // namespace
+
 [[nodiscard]] bool viewport_matches_catalog(
     const effects::EffectDefinition& definition, const effects::PassDefinition& pass,
     std::size_t pass_index) {
-  for (const auto& canonical : effects::effect_catalog().definitions) {
+  for (const auto& canonical : active_catalog().definitions) {
     if (canonical.id != definition.id) continue;
     if (pass_index >= canonical.passes.size()) return !pass.viewport.has_value();
     const auto& anchor = canonical.passes[pass_index];
@@ -1004,7 +1024,7 @@ std::vector<std::string_view> attachment_routes(const effects::PassDefinition& p
 
 bool draw_buffers_match_catalog(const effects::PassDefinition& pass, const EffectStep& step,
                                 std::size_t pass_index) {
-  for (const auto& definition : effects::effect_catalog().definitions) {
+  for (const auto& definition : active_catalog().definitions) {
     if (definition.id != step.effect.id) continue;
     if (pass_index >= definition.passes.size()) return false;
     const auto& declared = definition.passes[pass_index].draw_buffers;
@@ -1057,7 +1077,7 @@ void validate_pass_output_abi(const EffectStep& step,
         pass.count->kind == effects::ValueKind::string &&
         pass.count->string == admission.scatter->count;
     if (admission.scatter->count == "pass" && program_key == "filter3d/flow3d:deposit") {
-      for (const auto& definition : effects::effect_catalog().definitions) {
+      for (const auto& definition : active_catalog().definitions) {
         if (definition.id != step.effect.id || pass_index >= definition.passes.size()) continue;
         const auto& anchor = definition.passes[pass_index];
         count_matches = anchor.name == pass.name && anchor.program == pass.program &&
@@ -2760,80 +2780,196 @@ const FactoryRouteDescriptor* find_factory_route(
   return nullptr;
 }
 
+namespace {
+
+std::vector<FactoryRouteDescriptor> project_factory_routes(
+    std::span<const generated::FactoryRoute> generated_routes) {
+  std::vector<FactoryRouteDescriptor> result;
+  result.reserve(generated_routes.size() + 1U);
+  // A program bound by several authority passes legitimately appears once
+  // per binding: same (key, factory) pair, one ordered output ABI per
+  // binding. Only a byte-identical duplicate of the whole descriptor --
+  // anchors, identity and bind factory included -- is a generation defect.
+  struct FullPayload {
+    std::string_view emitted_factory;
+    std::string_view route_kind;
+    std::string_view source_sha256;
+    std::string_view typed_abi_sha256;
+    std::string_view define_contract;
+    std::string_view defines;
+    std::string_view sampler_abi_sha256;
+    std::string_view uniform_abi_sha256;
+    std::string_view output_abi_sha256;
+    std::string_view output_extent_sha256;
+    std::string_view compile_define_abi_sha256;
+    BoundKernel (*bind)(const glsl::Bindings&);
+    bool operator==(const FullPayload&) const = default;
+  };
+  std::unordered_map<std::string, std::vector<FullPayload>> pairs;
+  for (const auto& route : generated_routes) {
+    const bool known_kind = route.route_kind == "typed_emitter" ||
+                            route.route_kind == "custom_adapter";
+    if (route.key.empty() || route.canonical_factory.empty() ||
+        route.emitted_factory.empty() || !known_kind ||
+        !is_sha256(route.source_sha256) ||
+        !is_sha256(route.typed_abi_sha256) || route.bind == nullptr) {
+      throw GraphError(GraphErrorCode::invalid_snapshot,
+                       "generated canonical route table is malformed", {}, 0,
+                       {}, std::string(route.key));
+    }
+    const FullPayload payload{route.emitted_factory, route.route_kind,
+                              route.source_sha256, route.typed_abi_sha256,
+                              route.define_contract, route.defines,
+                              route.sampler_abi_sha256,
+                              route.uniform_abi_sha256,
+                              route.output_abi_sha256,
+                              route.output_extent_sha256,
+                              route.compile_define_abi_sha256, route.bind};
+    auto& seen = pairs[std::string(route.key) + "\x1f" +
+                       std::string(route.canonical_factory)];
+    if (std::find(seen.begin(), seen.end(), payload) != seen.end()) {
+      throw GraphError(GraphErrorCode::invalid_snapshot,
+                       "generated canonical route table is malformed", {}, 0,
+                       {}, std::string(route.key));
+    }
+    seen.push_back(payload);
+    result.push_back({route.key, route.canonical_factory,
+                      route.emitted_factory, route.route_kind,
+                      route.source_sha256, route.typed_abi_sha256,
+                      route.define_contract, route.defines,
+                      route.sampler_abi_sha256, route.uniform_abi_sha256,
+                      route.output_abi_sha256, route.output_extent_sha256,
+                      route.compile_define_abi_sha256, route.bind});
+  }
+  const auto v10_routes = legacy_1x::v1_0_351::canonical_routes();
+  if (!generated_routes.empty() && generated_routes.data() == v10_routes.data()) {
+    result.push_back(legacy_1x::v1_0_351::mesh_contract_route());
+  } else {
+    result.push_back(effects::mesh_contract::route);
+  }
+  return result;
+}
+
+std::vector<FactoryRouteDescriptorMrt> project_factory_routes_mrt(
+    std::span<const generated::FactoryRouteMrt> generated_routes) {
+  std::vector<FactoryRouteDescriptorMrt> result;
+  result.reserve(generated_routes.size());
+  std::unordered_set<std::string> pairs;
+  for (const auto& route : generated_routes) {
+    if (route.key.empty() || route.canonical_factory.empty() ||
+        route.emitted_factory.empty() || route.route_kind != "typed_emitter" ||
+        !is_sha256(route.source_sha256) ||
+        !is_sha256(route.typed_abi_sha256) || route.bind == nullptr ||
+        !pairs.insert(std::string(route.key) + "\x1f" +
+                      std::string(route.canonical_factory)).second) {
+      throw GraphError(GraphErrorCode::invalid_snapshot,
+                       "generated canonical MRT route table is malformed", {}, 0,
+                       {}, std::string(route.key));
+    }
+    result.push_back({route.key, route.canonical_factory,
+                      route.emitted_factory, route.route_kind,
+                      route.source_sha256, route.typed_abi_sha256,
+                      route.define_contract, route.defines,
+                      route.sampler_abi_sha256, route.uniform_abi_sha256,
+                      route.output_abi_sha256, route.output_extent_sha256,
+                      route.compile_define_abi_sha256, route.bind});
+  }
+  return result;
+}
+
+std::span<const FactoryRouteDescriptor> cached_projected_routes(
+    std::span<const generated::FactoryRoute> raw) {
+  static std::mutex mutex;
+  static std::map<std::pair<const generated::FactoryRoute*, std::size_t>,
+                  std::unique_ptr<std::vector<FactoryRouteDescriptor>>> cache;
+  const std::lock_guard<std::mutex> lock(mutex);
+  const auto key = std::make_pair(raw.data(), raw.size());
+  auto it = cache.find(key);
+  if (it == cache.end()) {
+    auto projected = std::make_unique<std::vector<FactoryRouteDescriptor>>(
+        project_factory_routes(raw));
+    it = cache.emplace(key, std::move(projected)).first;
+  }
+  return *it->second;
+}
+
+std::span<const FactoryRouteDescriptorMrt> cached_projected_routes_mrt(
+    std::span<const generated::FactoryRouteMrt> raw) {
+  static std::mutex mutex;
+  static std::map<std::pair<const generated::FactoryRouteMrt*, std::size_t>,
+                  std::unique_ptr<std::vector<FactoryRouteDescriptorMrt>>> cache;
+  const std::lock_guard<std::mutex> lock(mutex);
+  const auto key = std::make_pair(raw.data(), raw.size());
+  auto it = cache.find(key);
+  if (it == cache.end()) {
+    auto projected = std::make_unique<std::vector<FactoryRouteDescriptorMrt>>(
+        project_factory_routes_mrt(raw));
+    it = cache.emplace(key, std::move(projected)).first;
+  }
+  return *it->second;
+}
+
+class ActiveEditionScope final {
+ public:
+  explicit ActiveEditionScope(const ExecutionPlan& plan)
+      : prev_catalog_(g_active_catalog),
+        prev_routes_(g_active_routes),
+        prev_routes_mrt_(g_active_routes_mrt) {
+    if (!plan.legacy_edition.has_value()) return;
+    const effects::EffectCatalog* catalog = plan.legacy_catalog;
+    auto raw_routes = plan.legacy_routes;
+    auto raw_routes_mrt = plan.legacy_routes_mrt;
+    if (catalog == nullptr || raw_routes.empty()) {
+      const auto bundled = effects::resolve_bundled_legacy_edition(*plan.legacy_edition);
+      if (!bundled.has_value()) {
+        throw GraphError(
+            GraphErrorCode::unavailable_pass,
+            std::string(effects::kErrLegacyEditionUnavailable) +
+                ": legacy shader edition '" + *plan.legacy_edition + "' is unavailable");
+      }
+      catalog = bundled->catalog;
+      raw_routes = bundled->routes;
+      raw_routes_mrt = bundled->routes_mrt;
+    }
+    g_active_catalog = catalog;
+    g_active_routes = cached_projected_routes(raw_routes);
+    g_active_routes_mrt = cached_projected_routes_mrt(raw_routes_mrt);
+  }
+
+  ~ActiveEditionScope() {
+    g_active_catalog = prev_catalog_;
+    g_active_routes = prev_routes_;
+    g_active_routes_mrt = prev_routes_mrt_;
+  }
+
+  ActiveEditionScope(const ActiveEditionScope&) = delete;
+  ActiveEditionScope& operator=(const ActiveEditionScope&) = delete;
+
+ private:
+  const effects::EffectCatalog* prev_catalog_;
+  std::span<const FactoryRouteDescriptor> prev_routes_;
+  std::span<const FactoryRouteDescriptorMrt> prev_routes_mrt_;
+};
+
+}  // namespace
+
 std::span<const FactoryRouteDescriptor> canonical_factory_routes() {
   // One checked projection of the generated canonical view.  The generated
   // table is the source of dispatch truth; this validates its shape once and
   // republishes it in the executor's own descriptor type.  A malformed row is
   // a build-time defect, so it fails closed for every subsequent execution.
-  static const std::vector<FactoryRouteDescriptor> routes = [] {
-    std::vector<FactoryRouteDescriptor> result;
-    const auto generated_routes = generated::canonical_routes();
-    result.reserve(generated_routes.size());
-    // A program bound by several authority passes legitimately appears once
-    // per binding: same (key, factory) pair, one ordered output ABI per
-    // binding. Only a byte-identical duplicate of the whole descriptor --
-    // anchors, identity and bind factory included -- is a generation defect.
-    struct FullPayload {
-      std::string_view emitted_factory;
-      std::string_view route_kind;
-      std::string_view source_sha256;
-      std::string_view typed_abi_sha256;
-      std::string_view define_contract;
-      std::string_view defines;
-      std::string_view sampler_abi_sha256;
-      std::string_view uniform_abi_sha256;
-      std::string_view output_abi_sha256;
-      std::string_view output_extent_sha256;
-      std::string_view compile_define_abi_sha256;
-      BoundKernel (*bind)(const glsl::Bindings&);
-      bool operator==(const FullPayload&) const = default;
-    };
-    std::unordered_map<std::string, std::vector<FullPayload>> pairs;
-    for (const auto& route : generated_routes) {
-      const bool known_kind = route.route_kind == "typed_emitter" ||
-                              route.route_kind == "custom_adapter";
-      if (route.key.empty() || route.canonical_factory.empty() ||
-          route.emitted_factory.empty() || !known_kind ||
-          !is_sha256(route.source_sha256) ||
-          !is_sha256(route.typed_abi_sha256) || route.bind == nullptr) {
-        throw GraphError(GraphErrorCode::invalid_snapshot,
-                         "generated canonical route table is malformed", {}, 0,
-                         {}, std::string(route.key));
-      }
-      const FullPayload payload{route.emitted_factory, route.route_kind,
-                                route.source_sha256, route.typed_abi_sha256,
-                                route.define_contract, route.defines,
-                                route.sampler_abi_sha256,
-                                route.uniform_abi_sha256,
-                                route.output_abi_sha256,
-                                route.output_extent_sha256,
-                                route.compile_define_abi_sha256, route.bind};
-      auto& seen = pairs[std::string(route.key) + "\x1f" +
-                         std::string(route.canonical_factory)];
-      if (std::find(seen.begin(), seen.end(), payload) != seen.end()) {
-        throw GraphError(GraphErrorCode::invalid_snapshot,
-                         "generated canonical route table is malformed", {}, 0,
-                         {}, std::string(route.key));
-      }
-      seen.push_back(payload);
-      result.push_back({route.key, route.canonical_factory,
-                        route.emitted_factory, route.route_kind,
-                        route.source_sha256, route.typed_abi_sha256,
-                        route.define_contract, route.defines,
-                        route.sampler_abi_sha256, route.uniform_abi_sha256,
-                        route.output_abi_sha256, route.output_extent_sha256,
-                        route.compile_define_abi_sha256, route.bind});
-    }
-    result.push_back(effects::mesh_contract::route);
-    return result;
-  }();
+  static const std::vector<FactoryRouteDescriptor> routes =
+      project_factory_routes(generated::canonical_routes());
   return routes;
 }
 
 const FactoryRouteDescriptor* authenticate_factory_route(
     const EffectStep& step, const PassAdmission& admission,
     std::span<const FactoryRouteDescriptor> routes) {
-  const auto table = routes.empty() ? canonical_factory_routes() : routes;
+  const auto table = !routes.empty()
+                         ? routes
+                         : (!g_active_routes.empty() ? g_active_routes
+                                                     : canonical_factory_routes());
   // A program bound by several authority passes has one route row per
   // binding: same (key, factory) pair, one ordered output ABI per binding.
   // The dispatching admission authenticates against the row whose baked
@@ -3017,39 +3153,18 @@ std::span<const FactoryRouteDescriptorMrt> canonical_factory_routes_mrt() {
   // canonical_factory_routes() projects the single-output one: the typed-slice
   // generator publishes every multi-output corpus program here (and only
   // here), and a malformed row fails closed for every later execution.
-  static const std::vector<FactoryRouteDescriptorMrt> routes = [] {
-    std::vector<FactoryRouteDescriptorMrt> result;
-    const auto generated_routes = generated::canonical_routes_mrt();
-    result.reserve(generated_routes.size());
-    std::unordered_set<std::string> pairs;
-    for (const auto& route : generated_routes) {
-      if (route.key.empty() || route.canonical_factory.empty() ||
-          route.emitted_factory.empty() || route.route_kind != "typed_emitter" ||
-          !is_sha256(route.source_sha256) ||
-          !is_sha256(route.typed_abi_sha256) || route.bind == nullptr ||
-          !pairs.insert(std::string(route.key) + "\x1f" +
-                        std::string(route.canonical_factory)).second) {
-        throw GraphError(GraphErrorCode::invalid_snapshot,
-                         "generated canonical MRT route table is malformed", {}, 0,
-                         {}, std::string(route.key));
-      }
-      result.push_back({route.key, route.canonical_factory,
-                        route.emitted_factory, route.route_kind,
-                        route.source_sha256, route.typed_abi_sha256,
-                        route.define_contract, route.defines,
-                        route.sampler_abi_sha256, route.uniform_abi_sha256,
-                        route.output_abi_sha256, route.output_extent_sha256,
-                        route.compile_define_abi_sha256, route.bind});
-    }
-    return result;
-  }();
+  static const std::vector<FactoryRouteDescriptorMrt> routes =
+      project_factory_routes_mrt(generated::canonical_routes_mrt());
   return routes;
 }
 
 const FactoryRouteDescriptorMrt* authenticate_factory_route_mrt(
     const EffectStep& step, const PassAdmission& admission,
     std::span<const FactoryRouteDescriptorMrt> routes) {
-  const auto table = routes.empty() ? canonical_factory_routes_mrt() : routes;
+  const auto table = !routes.empty()
+                         ? routes
+                         : (!g_active_routes_mrt.empty() ? g_active_routes_mrt
+                                                         : canonical_factory_routes_mrt());
   const auto* route = find_factory_route_mrt(table, admission.identity.program_key,
                                              admission.canonical_factory);
   if (route == nullptr || route->bind == nullptr) {
@@ -4936,6 +5051,7 @@ struct GroupPublishResult {
 
 ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                                        const ExecutionInputs& inputs) const {
+  const ActiveEditionScope edition_scope(plan);
   validate_plan_before_allocation(plan, inputs);
   ResourceArena arena;
   for (const auto& input : inputs.seed_surfaces) {
