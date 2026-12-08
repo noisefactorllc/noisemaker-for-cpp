@@ -60,6 +60,175 @@ class CatalogError(ValueError):
     pass
 
 
+_RADIUS_PX_KEYS = frozenset({"px", "renderScale"})
+_RADIUS_PARAM_KEYS = frozenset({"param", "scale", "add", "min", "max", "abs", "renderScale"})
+_RADIUS_COMBINE_KEYS = ("max", "sum", "prod")
+
+
+def _is_finite_num(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _validate_sampling_radius(spec: Any, globals_map: dict[str, Any] | None, base_path: str = "samplingRadius", depth: int = 0) -> None:
+    if depth > 8:
+        raise CatalogError(f"{base_path} exceeds maximum nesting depth")
+    if _is_finite_num(spec):
+        if spec < 0:
+            raise CatalogError(f"{base_path} must be a non-negative finite number")
+        return
+    if not isinstance(spec, dict) or not spec:
+        raise CatalogError(f"{base_path} must be a non-negative number or a non-empty radius expression object")
+    keys = list(spec.keys())
+    has_px = "px" in spec
+    has_param = "param" in spec
+    combine_key = None
+    if not has_px and not has_param:
+        for k in keys:
+            if k in _RADIUS_COMBINE_KEYS:
+                combine_key = k
+                break
+    form_count = (1 if has_px else 0) + (1 if has_param else 0) + (1 if combine_key is not None else 0)
+    if form_count != 1:
+        raise CatalogError(f"{base_path} must specify exactly one of px, param, max, sum, or prod")
+    if has_px:
+        for k in keys:
+            if k not in _RADIUS_PX_KEYS:
+                raise CatalogError(f"{base_path}.{k} is not a recognized pixel-radius field")
+        if not _is_finite_num(spec["px"]) or spec["px"] < 0:
+            raise CatalogError(f"{base_path}.px must be a non-negative finite number")
+        if "renderScale" in spec and not isinstance(spec["renderScale"], bool):
+            raise CatalogError(f"{base_path}.renderScale must be a boolean")
+        return
+    if has_param:
+        for k in keys:
+            if k not in _RADIUS_PARAM_KEYS:
+                raise CatalogError(f"{base_path}.{k} is not a recognized parameter-radius field")
+        pname = spec["param"]
+        if not isinstance(pname, str) or not pname:
+            raise CatalogError(f"{base_path}.param must be a non-empty parameter name")
+        if isinstance(globals_map, dict) and pname not in globals_map:
+            raise CatalogError(f"{base_path}.param names {pname!r}, which is not declared in globals")
+        for num_key in ("scale", "add", "min", "max"):
+            if num_key in spec and not _is_finite_num(spec[num_key]):
+                raise CatalogError(f"{base_path}.{num_key} must be a finite number")
+        if "min" in spec and spec["min"] < 0:
+            raise CatalogError(f"{base_path}.min must be non-negative")
+        if "max" in spec and spec["max"] < 0:
+            raise CatalogError(f"{base_path}.max must be non-negative")
+        if "min" in spec and "max" in spec and spec["min"] > spec["max"]:
+            raise CatalogError(f"{base_path}.min must not exceed max")
+        for bool_key in ("abs", "renderScale"):
+            if bool_key in spec and not isinstance(spec[bool_key], bool):
+                raise CatalogError(f"{base_path}.{bool_key} must be a boolean")
+        return
+    for k in keys:
+        if k != combine_key:
+            raise CatalogError(f"{base_path}.{k} is not allowed alongside {combine_key!r}")
+    items = spec[combine_key]
+    if not isinstance(items, list) or not items:
+        raise CatalogError(f"{base_path}.{combine_key} must be a non-empty array of radius expressions")
+    for idx, item in enumerate(items):
+        _validate_sampling_radius(item, globals_map, f"{base_path}.{combine_key}.{idx}", depth + 1)
+
+
+def _validate_tiling_declaration(definition: dict[str, Any]) -> None:
+    has_tiling = "tiling" in definition and definition["tiling"] is not None
+    has_reason = "tilingReason" in definition and definition["tilingReason"] is not None
+    has_radius = "samplingRadius" in definition and definition["samplingRadius"] is not None
+    if not has_tiling:
+        if has_reason:
+            raise CatalogError('tilingReason requires tiling: "none"')
+        if has_radius:
+            raise CatalogError("samplingRadius requires a tiling declaration")
+        return
+    tiling = definition["tiling"]
+    if tiling not in TILING_MODES:
+        raise CatalogError(f"invalid tiling mode: {tiling!r}")
+    globals_map = definition.get("globals") if isinstance(definition.get("globals"), dict) else (
+        definition.get("params") if isinstance(definition.get("params"), dict) else None
+    )
+    if tiling == "exact":
+        if has_reason:
+            raise CatalogError('tilingReason is only allowed when tiling is "none"')
+        if has_radius and (not _is_finite_num(definition["samplingRadius"]) or definition["samplingRadius"] != 0):
+            raise CatalogError('samplingRadius must be 0 or omitted when tiling is "exact"')
+    elif tiling == "overlap":
+        if has_reason:
+            raise CatalogError('tilingReason is only allowed when tiling is "none"')
+        if not has_radius:
+            raise CatalogError('samplingRadius is required when tiling is "overlap"')
+        _validate_sampling_radius(definition["samplingRadius"], globals_map)
+    elif tiling == "none":
+        reason = definition.get("tilingReason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise CatalogError('tilingReason must be a non-empty string when tiling is "none"')
+        if has_radius:
+            raise CatalogError('samplingRadius must be omitted when tiling is "none"')
+    if tiling in ("exact", "overlap"):
+        reasons: list[str] = []
+        all_textures: dict[str, Any] = {}
+        for tkey in ("textures", "textures3d"):
+            tmap = definition.get(tkey)
+            if isinstance(tmap, dict):
+                all_textures.update(tmap)
+        for tn, spec in all_textures.items():
+            if isinstance(spec, dict) and spec.get("persistent") is True:
+                reasons.append(f"declares persistent texture '{tn}'")
+            if isinstance(tn, str) and tn.startswith("global_"):
+                reasons.append(f"uses shared global state ({tn})")
+        ext_mesh = definition.get("externalMesh")
+        if isinstance(ext_mesh, str) and ext_mesh:
+            reasons.append(f"reads host-filled mesh geometry ('{ext_mesh}')")
+        raw_passes = definition.get("passes")
+        passes = list(raw_passes.values()) if isinstance(raw_passes, dict) else (raw_passes if isinstance(raw_passes, list) else [])
+        definitely_written: set[str] = set()
+        written: set[str] = set()
+        read_before_write: set[str] = set()
+        for p in passes:
+            if not isinstance(p, dict):
+                continue
+            dm = p.get("drawMode")
+            if isinstance(dm, str) and dm and dm != "quad":
+                reasons.append(f"uses full-frame geometry draw mode ({dm})")
+            p_ins: set[str] = set()
+            ins = p.get("inputs")
+            if isinstance(ins, dict):
+                for ref in ins.values():
+                    if isinstance(ref, str):
+                        if ref.startswith("global_"):
+                            reasons.append(f"uses shared global state ({ref})")
+                        if ref in ("feedback", "selfTex"):
+                            reasons.append(f"reads previous-frame feedback ({ref})")
+                        p_ins.add(ref)
+            p_outs: list[str] = []
+            for okey in ("outputs", "storageTextures"):
+                omap = p.get(okey)
+                if isinstance(omap, dict):
+                    for ref in omap.values():
+                        if isinstance(ref, str):
+                            if ref.startswith("global_"):
+                                reasons.append(f"uses shared global state ({ref})")
+                            if ref.startswith("feedback_"):
+                                reasons.append(f"reads previous-frame feedback ({ref})")
+                            p_outs.append(ref)
+            partial = bool((isinstance(dm, str) and dm and dm != "quad") or p.get("blend"))
+            if partial:
+                p_ins.update(p_outs)
+            definite = not p.get("conditions") and not partial
+            for key in p_ins:
+                if key not in definitely_written:
+                    read_before_write.add(key)
+            for key in p_outs:
+                written.add(key)
+                if definite:
+                    definitely_written.add(key)
+        for key in sorted(read_before_write):
+            if key in written and not key.startswith("global_") and key != "outputTex":
+                reasons.append(f"reads previous-frame internal state ({key})")
+        if reasons:
+            raise CatalogError(f'tiling "{tiling}" contradicts effect state/history: {reasons[0]}')
+
+
 def validate_portable_definition(definition: dict[str, Any]) -> None:
     """Validate Portable v2 format/version and 2.x declarative metadata fields.
 
@@ -79,9 +248,7 @@ def validate_portable_definition(definition: dict[str, Any]) -> None:
         version = definition.get("version")
         if isinstance(version, bool) or not isinstance(version, int) or version != MAX_SUPPORTED_PORTABLE_VERSION:
             raise CatalogError(f"unsupported Portable package version: {version!r}")
-    tiling = definition.get("tiling")
-    if tiling is not None and tiling not in TILING_MODES:
-        raise CatalogError(f"invalid tiling mode: {tiling!r}")
+    _validate_tiling_declaration(definition)
     loop_level = definition.get("loopLevel")
     if loop_level is not None and loop_level not in LOOP_LEVELS:
         raise CatalogError(f"invalid loopLevel: {loop_level!r}")

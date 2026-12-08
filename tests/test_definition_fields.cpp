@@ -37,7 +37,6 @@ TEST(effect_registry_retains_2x_definition_fields_and_portable_v2_metadata) {
   def.portable_format = "noisemaker-portable-effect";
   def.portable_version = 2;
   def.tiling = "overlap";
-  def.tiling_reason = "3x3 neighborhood";
   def.sampling_radius = Value::number_value(4.0);
   def.loop_level = "exact";
   def.includes = {"shared/hash.glsl"};
@@ -66,7 +65,7 @@ TEST(effect_registry_retains_2x_definition_fields_and_portable_v2_metadata) {
   REQUIRE(stored->portable_format == "noisemaker-portable-effect");
   REQUIRE(stored->portable_version == 2);
   REQUIRE(stored->tiling == "overlap");
-  REQUIRE(stored->tiling_reason == "3x3 neighborhood");
+  REQUIRE(!stored->tiling_reason.has_value());
   REQUIRE(stored->sampling_radius.has_value() && stored->sampling_radius->number == 4.0);
   REQUIRE(stored->loop_level == "exact");
   REQUIRE(stored->includes.size() == 1U && stored->includes[0] == "shared/hash.glsl");
@@ -75,6 +74,17 @@ TEST(effect_registry_retains_2x_definition_fields_and_portable_v2_metadata) {
   REQUIRE(stored->parameters[0].ui_category == "input");
   REQUIRE(stored->parameters[0].display_order == 1);
   REQUIRE(stored->parameters[1].inherits_seed);
+
+  auto none_def = base_effect();
+  none_def.id = "fixture/stateful";
+  none_def.function = "stateful";
+  none_def.tiling = "none";
+  none_def.tiling_reason = "persistent simulation state";
+  EffectRegistry none_reg({none_def});
+  const auto* none_stored = none_reg.get("fixture", "stateful");
+  REQUIRE(none_stored != nullptr);
+  REQUIRE(none_stored->tiling == "none");
+  REQUIRE(none_stored->tiling_reason == "persistent simulation state");
 }
 
 TEST(effect_registry_fails_closed_on_unsupported_portable_format_version) {
@@ -158,6 +168,79 @@ TEST(effect_registry_validates_tiling_loop_level_unset_and_cooperating_groups) {
     def.cooperating_groups = {
         CooperatingGroupDefinition{"particles", "reader", {{"global_xyz", "execute"}}},
     };
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  // Authoritative samplingRadius expressions + state/history contradictions.
+  {
+    auto def = base_effect();
+    ParameterDefinition rad;
+    rad.name = "radius";
+    rad.type = "float";
+    rad.default_value = Value::number_value(2.0);
+    def.parameters.push_back(rad);
+    def.tiling = "overlap";
+    def.sampling_radius = Value::object_value({
+        {"max", Value::array_value({
+                    Value::object_value({{"px", Value::number_value(4.0)}, {"renderScale", Value::boolean_value(true)}}),
+                    Value::object_value({{"param", Value::string_value("radius")},
+                                         {"scale", Value::number_value(2.0)},
+                                         {"min", Value::number_value(0.0)},
+                                         {"max", Value::number_value(32.0)},
+                                         {"abs", Value::boolean_value(true)}}),
+                })},
+    });
+    EffectRegistry reg({def});
+    REQUIRE(reg.get("fixture", "meta") != nullptr);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "overlap";
+    def.tiling_reason = "not allowed";
+    def.sampling_radius = Value::number_value(2.0);
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "overlap";
+    def.sampling_radius = Value::object_value({{"px", Value::number_value(2.0)}, {"param", Value::string_value("r")}});
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "overlap";
+    ParameterDefinition rad;
+    rad.name = "radius";
+    rad.type = "float";
+    rad.default_value = Value::number_value(2.0);
+    def.parameters.push_back(rad);
+    def.sampling_radius = Value::object_value({{"param", Value::string_value("missing")}});
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "none";
+    def.tiling_reason = "   ";
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "exact";
+    def.passes[0].inputs.push_back({"prev", "feedback"});
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "exact";
+    def.passes[0].draw_mode = "points";
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+  }
+  {
+    auto def = base_effect();
+    def.tiling = "exact";
+    noisemaker::effects::TextureDefinition st;
+    st.name = "stateTex";
+    st.raw = {{"persistent", Value::boolean_value(true)}};
+    def.textures.push_back(st);
     REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
   }
 }

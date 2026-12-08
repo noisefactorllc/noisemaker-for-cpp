@@ -926,6 +926,210 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
   return value;
 }
 
+void validate_sampling_radius(const Value& spec, const std::vector<ParameterDefinition>& params,
+                              const std::string& base_path, int depth = 0) {
+  if (depth > 8) {
+    throw std::invalid_argument(base_path + " exceeds maximum nesting depth");
+  }
+  if (spec.kind == ValueKind::number) {
+    if (!std::isfinite(spec.number) || spec.number < 0.0) {
+      throw std::invalid_argument(base_path + " must be a non-negative finite number");
+    }
+    return;
+  }
+  if (spec.kind != ValueKind::object) {
+    throw std::invalid_argument(base_path + " must be a non-negative number or a radius expression object");
+  }
+  if (spec.object.empty()) {
+    throw std::invalid_argument(base_path + " must not be empty");
+  }
+  const auto find_key = [&](std::string_view key) -> const Value* {
+    for (const auto& entry : spec.object) {
+      if (entry.first == key) return &entry.second;
+    }
+    return nullptr;
+  };
+  const bool has_px = find_key("px") != nullptr;
+  const bool has_param = find_key("param") != nullptr;
+  std::string_view combine_key;
+  if (!has_px && !has_param) {
+    for (const auto& entry : spec.object) {
+      if (entry.first == "max" || entry.first == "sum" || entry.first == "prod") {
+        combine_key = entry.first;
+        break;
+      }
+    }
+  }
+  const int form_count = (has_px ? 1 : 0) + (has_param ? 1 : 0) + (!combine_key.empty() ? 1 : 0);
+  if (form_count != 1) {
+    throw std::invalid_argument(base_path + " must specify exactly one of px, param, max, sum, or prod");
+  }
+  if (has_px) {
+    for (const auto& entry : spec.object) {
+      if (entry.first != "px" && entry.first != "renderScale") {
+        throw std::invalid_argument(base_path + "." + entry.first + " is not a recognized pixel-radius field");
+      }
+    }
+    const Value* px = find_key("px");
+    if (px == nullptr || px->kind != ValueKind::number || !std::isfinite(px->number) || px->number < 0.0) {
+      throw std::invalid_argument(base_path + ".px must be a non-negative finite number");
+    }
+    if (const Value* rs = find_key("renderScale"); rs != nullptr && rs->kind != ValueKind::boolean) {
+      throw std::invalid_argument(base_path + ".renderScale must be a boolean");
+    }
+    return;
+  }
+  if (has_param) {
+    for (const auto& entry : spec.object) {
+      if (entry.first != "param" && entry.first != "scale" && entry.first != "add" &&
+          entry.first != "min" && entry.first != "max" && entry.first != "abs" &&
+          entry.first != "renderScale") {
+        throw std::invalid_argument(base_path + "." + entry.first + " is not a recognized parameter-radius field");
+      }
+    }
+    const Value* pname = find_key("param");
+    if (pname == nullptr || pname->kind != ValueKind::string || pname->string.empty()) {
+      throw std::invalid_argument(base_path + ".param must be a non-empty parameter name");
+    }
+    if (!params.empty()) {
+      const bool found = std::any_of(params.begin(), params.end(),
+                                     [&](const ParameterDefinition& p) { return p.name == pname->string; });
+      if (!found) {
+        throw std::invalid_argument(base_path + ".param names '" + pname->string + "', which is not declared in globals");
+      }
+    }
+    for (std::string_view num_key : {"scale", "add", "min", "max"}) {
+      if (const Value* nv = find_key(num_key); nv != nullptr && (nv->kind != ValueKind::number || !std::isfinite(nv->number))) {
+        throw std::invalid_argument(base_path + "." + std::string(num_key) + " must be a finite number");
+      }
+    }
+    const Value* min_v = find_key("min");
+    const Value* max_v = find_key("max");
+    if (min_v != nullptr && min_v->number < 0.0) {
+      throw std::invalid_argument(base_path + ".min must be non-negative");
+    }
+    if (max_v != nullptr && max_v->number < 0.0) {
+      throw std::invalid_argument(base_path + ".max must be non-negative");
+    }
+    if (min_v != nullptr && max_v != nullptr && min_v->number > max_v->number) {
+      throw std::invalid_argument(base_path + ".min must not exceed max");
+    }
+    for (std::string_view bool_key : {"abs", "renderScale"}) {
+      if (const Value* bv = find_key(bool_key); bv != nullptr && bv->kind != ValueKind::boolean) {
+        throw std::invalid_argument(base_path + "." + std::string(bool_key) + " must be a boolean");
+      }
+    }
+    return;
+  }
+  for (const auto& entry : spec.object) {
+    if (entry.first != combine_key) {
+      throw std::invalid_argument(base_path + "." + entry.first + " is not allowed alongside '" + std::string(combine_key) + "'");
+    }
+  }
+  const Value* items = find_key(combine_key);
+  if (items == nullptr || items->kind != ValueKind::array || items->array.empty()) {
+    throw std::invalid_argument(base_path + "." + std::string(combine_key) + " must be a non-empty array of radius expressions");
+  }
+  for (std::size_t i = 0; i < items->array.size(); ++i) {
+    validate_sampling_radius(items->array[i], params,
+                             base_path + "." + std::string(combine_key) + "." + std::to_string(i),
+                             depth + 1);
+  }
+}
+
+void validate_tiling_declaration(const EffectDefinition& definition) {
+  const bool has_tiling = definition.tiling.has_value();
+  const bool has_reason = definition.tiling_reason.has_value();
+  const bool has_radius = definition.sampling_radius.has_value();
+  if (!has_tiling) {
+    if (has_reason) throw std::invalid_argument("tilingReason requires tiling: \"none\" in effect \"" + definition.id + "\"");
+    if (has_radius) throw std::invalid_argument("samplingRadius requires a tiling declaration in effect \"" + definition.id + "\"");
+    return;
+  }
+  const std::string& tiling = *definition.tiling;
+  if (tiling != "exact" && tiling != "overlap" && tiling != "none") {
+    throw std::invalid_argument("Invalid tiling mode \"" + tiling + "\" in effect \"" + definition.id + "\"");
+  }
+  if (tiling == "exact") {
+    if (has_reason) throw std::invalid_argument("tilingReason is only allowed when tiling is \"none\"");
+    if (has_radius && (definition.sampling_radius->kind != ValueKind::number || definition.sampling_radius->number != 0.0)) {
+      throw std::invalid_argument("samplingRadius must be 0 or omitted when tiling is \"exact\"");
+    }
+  } else if (tiling == "overlap") {
+    if (has_reason) throw std::invalid_argument("tilingReason is only allowed when tiling is \"none\"");
+    if (!has_radius) throw std::invalid_argument("samplingRadius is required when tiling is \"overlap\"");
+    validate_sampling_radius(*definition.sampling_radius, definition.parameters, "samplingRadius", 0);
+  } else if (tiling == "none") {
+    if (!has_reason || dsl::is_blank(*definition.tiling_reason)) {
+      throw std::invalid_argument("tilingReason must be a non-empty string when tiling is \"none\"");
+    }
+    if (has_radius) throw std::invalid_argument("samplingRadius must be omitted when tiling is \"none\"");
+  }
+  if (tiling == "exact" || tiling == "overlap") {
+    std::vector<std::string> reasons;
+    for (const auto& tex : definition.textures) {
+      if (const auto* persistent = field(tex.raw, "persistent");
+          persistent != nullptr && persistent->kind == ValueKind::boolean && persistent->boolean) {
+        reasons.push_back("declares persistent texture '" + tex.name + "'");
+      }
+      if (tex.name.starts_with("global_")) {
+        reasons.push_back("uses shared global state (" + tex.name + ")");
+      }
+    }
+    if (const auto* ext_mesh = field(definition.raw, "externalMesh");
+        ext_mesh != nullptr && ext_mesh->kind == ValueKind::string && !ext_mesh->string.empty()) {
+      reasons.push_back("reads host-filled mesh geometry ('" + ext_mesh->string + "')");
+    }
+    std::set<std::string> definitely_written;
+    std::set<std::string> written;
+    std::set<std::string> read_before_write;
+    for (const auto& pass : definition.passes) {
+      if (pass.draw_mode.has_value() && !pass.draw_mode->empty() && *pass.draw_mode != "quad") {
+        reasons.push_back("uses full-frame geometry draw mode (" + *pass.draw_mode + ")");
+      }
+      std::set<std::string> pass_inputs;
+      for (const auto& [k, ref] : pass.inputs) {
+        (void)k;
+        if (ref.starts_with("global_")) reasons.push_back("uses shared global state (" + ref + ")");
+        if (ref == "feedback" || ref == "selfTex") reasons.push_back("reads previous-frame feedback (" + ref + ")");
+        pass_inputs.insert(ref);
+      }
+      std::vector<std::string> pass_outputs;
+      for (const auto& map : {&pass.outputs, &pass.storage_textures}) {
+        for (const auto& [k, ref] : *map) {
+          (void)k;
+          if (ref.starts_with("global_")) reasons.push_back("uses shared global state (" + ref + ")");
+          if (ref.starts_with("feedback_")) reasons.push_back("reads previous-frame feedback (" + ref + ")");
+          pass_outputs.push_back(ref);
+        }
+      }
+      const bool has_blend = pass.blend.has_value() &&
+                             (pass.blend->kind == BlendKind::factors || pass.blend->enabled);
+      const bool partial = (pass.draw_mode.has_value() && !pass.draw_mode->empty() && *pass.draw_mode != "quad") ||
+                           has_blend;
+      if (partial) {
+        for (const auto& key : pass_outputs) pass_inputs.insert(key);
+      }
+      const bool definite = !pass.conditions.has_value() && !partial;
+      for (const auto& key : pass_inputs) {
+        if (!definitely_written.count(key)) read_before_write.insert(key);
+      }
+      for (const auto& key : pass_outputs) {
+        written.insert(key);
+        if (definite) definitely_written.insert(key);
+      }
+    }
+    for (const auto& key : read_before_write) {
+      if (written.count(key) && !key.starts_with("global_") && key != "outputTex") {
+        reasons.push_back("reads previous-frame internal state (" + key + ")");
+      }
+    }
+    if (!reasons.empty()) {
+      throw std::invalid_argument("tiling \"" + tiling + "\" contradicts effect state/history: " + reasons.front());
+    }
+  }
+}
+
 }  // namespace
 
 EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
@@ -1276,10 +1480,7 @@ EffectRegistry& EffectRegistry::register_effect(EffectDefinition definition) {
               static_cast<int>(*declared_version) > kMaxSupportedPortableVersion)) {
     throw std::invalid_argument("Unsupported Portable package version in effect \"" + definition.id + "\"");
   }
-  if (definition.tiling.has_value() && *definition.tiling != "exact" &&
-      *definition.tiling != "overlap" && *definition.tiling != "none") {
-    throw std::invalid_argument("Invalid tiling mode \"" + *definition.tiling + "\" in effect \"" + definition.id + "\"");
-  }
+  validate_tiling_declaration(definition);
   if (definition.loop_level.has_value() && *definition.loop_level != "noise" &&
       *definition.loop_level != "exact") {
     throw std::invalid_argument("Invalid loopLevel \"" + *definition.loop_level + "\" in effect \"" + definition.id + "\"");

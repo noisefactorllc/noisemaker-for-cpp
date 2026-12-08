@@ -16,14 +16,14 @@ class PortableContractTests(unittest.TestCase):
             "namespace": "user",
             "func": "sample",
             "tiling": "overlap",
-            "tilingReason": "3x3 kernel",
-            "samplingRadius": 4,
+            "samplingRadius": {"max": [{"px": 4, "renderScale": True}, {"param": "radius", "scale": 2, "min": 0, "max": 32, "abs": True}]},
             "loopLevel": "exact",
             "includes": ["shared/hash.glsl"],
             "cooperatingGroups": [
                 {"group": "particles", "role": "reader", "resources": {"global_xyz": "read"}},
             ],
             "globals": {
+                "radius": {"type": "float", "default": 2.0},
                 "heightTex": {
                     "type": "surface",
                     "default": "none",
@@ -63,6 +63,17 @@ class PortableContractTests(unittest.TestCase):
     def test_invalid_metadata_fields_fail_closed(self) -> None:
         bad_cases = [
             {"tiling": "tiled"},
+            {"tiling": "overlap", "tilingReason": "not allowed"},
+            {"tiling": "overlap", "samplingRadius": None},
+            {"tiling": "overlap", "samplingRadius": {"px": 2, "param": "radius"}},
+            {"tiling": "overlap", "samplingRadius": {"param": "missing"}},
+            {"tiling": "overlap", "samplingRadius": {"param": "radius", "min": 10, "max": 5}},
+            {"tiling": "overlap", "samplingRadius": {"max": []}},
+            {"tiling": "exact", "samplingRadius": 1},
+            {"tiling": "none", "tilingReason": "   ", "samplingRadius": None},
+            {"tiling": "exact", "samplingRadius": 0, "textures": {"st": {"persistent": True}}},
+            {"tiling": "exact", "samplingRadius": 0, "passes": {"main": {"program": "main", "inputs": {"p": "feedback"}}}},
+            {"tiling": "exact", "samplingRadius": 0, "passes": {"main": {"program": "main", "drawMode": "points"}}},
             {"loopLevel": "approximate"},
             {"includes": ["shared/../hash.glsl"]},
             {"includes": ["shared/b.glsl", "shared/a.glsl"]},
