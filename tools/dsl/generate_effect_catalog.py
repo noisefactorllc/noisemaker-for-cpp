@@ -131,6 +131,60 @@ def _validate_sampling_radius(spec: Any, globals_map: dict[str, Any] | None, bas
         _validate_sampling_radius(item, globals_map, f"{base_path}.{combine_key}.{idx}", depth + 1)
 
 
+def _dim_specs_equal(a: Any, b: Any) -> bool:
+    if isinstance(a, dict) and isinstance(b, dict):
+        ka = sorted(k for k, v in a.items() if v is not None)
+        kb = sorted(k for k, v in b.items() if v is not None)
+        if ka != kb:
+            return False
+        return all(_dim_specs_equal(a[k], b[k]) for k in ka)
+    if isinstance(a, dict) or isinstance(b, dict):
+        return False
+    if (
+        not isinstance(a, bool)
+        and not isinstance(b, bool)
+        and isinstance(a, (int, float))
+        and isinstance(b, (int, float))
+    ):
+        return float(a) == float(b)
+    norm = lambda v: "screen" if v in ("full", "100%") else v
+    na, nb = norm(a), norm(b)
+    return type(na) is type(nb) and na == nb
+
+
+def _viewport_covers_outputs(p: dict[str, Any], textures: dict[str, Any]) -> bool:
+    viewport = p.get("viewport")
+    if not viewport:
+        return True
+    if isinstance(viewport, str):
+        return viewport in ("screen", "full", "100%")
+    if not isinstance(viewport, dict):
+        return False
+    vx = viewport.get("x")
+    vy = viewport.get("y")
+    if vx is not None and (isinstance(vx, bool) or not isinstance(vx, (int, float)) or float(vx) != 0.0):
+        return False
+    if vy is not None and (isinstance(vy, bool) or not isinstance(vy, (int, float)) or float(vy) != 0.0):
+        return False
+    width_spec = viewport.get("width") if viewport.get("width") is not None else viewport.get("w")
+    height_spec = viewport.get("height") if viewport.get("height") is not None else viewport.get("h")
+    if width_spec is None or height_spec is None:
+        return False
+    raw_outs = p.get("outputs") if p.get("outputs") else p.get("storageTextures")
+    if not isinstance(raw_outs, dict) or not raw_outs:
+        return False
+    for oid in raw_outs.values():
+        if not isinstance(oid, str):
+            return False
+        spec = textures.get(oid)
+        if not isinstance(spec, dict):
+            if not (_dim_specs_equal(width_spec, "screen") and _dim_specs_equal(height_spec, "screen")):
+                return False
+        elif not (_dim_specs_equal(spec.get("width"), width_spec) and _dim_specs_equal(spec.get("height"), height_spec)):
+            return False
+    return True
+
+
 def _validate_tiling_declaration(definition: dict[str, Any]) -> None:
     has_tiling = "tiling" in definition and definition["tiling"] is not None
     has_reason = "tilingReason" in definition and definition["tilingReason"] is not None
@@ -211,7 +265,8 @@ def _validate_tiling_declaration(definition: dict[str, Any]) -> None:
                             if ref.startswith("feedback_"):
                                 reasons.append(f"reads previous-frame feedback ({ref})")
                             p_outs.append(ref)
-            partial = bool((isinstance(dm, str) and dm and dm != "quad") or p.get("blend"))
+            partial_viewport = bool(p.get("viewport") and not p.get("clear") and not _viewport_covers_outputs(p, all_textures))
+            partial = bool((isinstance(dm, str) and dm and dm != "quad") or p.get("blend") or partial_viewport)
             if partial:
                 p_ins.update(p_outs)
             definite = not p.get("conditions") and not partial

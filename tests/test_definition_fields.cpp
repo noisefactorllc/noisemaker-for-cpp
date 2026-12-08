@@ -243,4 +243,68 @@ TEST(effect_registry_validates_tiling_loop_level_unset_and_cooperating_groups) {
     def.textures.push_back(st);
     REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
   }
+  // Uncleared partial viewport writing internal buffer -> implicit destination read.
+  {
+    auto def = base_effect();
+    def.tiling = "exact";
+    noisemaker::effects::TextureDefinition buf;
+    buf.name = "_buf";
+    buf.width.kind = noisemaker::effects::DimensionKind::screen;
+    buf.height.kind = noisemaker::effects::DimensionKind::screen;
+    def.textures.push_back(buf);
+    PassDefinition part;
+    part.name = "part";
+    part.program = "part";
+    part.viewport = Value::object_value({
+        {"x", Value::number_value(0.0)},
+        {"y", Value::number_value(0.0)},
+        {"width", Value::number_value(64.0)},
+        {"height", Value::number_value(64.0)},
+    });
+    part.inputs = {{"inputTex", "inputTex"}};
+    part.outputs = {{"fragColor", "_buf"}};
+    PassDefinition show;
+    show.name = "show";
+    show.program = "show";
+    show.inputs = {{"b", "_buf"}};
+    show.outputs = {{"fragColor", "outputTex"}};
+    def.passes = {part, show};
+    REQUIRE_THROWS_AS(EffectRegistry({def}), std::invalid_argument);
+
+    // Stateless control: cleared partial viewport is accepted.
+    def.passes[0].raw.push_back({"clear", Value::boolean_value(true)});
+    EffectRegistry cleared_reg({def});
+    REQUIRE(cleared_reg.get("fixture", "meta") != nullptr);
+  }
+  // Stateless control: full-target volume-atlas viewport covering its output texture is accepted.
+  {
+    auto def = base_effect();
+    def.tiling = "exact";
+    ParameterDefinition vs;
+    vs.name = "volumeSize";
+    vs.type = "int";
+    vs.default_value = Value::number_value(64.0);
+    def.parameters.push_back(vs);
+    noisemaker::effects::TextureDefinition vol;
+    vol.name = "volumeCache";
+    vol.width.kind = noisemaker::effects::DimensionKind::parameter;
+    vol.width.parameter = "volumeSize";
+    vol.height.kind = noisemaker::effects::DimensionKind::power;
+    vol.height.parameter = "volumeSize";
+    vol.height.power = 2;
+    def.textures.push_back(vol);
+    PassDefinition gen;
+    gen.name = "gen";
+    gen.program = "gen";
+    gen.viewport = Value::object_value({
+        {"x", Value::number_value(0.0)},
+        {"y", Value::number_value(0.0)},
+        {"width", Value::object_value({{"param", Value::string_value("volumeSize")}})},
+        {"height", Value::object_value({{"param", Value::string_value("volumeSize")}, {"power", Value::number_value(2.0)}})},
+    });
+    gen.outputs = {{"fragColor", "volumeCache"}};
+    def.passes = {gen};
+    EffectRegistry full_vol_reg({def});
+    REQUIRE(full_vol_reg.get("fixture", "meta") != nullptr);
+  }
 }

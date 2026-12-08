@@ -74,6 +74,24 @@ class PortableContractTests(unittest.TestCase):
             {"tiling": "exact", "samplingRadius": 0, "textures": {"st": {"persistent": True}}},
             {"tiling": "exact", "samplingRadius": 0, "passes": {"main": {"program": "main", "inputs": {"p": "feedback"}}}},
             {"tiling": "exact", "samplingRadius": 0, "passes": {"main": {"program": "main", "drawMode": "points"}}},
+            {
+                "tiling": "exact",
+                "samplingRadius": 0,
+                "textures": {"_buf": {"width": "screen", "height": "screen"}},
+                "passes": {
+                    "part": {
+                        "program": "part",
+                        "viewport": {"x": 0, "y": 0, "width": 64, "height": 64},
+                        "inputs": {"inputTex": "inputTex"},
+                        "outputs": {"fragColor": "_buf"},
+                    },
+                    "show": {
+                        "program": "show",
+                        "inputs": {"b": "_buf"},
+                        "outputs": {"fragColor": "outputTex"},
+                    },
+                },
+            },
             {"loopLevel": "approximate"},
             {"includes": ["shared/../hash.glsl"]},
             {"includes": ["shared/b.glsl", "shared/a.glsl"]},
@@ -87,6 +105,48 @@ class PortableContractTests(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 with self.assertRaises(catalog.CatalogError):
                     catalog.validate_portable_definition(doc)
+
+    def test_tiling_viewport_stateless_controls_are_accepted(self) -> None:
+        cleared_partial_vp = self._valid_v2()
+        cleared_partial_vp.update({
+            "tiling": "exact",
+            "samplingRadius": 0,
+            "textures": {"_buf": {"width": "screen", "height": "screen"}},
+            "passes": {
+                "part": {
+                    "program": "part",
+                    "clear": True,
+                    "viewport": {"x": 0, "y": 0, "width": 64, "height": 64},
+                    "inputs": {"inputTex": "inputTex"},
+                    "outputs": {"fragColor": "_buf"},
+                },
+                "show": {
+                    "program": "show",
+                    "inputs": {"b": "_buf"},
+                    "outputs": {"fragColor": "outputTex"},
+                },
+            },
+        })
+        catalog.validate_portable_definition(cleared_partial_vp)
+
+        full_volume_vp = self._valid_v2()
+        full_volume_vp.update({
+            "tiling": "exact",
+            "samplingRadius": 0,
+            "globals": {"volumeSize": {"type": "int", "default": 64, "min": 16, "max": 128, "uniform": "volumeSize"}},
+            "textures": {
+                "volumeCache": {"width": {"param": "volumeSize"}, "height": {"param": "volumeSize", "power": 2}},
+            },
+            "passes": {
+                "gen": {
+                    "program": "gen",
+                    "viewport": {"x": 0, "y": 0, "width": {"param": "volumeSize"}, "height": {"param": "volumeSize", "power": 2}},
+                    "inputs": {},
+                    "outputs": {"fragColor": "volumeCache"},
+                },
+            },
+        })
+        catalog.validate_portable_definition(full_volume_vp)
 
 
 if __name__ == "__main__":

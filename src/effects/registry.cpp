@@ -10,6 +10,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <charconv>
 #include <tuple>
@@ -1037,6 +1038,157 @@ void validate_sampling_radius(const Value& spec, const std::vector<ParameterDefi
   }
 }
 
+bool is_truthy_value(const Value* value) {
+  if (value == nullptr) return false;
+  switch (value->kind) {
+    case ValueKind::null_value:
+      return false;
+    case ValueKind::boolean:
+      return value->boolean;
+    case ValueKind::number:
+      return std::isfinite(value->number) && value->number != 0.0;
+    case ValueKind::string:
+      return !value->string.empty();
+    case ValueKind::array:
+    case ValueKind::object:
+      return true;
+  }
+  return false;
+}
+
+bool dim_specs_equal(const Value& a, const Value& b) {
+  auto norm_str = [](const std::string& s) -> std::string_view {
+    if (s == "full" || s == "100%") return "screen";
+    return s;
+  };
+  if (a.kind != b.kind) return false;
+  switch (a.kind) {
+    case ValueKind::null_value:
+      return true;
+    case ValueKind::boolean:
+      return a.boolean == b.boolean;
+    case ValueKind::number:
+      return a.number == b.number;
+    case ValueKind::string:
+      return norm_str(a.string) == norm_str(b.string);
+    case ValueKind::array:
+      if (a.array.size() != b.array.size()) return false;
+      for (std::size_t i = 0; i < a.array.size(); ++i) {
+        if (!dim_specs_equal(a.array[i], b.array[i])) return false;
+      }
+      return true;
+    case ValueKind::object: {
+      std::map<std::string, const Value*> ma;
+      std::map<std::string, const Value*> mb;
+      for (const auto& entry : a.object) {
+        if (entry.second.kind != ValueKind::null_value) ma[entry.first] = &entry.second;
+      }
+      for (const auto& entry : b.object) {
+        if (entry.second.kind != ValueKind::null_value) mb[entry.first] = &entry.second;
+      }
+      if (ma.size() != mb.size()) return false;
+      auto ia = ma.begin();
+      auto ib = mb.begin();
+      for (; ia != ma.end(); ++ia, ++ib) {
+        if (ia->first != ib->first || !dim_specs_equal(*ia->second, *ib->second)) return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+Value dimension_to_value(const TextureDefinition& tex, const char* key, const DimensionExpression& dim) {
+  if (const auto* raw_dim = field(tex.raw, key); raw_dim != nullptr && raw_dim->kind != ValueKind::null_value) {
+    return *raw_dim;
+  }
+  if (dim.raw.kind != ValueKind::null_value) return dim.raw;
+  switch (dim.kind) {
+    case DimensionKind::screen:
+      return Value::string_value("screen");
+    case DimensionKind::input:
+      return Value::string_value("input");
+    case DimensionKind::resolution:
+      return Value::string_value("resolution");
+    case DimensionKind::literal:
+      return Value::number_value(dim.literal);
+    case DimensionKind::parameter:
+    case DimensionKind::power: {
+      std::vector<std::pair<std::string, Value>> obj{{"param", Value::string_value(dim.parameter)}};
+      if (dim.power != 1) obj.push_back({"power", Value::number_value(static_cast<double>(dim.power))});
+      return Value::object_value(std::move(obj));
+    }
+    case DimensionKind::parameter_default:
+      return Value::object_value({{"paramDefault", Value::string_value(dim.parameter)}});
+    case DimensionKind::screen_division:
+      return Value::object_value({{"screenDivide", Value::number_value(dim.literal)}});
+    case DimensionKind::unknown:
+      return Value::null();
+  }
+  return Value::null();
+}
+
+bool viewport_covers_outputs(const PassDefinition& pass, const Value& viewport,
+                             const std::vector<TextureDefinition>& textures,
+                             const Value* textures3d) {
+  if (!is_truthy_value(&viewport)) return true;
+  if (viewport.kind == ValueKind::string) {
+    return viewport.string == "screen" || viewport.string == "full" || viewport.string == "100%";
+  }
+  if (viewport.kind != ValueKind::object) return false;
+  for (const char* axis : {"x", "y"}) {
+    if (const auto* v = field(viewport.object, axis); v != nullptr && v->kind != ValueKind::null_value) {
+      if (v->kind != ValueKind::number || v->number != 0.0) return false;
+    }
+  }
+  const Value* width_spec = field(viewport.object, "width");
+  if (width_spec == nullptr || width_spec->kind == ValueKind::null_value) {
+    width_spec = field(viewport.object, "w");
+  }
+  const Value* height_spec = field(viewport.object, "height");
+  if (height_spec == nullptr || height_spec->kind == ValueKind::null_value) {
+    height_spec = field(viewport.object, "h");
+  }
+  if (width_spec == nullptr || width_spec->kind == ValueKind::null_value ||
+      height_spec == nullptr || height_spec->kind == ValueKind::null_value) {
+    return false;
+  }
+  const auto& out_map = !pass.outputs.empty() ? pass.outputs : pass.storage_textures;
+  if (out_map.empty()) return false;
+  const Value screen_val = Value::string_value("screen");
+  for (const auto& [slot, id] : out_map) {
+    (void)slot;
+    const TextureDefinition* found = nullptr;
+    for (const auto& tex : textures) {
+      if (tex.name == id) {
+        found = &tex;
+        break;
+      }
+    }
+    if (found != nullptr) {
+      const Value tw = dimension_to_value(*found, "width", found->width);
+      const Value th = dimension_to_value(*found, "height", found->height);
+      if (!dim_specs_equal(tw, *width_spec) || !dim_specs_equal(th, *height_spec)) return false;
+      continue;
+    }
+    if (textures3d != nullptr && textures3d->kind == ValueKind::object) {
+      if (const auto* spec3d = field(textures3d->object, id); spec3d != nullptr && spec3d->kind == ValueKind::object) {
+        const Value* w3 = field(spec3d->object, "width");
+        const Value* h3 = field(spec3d->object, "height");
+        if (w3 == nullptr || h3 == nullptr || !dim_specs_equal(*w3, *width_spec) ||
+            !dim_specs_equal(*h3, *height_spec)) {
+          return false;
+        }
+        continue;
+      }
+    }
+    if (!dim_specs_equal(*width_spec, screen_val) || !dim_specs_equal(*height_spec, screen_val)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void validate_tiling_declaration(const EffectDefinition& definition) {
   const bool has_tiling = definition.tiling.has_value();
   const bool has_reason = definition.tiling_reason.has_value();
@@ -1076,6 +1228,20 @@ void validate_tiling_declaration(const EffectDefinition& definition) {
         reasons.push_back("uses shared global state (" + tex.name + ")");
       }
     }
+    const Value* textures3d = field(definition.raw, "textures3d");
+    if (textures3d != nullptr && textures3d->kind == ValueKind::object) {
+      for (const auto& entry : textures3d->object) {
+        if (entry.second.kind == ValueKind::object) {
+          if (const auto* persistent = field(entry.second.object, "persistent");
+              persistent != nullptr && persistent->kind == ValueKind::boolean && persistent->boolean) {
+            reasons.push_back("declares persistent texture '" + entry.first + "'");
+          }
+        }
+        if (entry.first.starts_with("global_")) {
+          reasons.push_back("uses shared global state (" + entry.first + ")");
+        }
+      }
+    }
     if (const auto* ext_mesh = field(definition.raw, "externalMesh");
         ext_mesh != nullptr && ext_mesh->kind == ValueKind::string && !ext_mesh->string.empty()) {
       reasons.push_back("reads host-filled mesh geometry ('" + ext_mesh->string + "')");
@@ -1105,8 +1271,13 @@ void validate_tiling_declaration(const EffectDefinition& definition) {
       }
       const bool has_blend = pass.blend.has_value() &&
                              (pass.blend->kind == BlendKind::factors || pass.blend->enabled);
+      const Value* vp = pass.viewport.has_value() ? &(*pass.viewport) : field(pass.raw, "viewport");
+      const bool has_clear = is_truthy_value(field(pass.raw, "clear"));
+      const bool partial_viewport =
+          vp != nullptr && is_truthy_value(vp) && !has_clear &&
+          !viewport_covers_outputs(pass, *vp, definition.textures, textures3d);
       const bool partial = (pass.draw_mode.has_value() && !pass.draw_mode->empty() && *pass.draw_mode != "quad") ||
-                           has_blend;
+                           has_blend || partial_viewport;
       if (partial) {
         for (const auto& key : pass_outputs) pass_inputs.insert(key);
       }
