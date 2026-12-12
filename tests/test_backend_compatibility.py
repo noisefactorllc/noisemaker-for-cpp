@@ -29,6 +29,23 @@ MANIFEST = ROOT / "src/effects/generated/backend_compatibility.json"
 
 
 class UnboundSamplerCompatibilityTests(unittest.TestCase):
+    def test_remap_sampler_and_mode_use_the_same_surface(self) -> None:
+        metadata = json.loads((corpus_census.CORPUS / "metadata.json").read_bytes())
+        effect = metadata["effects"]["synth/remap"]
+        current = effect["passes"][0]
+        _, uniforms, samplers = generator._remap_top_level_binding_abi(effect, current)
+        generator._validate_sampler_sources(samplers, current["inputs"])
+        sources = {row["name"]: row["source_name"] for row in uniforms}
+        self.assertEqual({row["name"]: row["resource"] for row in samplers},
+                         {f"zone{i}_tex": f"zone{i}Tex" for i in range(8)})
+        for index in range(8):
+            self.assertEqual(sources[f"zone{index}_active"], f"zone{index}Tex")
+        for other in ("zone0_tex", "zone1Tex", None):
+            broken = copy.deepcopy(current)
+            broken["inputs"]["zone0_tex"] = other
+            with self.subTest(source=other), self.assertRaises(generator.CompatibilityError):
+                generator._remap_top_level_binding_abi(effect, broken)
+
     def test_persisted_unfed_sampler_is_validated_against_its_pass(self) -> None:
         document = json.loads(MANIFEST.read_text())
         key = "filter/blur:blurH"
@@ -95,13 +112,19 @@ class ViewCompatibilityTests(unittest.TestCase):
             _, uniforms, _ = generator._binding_abi({"params": params or {}}, {}, typed)
             return uniforms[0]
 
-        for key in (landscape, depth):
+        lit = "render/renderLit3d:renderLit3d"
+        for key in (landscape, depth, lit):
             row = binding(key, "viewMatrix", "mat4")
             self.assertEqual((row["source"], row["cpp_type"]), ("reserved_runtime_state", "glsl::Mat4"))
         for name, typ, carrier in (("viewPosition", "vec3", "glsl::Vec3"),
                                    ("viewTanHalfFov", "float", "float"),
                                    ("viewOrthoHeight", "float", "float")):
             self.assertEqual(binding(landscape, name, typ)["cpp_type"], carrier)
+            if name == "viewOrthoHeight":
+                with self.assertRaises(generator.CompatibilityError):
+                    binding(lit, name, typ)
+            else:
+                self.assertEqual(binding(lit, name, typ)["cpp_type"], carrier)
             with self.assertRaises(generator.CompatibilityError):
                 binding(depth, name, typ)
         with self.assertRaises(generator.CompatibilityError):
@@ -162,8 +185,8 @@ class BackendCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual("filter/wormhole:deposit", document["scatter"]["program_key"])
         self.assertEqual(CORPUS_REVISION, document["authority"]["upstream_revision"])
-        self.assertEqual("153e17305ed7596acd7e464d3602f0d6620b495c", document["authority"]["upstream_tree"])
-        self.assertEqual("e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db", document["authority"]["source_lock_sha256"])
+        self.assertEqual("f177cda01da321ac88bcea718cbf3d04f36b670a", document["authority"]["upstream_tree"])
+        self.assertEqual("8131809b9d2f54b4b4b3f7a41b59702c9b744dd4adf9650c741ee8da1cfb1d42", document["authority"]["source_lock_sha256"])
         self.assertEqual(corpus_census.vendored_count(), document["counts"]["raw_exact"])
         self.assertEqual(0, document["counts"]["semantic_exact"])
         self.assertEqual([], document["counts"]["incompatible_keys"])

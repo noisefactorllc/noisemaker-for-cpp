@@ -1,4 +1,5 @@
 #include "noisemaker/effects/registry.hpp"
+#include "noisemaker/dsl/migration.hpp"
 
 #include "test_harness.hpp"
 #include "noisemaker/renderer.hpp"
@@ -131,6 +132,10 @@ TEST(effect_registry_rejects_typed_compatibility_value_mutants) {
   mutate([&](auto& row) { raw_field(row, "reasons")->array.push_back(Value::object_value({{"code", Value::string_value("unexpected")}, {"detail", Value::string_value("value")}})); });
   mutate([&](auto& row) { object_field(*raw_field(row, "semantic"), "new_token_sha256")->string = std::string(64, '0'); });
   mutate([&](auto& row) { object_field(*raw_field(row, "output_abi"), "canonical_slots")->array[0].number = 2; });
+  mutate([&](auto& row) {
+    auto* extent = object_field(*raw_field(row, "output_abi"), "extent");
+    object_field(*extent, "format")->string = "rgba8-invalid";
+  });
   mutate([&](auto& row) { object_field(*raw_field(row, "authority_pass"), "blend")->boolean = true; });
   mutate([&](auto& row) { object_field(*object_field(*raw_field(row, "factory"), "route"), "factory")->string = "wrong"; });
   mutate([&](auto& row) { object_field(raw_field(row, "uniforms")->array.front(), "source")->string = "forged_source"; });
@@ -216,7 +221,7 @@ TEST(effect_registry_owns_authenticated_production_provenance_and_scatter_contra
   const auto& provenance = registry.provenance();
   REQUIRE(registry.manifest_backed());
   REQUIRE(provenance.backend_schema == "noisemaker-cpp.backend-compatibility.v1");
-  REQUIRE(provenance.corpus_revision == "15e79dca902a194f26ce4fd2f2fc78da602f5c1b");
+  REQUIRE(provenance.corpus_revision == "74aae7c5dd3a641a74131651a82104897d57e2dc");
   REQUIRE(provenance.cpu_package_sha256.size() == 64);
   REQUIRE(provenance.upstream_package_lock_sha256.size() == 64);
   const auto* wormhole = registry.get("filter", "wormhole");
@@ -279,18 +284,16 @@ TEST(effect_registry_rejects_forged_reference_metadata_and_provenance) {
 TEST(effect_registry_preserves_complete_alias_census) {
   const auto& catalog = noisemaker::effects::effect_catalog();
   std::size_t aliases = 0;
-  std::vector<std::string> owners;
   for (const auto& effect : catalog.definitions) {
-    aliases += effect.parameter_aliases.size();
-    for (const auto& alias : effect.parameter_aliases) {
-      REQUIRE(alias.first == "fieldTex");
-      REQUIRE(alias.second == "heightTex");
-      owners.push_back(effect.id);
+    auto expected = noisemaker::dsl::renamed_input_aliases_for(effect.id);
+    if (effect.id == "points/dla" || effect.id == "points/flow" || effect.id == "points/physarum") {
+      expected.emplace_back("fieldTex", "heightTex");
     }
+    REQUIRE(effect.parameter_aliases == expected);
+    aliases += expected.size();
   }
-  REQUIRE(catalog.definitions.size() == 210);
-  REQUIRE(aliases == 3);
-  REQUIRE((owners == std::vector<std::string>{"points/dla", "points/flow", "points/physarum"}));
+  REQUIRE(catalog.definitions.size() == 203);
+  REQUIRE(aliases == 48);
 }
 
 TEST(effect_registry_rejects_duplicate_reference_triple_and_order_mutation) {

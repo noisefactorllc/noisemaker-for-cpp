@@ -9,25 +9,13 @@
 namespace noisemaker::generated {
 
 [[nodiscard]] BoundKernel bind_classicNoisedeck_bitEffects_bitEffects(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_caustic_caustic(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_cellNoise_cellNoise(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_cellRefract_cellRefract(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_coalesce_coalesce(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_colorLab_colorLab(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_composite_composite(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_effects_effects(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_fractal_fractal(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_glitch_glitch(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_kaleido_kaleido(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_lensDistortion_lensDistortion(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_moodscape_moodscape(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_noise3d_noise3d(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_noise_noise(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_refract_refract(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_shapeMixer_shapeMixer(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_classicNoisedeck_shapes3d_shapes3d(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_shapes_shapes(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_classicNoisedeck_splat_splat(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_adjust_adjust(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_bloom_brightPass(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_bloom_composite(const glsl::Bindings& bindings);
@@ -38,6 +26,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_filter_celShading_celShadingBlend(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_celShading_celShadingColor(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_celShading_celShadingEdges(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_filter_cellRefract_cellRefract(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_channel_channel(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_chroma_chroma(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_chromaticAberration_chromaticAberration(const glsl::Bindings& bindings);
@@ -61,7 +50,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_filter_extrude_extrude(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_feedback_copy(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_feedback_feedback(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_filter_fibers_fibersBlend(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_filter_fibers_fibers(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_flipMirror_flipMirror(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_fxaa_fxaa(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_glowingEdge_glowingEdge(const glsl::Bindings& bindings);
@@ -82,6 +71,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_filter_historicPalette_historicPalette(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_invert(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_invert_inv(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_filter_kaleido_kaleido(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_lens_lens(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_lensFlare_lensFlare(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_lensWarp_lensWarp(const glsl::Bindings& bindings);
@@ -127,6 +117,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_filter_pondRipples_pondRipples(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_posterize_posterize(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_prismaticAberration_prismaticAberration(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_filter_refract_refract(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_reindex_nmReindexApply(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_reindex_nmReindexReduce(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_reindex_nmReindexStats(const glsl::Bindings& bindings);
@@ -141,7 +132,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_filter_scanlineError_scanlineError(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_scatter_scatterJitter(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_scatter_scatterSmooth(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_filter_scratches_scratchesBlend(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_filter_scratches_scratches(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_scroll_scroll(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_seamless_seamless(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_sharpen_sharpen(const glsl::Bindings& bindings);
@@ -162,7 +153,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_filter_stamp_stThreshold(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_step_step(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_stipple_stipple(const glsl::Bindings& bindings);
-[[nodiscard]] BoundKernel bind_filter_strayHair_strayHairBlend(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_filter_strayHair_strayHair(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_strokes_stkPost(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_strokes_stkSmear(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_filter_temporalAberration_delayShift(const glsl::Bindings& bindings);
@@ -202,6 +193,8 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_mixer_cellSplit_cellSplit(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_mixer_centerMask_centerMask(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_mixer_channelCombine_channelCombine(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_mixer_coalesce_coalesce(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_mixer_composite_composite(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_mixer_distortion_distortion(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_mixer_focusBlur_focusBlur(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_mixer_mashup_mashup(const glsl::Bindings& bindings);
@@ -233,6 +226,7 @@ namespace noisemaker::generated {
 [[nodiscard]] BoundKernel bind_points_lenia_convolve(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_points_lenia_passthrough(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernelMrt bind_points_life_agent(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_points_life_baseColor(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_points_life_matrix(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernel bind_points_life_passthrough(const glsl::Bindings& bindings);
 [[nodiscard]] BoundKernelMrt bind_points_physarum_agent(const glsl::Bindings& bindings);

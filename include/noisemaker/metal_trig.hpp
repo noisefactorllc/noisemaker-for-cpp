@@ -62,7 +62,7 @@ namespace noisemaker::metal {
 
 // The hardware `sin_pt_2` product `y * P(y)` with UQ0.23 input truncation and
 // the 2^-26 accumulator bias.
-[[nodiscard]] inline double metal_sin_pt2_product(double y) noexcept {
+[[nodiscard]] inline double metal_sin_pt2_unrounded(double y) noexcept {
   if (y == 0.0) return 0.0;
   constexpr double kUq0_23Scale = 8388608.0;
   constexpr double kHalfPi = 1.5707963267948966;  // Math.PI / 2
@@ -71,7 +71,11 @@ namespace noisemaker::metal {
   const double quotient = (yq == 0.0)
       ? kHalfPi
       : noisemaker::fdlibm::sin(yq * kHalfPi) / yq;
-  return noisemaker::f32(y * noisemaker::f32(quotient - kSinPt2Bias));
+  return y * noisemaker::f32(quotient - kSinPt2Bias);
+}
+
+[[nodiscard]] inline double metal_sin_pt2_product(double y) noexcept {
+  return noisemaker::f32(metal_sin_pt2_unrounded(y));
 }
 
 // Multi-term float32 FMA quarter-turn reduction `x * (2/pi) - q`.
@@ -117,7 +121,7 @@ struct QuarterTurn {
   return static_cast<float>(negative ? -magnitude : magnitude);
 }
 
-[[nodiscard]] inline float metal_quarter_turn_cos(double value) noexcept {
+[[nodiscard]] inline double metal_cos_product(double value) noexcept {
   if (!std::isfinite(value)) return std::numeric_limits<float>::quiet_NaN();
   if (value == 0.0) return 1.0f;
   const QuarterTurn turn = metal_reduce_quarter_turn(value);
@@ -128,13 +132,22 @@ struct QuarterTurn {
   double magnitude;
   bool negative;
   if (static_cast<std::int32_t>(quad) & 1) {
-    magnitude = metal_sin_pt2_product(ys);
+    magnitude = metal_sin_pt2_unrounded(ys);
     negative = (quad == 1.0) != t_negative;
   } else {
-    magnitude = metal_sin_pt2_product(noisemaker::f32(1.0 - ys));
+    magnitude = metal_sin_pt2_unrounded(noisemaker::f32(1.0 - ys));
     negative = quad == 2.0;
   }
-  return static_cast<float>(negative ? -magnitude : magnitude);
+  return negative ? -magnitude : magnitude;
+}
+
+[[nodiscard]] inline float metal_quarter_turn_cos(double value) noexcept {
+  return noisemaker::f32(metal_cos_product(value));
+}
+
+// Keep the final product unrounded until the subtraction, as in metalCosineWeight.
+[[nodiscard]] inline float metal_cosine_weight(double value) noexcept {
+  return noisemaker::f32(0.5 - 0.5 * metal_cos_product(value));
 }
 
 }  // namespace noisemaker::metal

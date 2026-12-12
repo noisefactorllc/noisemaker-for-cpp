@@ -12,7 +12,7 @@ import struct
 import sys
 
 from .frontend.audio_uniform_profile import authenticate_audio_uniform
-from .frontend.physical_unused_sampler import omitted_physical_samplers
+from .frontend.physical_unused_sampler import omitted_physical_samplers, physical_lattice_casts
 from .frontend.particle_base_color_profile import (
     PARTICLE_BASE_COLOR_KEYS, authenticate_particle_base_color)
 from .frontend.particle_diffuse_output_profile import (
@@ -1427,6 +1427,7 @@ class _Emitter:
     texture_frontend_profile: str | None = None
     cross_lane_assignment_profile: str | None = None
     omitted_physical_samplers: frozenset[str] = field(init=False)
+    physical_lattice: tuple[TypedExpression, ...] = field(init=False)
     local_vec4_proof: object | None = field(init=False, default=None)
     emitted_local_vec4_nodes: list = field(init=False, default_factory=list)
     zoomblur_local_array_proof: object | None = field(init=False, default=None)
@@ -2428,7 +2429,17 @@ class _Emitter:
                         self.number_symbols.add(target.symbol_id)
             changed = previous != self.number_symbols
 
+    shared_hash: tuple = field(init=False, default=())
+    local_hash: bool = field(init=False, default=False)
+
     def __post_init__(self) -> None:
+        from .frontend.shared_hash_profile import authenticate as authenticate_shared_hash
+        from tools.glslcpp.frontend.shared_hash_profile import authenticate_local
+        try:
+            self.shared_hash = authenticate_shared_hash(self.program, self.source_hash)
+            self.local_hash = authenticate_local(self.program, self.source_hash)
+        except ValueError as error:
+            raise _error(self.program, self.program, str(error)) from error
         if (CURRENT_AUTHORITY_EXTRUDE_REWRITE and self.program.key == EXTRUDE_KEY
                 and self.source_hash in _CURRENT_REWRITE_SOURCES[EXTRUDE_KEY]):
             self._locate_extrude_rewrites()
@@ -4271,10 +4282,14 @@ class _Emitter:
                 self.authorized_derivative_proof = self.authorized_any_relational_proof
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
-        if self.program.key in {"render/renderLandscape3d:landscape", "render/pointsBillboardRender:depthKeys"}:
-            from .frontend.landscape_volume_profile import view_matrix
+        from .frontend.landscape_volume_profile import LIT_KEY, LIT_RAW_SHA256, view_matrix
+        if (self.program.key in {"render/renderLandscape3d:landscape", "render/pointsBillboardRender:depthKeys"}
+                or (self.program.key == LIT_KEY and self.source_hash == LIT_RAW_SHA256)):
             try:
                 self.authorized_view = view_matrix(self.program, self.source_hash)
+                if self.program.key == LIT_KEY:
+                    from .frontend.landscape_volume_profile import axis_indexes
+                    self.authorized_landscape_indexes = axis_indexes(self.program, self.source_hash)
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
         if self.program.key == "render/renderLandscape3d:landscape":
@@ -5984,6 +5999,7 @@ class _Emitter:
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
         self.omitted_physical_samplers = omitted_physical_samplers(self.program)
+        self.physical_lattice = physical_lattice_casts(self.program)
         self.uniforms = {item.symbol.id: item.symbol for item in self.program.declarations
                          if item.symbol.storage == "uniform"
                          and item.symbol.name not in self.omitted_physical_samplers}
@@ -8805,7 +8821,10 @@ class _Emitter:
                 self.emitted_grain_narrowing_skip_nodes.append(value)
                 return f"static_cast<double>({self.expression(value.children[0])})"
             if display == "uint" and len(value.children) == 1 and value.children[0].type.display() == "float":
-                return f"glsl::detail::float_to_uint32({self.expression(value.children[0])})"
+                operand = self.expression(value.children[0])
+                if any(value is cast for cast in self.physical_lattice):
+                    operand = f"glsl::component_max({operand}, 0.0f)"
+                return f"glsl::detail::float_to_uint32({operand})"
             if value is self.authorized_fractal_mat2_constructor:
                 if (display != "mat2" or len(value.children) != 3
                         or value.children[0].type.display() != "vec2"
@@ -9116,6 +9135,12 @@ class _Emitter:
             stipple_lshift = (
                 self.authorized_stipple is not None
                 and any(value is item for item in self.authorized_stipple.left_shifts))
+            if self.local_hash and value.operator in {"&", "|", "^", "<<", ">>"}:
+                if (value.type.display() != "uint" or len(value.children) != 2
+                        or any(child.type.display() != "uint" for child in value.children)):
+                    raise _error(self.program, value, "invalid local hash arithmetic")
+                return (f"({self.expression(value.children[0])} {value.operator} "
+                        f"{self.expression(value.children[1])})")
             if (value.operator not in _BINARY_OPERATORS
                     and not (value.operator == "<<"
                              and (any(value is item
@@ -9703,6 +9728,14 @@ class _Emitter:
                     raise _error(self.program, value, "unsupported matrix binary expression")
             left = self.expression(value.children[0])
             right = self.expression(value.children[1])
+            if (self.program.key == "filter/halftone:halftone"
+                    and self.current_function_name == "rotate2D"
+                    and self.source_hash == "e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369"
+                    and value.operator == "*" and (left_type, right_type) == ("mat2", "vec2")):
+                # The CPU authority uses Metal's multiply-add order in rotate2D.
+                if (left, right) != ("glsl::Mat2(glsl::Vec2(co, (-si)), glsl::Vec2(si, co))", "v"):
+                    raise _error(self.program, value, "Halftone rotate2D product mismatch")
+                return f"glsl::metal_rotate_mat2_vec2({left}, {right})"
             if (self.program.key == ROTATE_KEY and value.operator == "*"
                     and (left_type, right_type) == ("mat2", "vec2")):
                 if value is not self.authorized_rotate_expressions[2]:
@@ -12345,11 +12378,13 @@ class _Emitter:
                 ]
             glyph = self.authorized_glyph_map_proof
             if glyph is not None and assignment is glyph.self_assignment:
+                glyph_id = (39 if self.source_hash ==
+                            "50e99c4edb5f3668154ddb507e8421d91975fe3a51741e0411c14f0ab3c9ff6d" else 37)
                 if (assignment.operator != "=" or len(assignment.children) != 2
                         or assignment.children[0].kind != "id"
                         or assignment.children[1].kind != "id"
-                        or assignment.children[0].symbol_id != 37
-                        or assignment.children[1].symbol_id != 37):
+                        or assignment.children[0].symbol_id != glyph_id
+                        or assignment.children[1].symbol_id != glyph_id):
                     raise _error(self.program, assignment,
                                  "malformed authenticated Glyph Map no-op")
                 self.emitted_glyph_map_noops.append(assignment)
@@ -13676,10 +13711,24 @@ class _Emitter:
         nodiscard = "" if return_type == "void" else "[[nodiscard]] "
         emitted_name = self.function_names[function.signature.id]
         lines = [f"{nodiscard}{return_type} {emitted_name}({parameters}) noexcept {{"]
+        if any(function is helper for helper in self.shared_hash):
+            arguments = ", ".join(self.locals[p.id] for p in function.parameters)
+            lines.extend([f"  return glsl::{function.name}({arguments});", "}"])
+            self.current_function_name = None
+            self.current_function_signature_id = None
+            return lines
+        if (self.program.key == "filter/cellRefract:cellRefract"
+                and self.shared_hash and function.name == "prng"):
+            # The CPU copies this argument into Float32Array before nm_pcg3d.
+            # A negative cell cast to uint can round to 2**32 and wrap to zero.
+            if (hashlib.sha256(repr(function).encode("utf-8")).hexdigest()
+                    != "0e066b6443fd164fc1b371f3e27fdcc7703c515c8c20e9b4dac7c57f2d2da46f"):
+                raise _error(self.program, function, "Cell Refract prng parameter copy mismatch")
+            lines.append("  p = glsl::UVec3(glsl::Vec3(p));")
         lines.extend(self._lattice_prologue(function))
         lines.extend(self.source_global_locals(function.body))
         for statement in function.body: lines.extend(self.statement(statement))
-        if (self.program.key == "classicNoisedeck/kaleido:kaleido"
+        if (self.program.key in {"classicNoisedeck/kaleido:kaleido", "filter/kaleido:kaleido"}
                 and function.name == "offset"):
             from .frontend.dynamic_kernel9_profile import (
                 is_dynamic, authenticate_kaleido_offset_terminal)
@@ -15951,8 +16000,9 @@ def _render_dither_typed_cpp(program: TypedProgram, source_hash: str,
 
 def _halftone_alpha_carrier(program: TypedProgram, source_hash: str, body: str) -> str:
     if (program.key != "filter/halftone:halftone"
-            or source_hash != "063ddb13f5fffc6f957d4be0a60b0408ff706d6111fd4e3ba52582f7507c7ad7"
-            or len(program.raw_source.encode("utf-8")) != 8440
+            or (source_hash, len(program.raw_source.encode("utf-8"))) not in {
+                ("063ddb13f5fffc6f957d4be0a60b0408ff706d6111fd4e3ba52582f7507c7ad7", 8440),
+                ("e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369", 9272)}
             or hashlib.sha256(program.raw_source.encode("utf-8")).hexdigest() != source_hash
             or tuple((item.name, item.kind, item.canonical_value)
                      for item in program.preprocessor_defines)

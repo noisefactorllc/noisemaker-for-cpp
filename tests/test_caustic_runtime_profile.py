@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 import unittest
 
-from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tests.corpus_census import RETAINED_REVISION as CORPUS_REVISION
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
 from tools.glslcpp.frontend.caustic_word_hash_profile import (

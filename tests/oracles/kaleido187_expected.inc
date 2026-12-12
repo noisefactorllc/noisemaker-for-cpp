@@ -4,7 +4,7 @@
 
 namespace kaleido187_oracle {
 
-inline constexpr std::string_view kOracleSha256 = "0085bccb32ba5d490c1a345ee2046aa489ea57dc1cbc61a4d6f230e84ee3065d";
+inline constexpr std::string_view kOracleSha256 = "dc2cf6fb8592f05cdbbadfb1f3c3d94f8f315f74c1072de424e3f3e6750c5d0e";
 inline constexpr std::string_view kProgramKey = "classicNoisedeck/kaleido:kaleido";
 inline constexpr std::string_view kCorpusRevision = "0ed489ec46842bffba33ee2ec65a218b6dda51f5";
 inline constexpr std::string_view kFactoryTextSha256 = "4ab626fda5e91e7f89b93c9d863cda497b85d79239183499785c03607cce19a3";

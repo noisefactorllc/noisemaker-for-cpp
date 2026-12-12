@@ -6,11 +6,13 @@
 #include "noisemaker/graph/automation.hpp"
 
 #include "noisemaker/fdlibm.hpp"
+#include "noisemaker/numeric.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 namespace noisemaker::graph {
@@ -273,16 +275,17 @@ std::optional<double> declared_number(const std::optional<effects::Value>& value
 
 }  // namespace
 
-std::optional<AutomationSpec> automation_spec(const effects::ParameterDefinition* parameter) {
+std::optional<AutomationSpec> automation_spec(const effects::ParameterDefinition* parameter, bool legacy1x) {
   if (parameter == nullptr) return std::nullopt;
   const bool has_choices = !parameter->choices.empty() || !parameter->enum_values.empty();
   if ((parameter->type == "float" || parameter->type == "int") && !has_choices) {
     return AutomationSpec{declared_number(parameter->min).value_or(0),
-                          declared_number(parameter->max).value_or(100), false};
+                          declared_number(parameter->max).value_or(100), parameter->type == "int" && !legacy1x};
   }
   if (parameter->type == "int" && has_choices) {
     AutomationSpec spec;
     spec.integer = true;
+    spec.legacy_round = legacy1x;
     const auto min = declared_number(parameter->min);
     const auto max = declared_number(parameter->max);
     if (min.has_value() && max.has_value() && std::isfinite(*min) && std::isfinite(*max)) {
@@ -299,7 +302,11 @@ double resolve_automation(const PlanValue& value, double normalized_time, const 
   if (spec.has_value() && spec->min.has_value() && spec->max.has_value()) range = Range{*spec->min, *spec->max};
   Stack stack;
   const double resolved = evaluate_automation(value, normalized_time, range, 0, stack);
-  return spec.has_value() && spec->integer ? js_round(resolved) : resolved;
+  if (!spec || !spec->integer) return resolved;
+  if (spec->legacy_round) return js_round(resolved);
+  const auto coerced = coerce_discrete_int(resolved, spec->min, spec->max);
+  if (!coerced.ok) throw std::range_error("integer automation exceeds the exact numeric range");
+  return coerced.value;
 }
 
 }  // namespace noisemaker::graph

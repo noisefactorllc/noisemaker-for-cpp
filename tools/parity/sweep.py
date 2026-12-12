@@ -607,12 +607,8 @@ DEFINE_ENABLING_CONTEXTS: dict[tuple[str, str], dict[str, Any]] = {
     # differ at 64x64 and 97x61.
     ("classicNoisedeck/bitEffects", "interp"): {"mode": 0, "scale": 5},
     # Each convolution KERNEL offsets its taps by effectWidth, 0 by default.
-    ("classicNoisedeck/cellRefract", "kernel"): {"effectWidth": 5},
-    ("classicNoisedeck/kaleido", "kernel"): {"effectWidth": 5},
-    # METRIC measures the kaleidoscope distance, which needs kaleido > 1.
-    ("classicNoisedeck/noise", "metric"): {"kaleido": 6},
-    # REFRACT_MODE selects how the refraction offset applies; refractAmt is 0.
-    ("classicNoisedeck/noise", "refractMode"): {"refractAmt": 50},
+    ("filter/cellRefract", "kernel"): {"effectWidth": 5},
+    ("filter/kaleido", "kernel"): {"effectWidth": 5},
     # LOOP_OFFSET shapes the blend factor between the input and `tex`, and
     # `tex` is none by default.
     ("classicNoisedeck/shapeMixer", "loopOffset"): {"tex": WiredSource("noise(seed: 3)", "synth")},

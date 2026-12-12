@@ -998,6 +998,8 @@ else:
 # these define-backed parameters is float- or bool-typed.
 GENERIC_RUNTIME_DEFINE_PROFILE = "runtime-defines-generic-v1"
 GENERIC_DYNAMIC_DEFINE_TYPES: dict[str, dict[str, str]] = {
+    "filter/cellRefract:cellRefract": {"KERNEL": "int", "SHAPE": "int"},
+    "filter/kaleido:kaleido": {"DIRECTION": "int", "KERNEL": "int", "LOOP_OFFSET": "int", "METRIC": "int"},
     "classicNoisedeck/cellRefract:cellRefract": {"KERNEL": "int", "SHAPE": "int"},
     "classicNoisedeck/kaleido:kaleido": {"DIRECTION": "int", "KERNEL": "int", "LOOP_OFFSET": "int", "METRIC": "int"},
     "classicNoisedeck/effects:effects": {"EFFECT": "int", "FLIP": "int"},
@@ -1252,7 +1254,7 @@ _SHAPES_DEFINES = {"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30}
 # programs, and sharing one literal would let a change to either silently move
 # the other.
 _SHAPE_DEFINES = {"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30}
-_NOISE_DEFINES = {"LOOP_OFFSET": 300, "NOISE_TYPE": 10}
+_NOISE_DEFINES = {"COLOR_MODE": 1, "LOOP_OFFSET": 300, "NOISE_TYPE": 10}
 _CLASSIC_NOISE_DEFINES = {
     "COLOR_MODE": 6,
     "LOOP_OFFSET": 300,
@@ -1283,8 +1285,8 @@ _RUNTIME_LOOP_BOUND_DEFINES = {
 # / `LOOP_OFFSET=10` / `METRIC=0` pin the kaleidoscope arm, the circles
 # offset chain (kept as constant `if` guards) and the euclidean metric.
 _MUTABLE_GLOBAL_ARRAY_DEFINES = {
-    MUTABLE_GLOBAL_ARRAY_CELLREFRACT_KEY: {"KERNEL": 0, "SHAPE": 1},
-    MUTABLE_GLOBAL_ARRAY_KALEIDO_KEY: {"DIRECTION": 2, "KERNEL": 0,
+    "filter/cellRefract:cellRefract": {"KERNEL": 0, "SHAPE": 1},
+    "filter/kaleido:kaleido": {"DIRECTION": 2, "KERNEL": 0,
                                        "LOOP_OFFSET": 10, "METRIC": 0},
     MUTABLE_GLOBAL_ARRAY_EFFECTS_KEY: {"EFFECT": 0, "FLIP": 0},
 }
@@ -1337,13 +1339,13 @@ DEGAUSS_METADATA_EFFECT = {
         "direction": {"default": 0, "max": 180, "min": -180, "type": "float",
                       "ui": {"control": "slider", "label": "direction"},
                       "uniform": "direction"},
-        "displacement": {"default": 0.0625, "max": 0.25, "min": 0, "step": 0.001,
+        "displacement": {"default": 0.0625, "max": 0.25, "min": 0,
                          "type": "float",
                          "ui": {"control": "slider", "label": "displacement"},
                          "uniform": "displacement"},
-        "seed": {"default": 1, "max": 100, "min": 1, "step": 1, "type": "int",
+        "seed": {"default": 1, "max": 100, "min": 1, "type": "int",
                  "ui": {"control": "slider", "label": "seed"}, "uniform": "seed"},
-        "speed": {"default": 1, "max": 2, "min": 0, "step": 0.1, "type": "float",
+        "speed": {"default": 1, "max": 2, "min": 0, "type": "float",
                   "ui": {"control": "slider", "label": "speed"}, "uniform": "speed"},
     },
     "passes": [{"inputs": {"inputTex": "inputTex"}, "key": DEGAUSS_KEY,
@@ -1417,13 +1419,13 @@ CRT_ENTRY = {
 CRT_METADATA_EFFECT = {
     "func": "crt", "kind": "filter", "namespace": "filter",
     "params": {
-        "alpha": {"default": 0.5, "max": 1, "min": 0, "step": 0.01,
+        "alpha": {"default": 0.5, "max": 1, "min": 0,
                   "type": "float", "ui": {"control": "slider", "label": "alpha"},
                   "uniform": "alpha", "zero": 0},
-        "seed": {"default": 1, "max": 100, "min": 1, "step": 1,
+        "seed": {"default": 1, "max": 100, "min": 1,
                  "type": "int", "ui": {"control": "slider", "label": "seed"},
                  "uniform": "seed"},
-        "speed": {"default": 1, "max": 5, "min": 0, "step": 0.1,
+        "speed": {"default": 1, "max": 5, "min": 0,
                   "type": "float", "ui": {"control": "slider", "label": "speed"},
                   "uniform": "speed"},
     },
@@ -1868,8 +1870,7 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
                     # cannot go stale as profile fields are added elsewhere in
                     # the tree.
                     (set(mutable_global_frame_allowed_row_fields(key))
-                     | {"runtime_define_profile",
-                        "prng_boolean_mix_select_profile"})
+                     | {"runtime_define_profile"})
                     if key == NOISE_RUNTIME_DEFINE_KEY else
                     set(testpattern_allowed_row_fields(key))
                     if key == TESTPATTERN_KEY else
@@ -2005,7 +2006,7 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
         if key in {RUNTIME_LOOP_BOUND_LENIA_KEY, RUNTIME_LOOP_BOUND_ROLL_KEY}:
             expected = expected | {"ceil_admission_profile",
                                    "runtime_loop_bound_profile"}
-        if key in PRNG_BOOLEAN_MIX_SELECT_KEYS:
+        if key in PRNG_BOOLEAN_MIX_SELECT_KEYS and key != NOISE_RUNTIME_DEFINE_KEY:
             expected = expected | {"prng_boolean_mix_select_profile"}
         if set(item) != expected:
             raise GeneratorError("typed slice programs are invalid")
@@ -2280,22 +2281,11 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
             or points_float_bits_ingress_profiles != expected_points_float_bits_ingress_profiles
             or dla_bit_ingress_profiles != expected_dla_bit_ingress_profiles
             or scalar_uint_xor_profiles != [
-                # kaleido reuses the frozen carrier verbatim as the REQUIRED
-                # companion of its mutable-global array row and sorts first
-                # of the six carriers.
-                (MUTABLE_GLOBAL_ARRAY_KALEIDO_KEY, SCALAR_UINT_XOR_PROFILE,
-                 _MUTABLE_GLOBAL_ARRAY_DEFINES[
-                     MUTABLE_GLOBAL_ARRAY_KALEIDO_KEY]),
                 (SHAPE_MIXER_KEY, SCALAR_UINT_XOR_PROFILE,
                  {"LOOP_OFFSET": 10}),
-                # Shapes reuses the existing carrier verbatim and sorts
-                # between Shape Mixer and Grain.
-                (SHAPES_KEY, SCALAR_UINT_XOR_PROFILE, _SHAPES_DEFINES),
                 (GRAIN_KEY, SCALAR_UINT_XOR_PROFILE, {}),
                 (NOISE_FLOAT_BITS_INGRESS_KEY, SCALAR_UINT_XOR_PROFILE,
                  _NOISE_DEFINES),
-                # `synth/shape` reuses the same frozen carrier verbatim and
-                # sorts last of the five.
                 (MUTABLE_GLOBAL_FRAME_SHAPE_KEY, SCALAR_UINT_XOR_PROFILE,
                  _SHAPE_DEFINES)]
             or bitwise_profiles != [
@@ -2306,15 +2296,10 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
                     "COLOR_SCHEME": 20, "FORMULA": 0, "INTERP": 0,
                     "MASK_COLOR_SCHEME": 1, "MASK_FORMULA": 10, "MODE": 1})]
             or osd_profiles != [(OSD_KEY, OSD_FRONTEND_PROFILE, {})]
-            or moodscape_profiles not in ([], [
-                (MOODSCAPE_KEY, MOODSCAPE_FRONTEND_PROFILE,
-                 {"COLOR_MODE": 2, "NOISE_TYPE": 10})], [
-                (MOODSCAPE_KEY, "moodscape-runtime-frontend-v1",
-                 {"COLOR_MODE": 2, "NOISE_TYPE": 10})])
+            or moodscape_profiles
             or spooky_ticker_profiles != [
                 (SPOOKY_TICKER_KEY, SPOOKY_TICKER_FRONTEND_PROFILE, {})]
-            or caustic_profiles != [
-                (CAUSTIC_KEY, CAUSTIC_WORD_HASH_PROFILE, {"NOISE_TYPE": 10})]
+            or caustic_profiles
             or scanline_error_profiles != [
                 (SCANLINE_ERROR_KEY,
                  SCANLINE_ERROR_FLOAT_BITS_INGRESS_PROFILE, {})]
@@ -2322,7 +2307,16 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
                 (GLYPH_MAP_KEY, GLYPH_MAP_NONNEGATIVE_INT_SHIFT_PROFILE, {})]
             or edge_profiles != [
                 (EDGE_KEY, EDGE_BVEC3_CONTOUR_PROFILE, {})]
-            or prng_mix_profiles != [('classicNoisedeck/caustic:caustic', 'prng-boolean-mix-select-v1', {'NOISE_TYPE': 10}), ('classicNoisedeck/cellNoise:cellNoise', 'prng-boolean-mix-select-v1', {}), ('classicNoisedeck/moodscape:moodscape', 'prng-boolean-mix-select-v1', {'COLOR_MODE': 2, 'NOISE_TYPE': 10}), ('classicNoisedeck/noise3d:noise3d', 'prng-boolean-mix-select-v1', {'NOISE_TYPE': 12}), ('classicNoisedeck/noise:noise', 'prng-boolean-mix-select-v1', {'COLOR_MODE': 6, 'LOOP_OFFSET': 300, 'METRIC': 0, 'NOISE_TYPE': 10, 'REFRACT_MODE': 2}), ('classicNoisedeck/splat:splat', 'prng-boolean-mix-select-v1', {}), ('filter/corrupt:corrupt', 'prng-boolean-mix-select-v1', {}), ('filter/lensWarp:lensWarp', 'prng-boolean-mix-select-v1', {}), ('filter/warp:warp', 'prng-boolean-mix-select-v1', {}), ('mixer/cellSplit:cellSplit', 'prng-boolean-mix-select-v1', {}), ('synth/cell:cell', 'prng-boolean-mix-select-v1', {}), ('synth/gabor:gabor', 'prng-boolean-mix-select-v1', {}), ('synth/gradient:gradient', 'prng-boolean-mix-select-v1', {}), ('synth/noise:noise', 'prng-boolean-mix-select-v1', {'LOOP_OFFSET': 300, 'NOISE_TYPE': 10}), ('synth/perlin:perlin', 'prng-boolean-mix-select-v1', {'DIMENSIONS': 2}), ('synth/shape:shape', 'prng-boolean-mix-select-v1', {'LOOP_A_OFFSET': 40, 'LOOP_B_OFFSET': 30})]
+            or prng_mix_profiles != [
+                ('filter/corrupt:corrupt', 'prng-boolean-mix-select-v1', {}),
+                ('filter/lensWarp:lensWarp', 'prng-boolean-mix-select-v1', {}),
+                ('filter/warp:warp', 'prng-boolean-mix-select-v1', {}),
+                ('mixer/cellSplit:cellSplit', 'prng-boolean-mix-select-v1', {}),
+                ('synth/cell:cell', 'prng-boolean-mix-select-v1', {}),
+                ('synth/gabor:gabor', 'prng-boolean-mix-select-v1', {}),
+                ('synth/gradient:gradient', 'prng-boolean-mix-select-v1', {}),
+                ('synth/perlin:perlin', 'prng-boolean-mix-select-v1', {'DIMENSIONS': 2}),
+                ('synth/shape:shape', 'prng-boolean-mix-select-v1', {'LOOP_A_OFFSET': 40, 'LOOP_B_OFFSET': 30})]
             or emboss_profiles != [
                 (EMBOSS_KEY, EMBOSS_COLOR_STYLE_PROFILE, {"STYLE": 0})]
             or shape_mixer_profiles != [
@@ -2389,8 +2383,7 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
     # clause in the 14-clause `or` chain above, which reports every one of
     # its failures under the name of its last clause ("literal vec3 lane
     # profile drift") and so points at the wrong mechanism.
-    if shapes_float_bits_ingress_profiles != [
-            (SHAPES_KEY, SHAPES_FLOAT_BITS_INGRESS_PROFILE, _SHAPES_DEFINES)]:
+    if shapes_float_bits_ingress_profiles:
         raise GeneratorError(
             "typed slice Shapes float-bit ingress profile drift")
     # Its own NAMED census for the same reason as the Shapes one directly
@@ -2401,8 +2394,7 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
             for key in sorted(GRIME_FLOAT_BITS_INGRESS_KEYS)]:
         raise GeneratorError(
             "typed slice grime float-bit ingress profile drift")
-    if shapes_rvalue_assign_profiles != [
-            (SHAPES_KEY, SHAPES_RVALUE_ASSIGN_PROFILE, _SHAPES_DEFINES)]:
+    if shapes_rvalue_assign_profiles:
         raise GeneratorError(
             "typed slice Shapes rvalue-assign profile drift")
     # Its own check with its own message, for the same reason as the two
@@ -2450,7 +2442,7 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
     if mutable_global_array_profiles != [
             (key, MUTABLE_GLOBAL_ARRAY_PROFILES[key],
              _MUTABLE_GLOBAL_ARRAY_DEFINES.get(key))
-            for key in sorted(MUTABLE_GLOBAL_ARRAY_KEYS)]:
+            for key in sorted(_MUTABLE_GLOBAL_ARRAY_DEFINES)]:
         raise GeneratorError(
             "typed slice mutable-global array profile drift")
     # Its own NAMED census with its own message, for the same reason as the
@@ -2623,15 +2615,10 @@ def load_slice(repository: pathlib.Path = _ROOT) -> dict[str, Any]:
         BIT_EFFECTS_KEY: {
             "COLOR_SCHEME": 20, "FORMULA": 0, "INTERP": 0,
             "MASK_COLOR_SCHEME": 1, "MASK_FORMULA": 10, "MODE": 1},
-        CAUSTIC_KEY: {"NOISE_TYPE": 10},
-        "classicNoisedeck/noise3d:noise3d": {"NOISE_TYPE": 12},
-        MOODSCAPE_KEY: {"COLOR_MODE": 2, "NOISE_TYPE": 10},
-        NOISE_FRONTEND_KEY: _CLASSIC_NOISE_DEFINES,
         CURL_KEY: {"OCTAVES": 1, "OUTPUT_MODE": 3, "RIDGES": True},
         EXTRUDE_KEY: {"DEPTH_SOURCE": 0, "EXTRUDE_TYPE": 0},
         EMBOSS_KEY: {"STYLE": 0},
         SHAPE_MIXER_KEY: {"LOOP_OFFSET": 10},
-        SHAPES_KEY: _SHAPES_DEFINES,
         MUTABLE_GLOBAL_FRAME_SHAPE_KEY: _SHAPE_DEFINES,
         MUTABLE_GLOBAL_FRAME_NOISE_KEY: _NOISE_DEFINES,
         # Per-key since the kaleido row (the review's second
@@ -3086,7 +3073,7 @@ def _crt_factory_route(repository: pathlib.Path, key: str) -> dict[str, Any]:
     if source_path.is_symlink() or not source_path.is_file():
         raise GeneratorError(f"{key}: custom factory source missing")
     source = source_path.read_text(encoding="utf-8")
-    if not re.search(r"BoundKernel\s+bind_crt\s*\([^)]*\)", source):
+    if not re.search(r"BoundKernel\s+bind_current_crt\s*\([^)]*\)", source):
         raise GeneratorError(f"{key}: custom factory identity missing")
     try:
         crt_verify_custom_adapter_binding_abi(repository)
@@ -3961,6 +3948,13 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                           noise_frontend_profile: str | None = None,
                           dither_frontend_profile: str | None = None) -> None:
     """Prove every emitted typed construct is explicitly approved by this slice."""
+    from tools.glslcpp.frontend.shared_hash_profile import authenticate as authenticate_shared_hash
+    from tools.glslcpp.frontend.shared_hash_profile import authenticate_local
+    try:
+        shared_hash = authenticate_shared_hash(typed, source_hash)
+        local_hash = authenticate_local(typed, source_hash)
+    except ValueError as error:
+        raise GeneratorError(f"{typed.key}: {error}") from error
     from tools.glslcpp.frontend.audio_uniform_profile import authenticate_audio_uniform
     try:
         audio_proof = authenticate_audio_uniform(typed, source_hash)
@@ -4219,8 +4213,9 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     elif runtime_loop_bound_profile is not None:
         raise GeneratorError(f"{typed.key}: runtime-loop-bound carrier on foreign key")
     authorized_view = None
-    if typed.key in {"render/renderLandscape3d:landscape", "render/pointsBillboardRender:depthKeys"}:
-        from tools.glslcpp.frontend.landscape_volume_profile import view_matrix
+    from tools.glslcpp.frontend.landscape_volume_profile import LIT_KEY, LIT_RAW_SHA256, view_matrix
+    if (typed.key in {"render/renderLandscape3d:landscape", "render/pointsBillboardRender:depthKeys"}
+            or (typed.key == LIT_KEY and source_hash == LIT_RAW_SHA256)):
         try:
             authorized_view = view_matrix(typed, source_hash)
         except ValueError as error:
@@ -4353,6 +4348,12 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     visited_struct_frontier_members: list[TypedExpression] = []
     visited_struct_frontier_constructors: list[TypedExpression] = []
     authorized_landscape_indexes: tuple[TypedExpression, ...] = ()
+    if typed.key == LIT_KEY and authorized_view is not None:
+        from tools.glslcpp.frontend.landscape_volume_profile import axis_indexes
+        try:
+            authorized_landscape_indexes = axis_indexes(typed, source_hash)
+        except ValueError as error:
+            raise GeneratorError(f"{typed.key}: {error}") from error
     authorized_landscape_samplers = None
     authorized_landscape_parameter = None
     authorized_historic_palette_proof = None
@@ -7358,7 +7359,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
         fixed_nine_table_proof=recomputed_fixed_nine,
         fixed_grid_counter_store_proof=recomputed_fixed_grid)
     recomputed_task19 = prove_fixed_array_in_parameter(recomputed_task19_program)
-    if typed.key == REFRACT_KEY:
+    if typed.key in (REFRACT_KEY, "filter/refract:refract"):
         if (recomputed_task19 is None
                 or typed.fixed_array_in_parameter_proof != recomputed_task19):
             raise GeneratorError(
@@ -7391,7 +7392,8 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             for table, span in zip(recomputed_task19.caller_tables,
                                    parameter.direct_argument_spans))
     elif typed.key in (TASK19_CELLREFRACT_KEY, TASK19_KALEIDO_KEY,
-                      TASK19_EFFECTS_KEY):
+                       "filter/cellRefract:cellRefract", "filter/kaleido:kaleido",
+                       TASK19_EFFECTS_KEY):
         # Amendment S13.1: the `cellrefract-convolve-v1` record auto-attaches
         # on the authentic program (the generator attaches it before
         # validation), so the historical `elif` below would have raised the
@@ -8219,6 +8221,13 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             elif any(child.type.kind == "matrix" for child in value.children):
                 raise GeneratorError(f"{location(value)}: unsupported matrix conversion")
         elif value.kind == "binary":
+            if local_hash and value.operator in {"&", "|", "^", "<<", ">>"}:
+                if (value.type.display() != "uint" or len(value.children) != 2
+                        or any(child.type.display() != "uint" for child in value.children)):
+                    raise GeneratorError(f"{location(value)}: invalid local hash arithmetic")
+                for child in value.children:
+                    expression(child)
+                return
             dither_bitwise_valid = any(value is item for item in authorized_dither_bitwise)
             stipple_lshift = (
                 authorized_stipple is not None
@@ -9698,7 +9707,10 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                     raise GeneratorError(
                         f"{typed.key}:{parameter.span.start_line}:{parameter.span.start_column}: "
                         f"unsupported parameter direction {parameter.direction}")
-        for statement_value in function.body: statement(statement_value)
+        # A native hash binding has the exact typed implementation proven
+        # above. Its GLSL body is never emitted as user arithmetic.
+        if not any(function is helper for helper in shared_hash):
+            for statement_value in function.body: statement(statement_value)
     if authorized_historic_palette_proof is not None:
         if (visited_historic_indexes != list(authorized_historic_palette_proof.palette_index_reads)
                 or visited_historic_members != list(authorized_historic_members)):

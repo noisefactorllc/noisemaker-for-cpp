@@ -82,14 +82,14 @@ def _load():
 class Authority8ae8e2aCaptureTests(unittest.TestCase):
     def test_capture_provenance_and_coverage(self):
         for name, digest in {
-                "cases.json": "0ff8b1e3a2892b3330ecefa3d5101ee74a6c13131efee5c7baf0ccf18a425bb3",
-                "expected.json": "5d89c4e40c044b3c015beae111b8091a8782652bc55ec348cf39810801ab9a2a"}.items():
+                "cases.json": "65ae1e9093f9f79e7ed6edb1c997870f24c9dff5f12054fe82a470612b7bb241",
+                "expected.json": "537832d8a4958e27873510b648288ee535296be277b2de11e5d2c7e62d7bb8f2"}.items():
             self.assertEqual(hashlib.sha256((FIXTURE / name).read_bytes()).hexdigest(), digest, name)
         cases, expected = _load()
-        self.assertEqual("7716c01b087f53bbeb119b35036cad54cbbb181a", expected["cpu_revision"])
+        self.assertEqual("38b5fe1070c2dac2f33094c434f36f75656838fc", expected["cpu_revision"])
         self.assertEqual(12, len(expected["source_hashes"]))
         self.assertEqual(
-            {"classicNoisedeck/coalesce:coalesce", "classicNoisedeck/refract:refract",
+            {"mixer/coalesce:coalesce", "filter/refract:refract",
              "classicNoisedeck/lensDistortion:lensDistortion", "classicNoisedeck/colorLab:colorLab",
              "mixer/cellSplit:cellSplit", "filter/degauss:degauss",
              "classicNoisedeck/effects:effects", "filter/scale:scale"},

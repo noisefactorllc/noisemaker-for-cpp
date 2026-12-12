@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "noisemaker/generated/catalog.hpp"
+#include "noisemaker/effects/crt.hpp"
 #include "noisemaker/numeric.hpp"
 #include "noisemaker/pass_runner.hpp"
 
@@ -28,12 +29,12 @@ struct SamplerMetadataFixture {
 // These fixtures preserve native requirements where the source queries sampler
 // dimensions or its canonical adapter reads surface fields. Conditional queries
 // retain their existing strict bind contract.
-constexpr std::array<SamplerMetadataFixture, 85> kSamplerMetadataFixtures{{
+constexpr std::array<SamplerMetadataFixture, 86> kSamplerMetadataFixtures{{
     {"classicNoisedeck/coalesce:coalesce", "inputTex"},
     {"classicNoisedeck/coalesce:coalesce", "tex"},
     {"classicNoisedeck/colorLab:colorLab", "inputTex"},
-    {"classicNoisedeck/composite:composite", "inputTex"},
-    {"classicNoisedeck/composite:composite", "tex"},
+    {"mixer/composite:composite", "inputTex"},
+    {"mixer/composite:composite", "tex"},
     {"classicNoisedeck/effects:effects", "inputTex"},
     {"classicNoisedeck/refract:refract", "inputTex"},
     {"classicNoisedeck/splat:splat", "inputTex"},
@@ -55,6 +56,7 @@ constexpr std::array<SamplerMetadataFixture, 85> kSamplerMetadataFixtures{{
     {"filter/outline:outlineBlend", "inputTex"},
     {"filter/outline:outlineSobel", "valueTexture"},
     {"filter/outline:outlineValueMap", "inputTex"},
+    {"filter/patchwork:patchwork", "inputTex"},
     {"filter/pixelSort:computeRank", "lumTex"},
     {"filter/pixelSort:finalize", "inputTex"},
     {"filter/pixelSort:findBrightest", "lumTex"},
@@ -732,6 +734,16 @@ TEST(typed_control_flow_slice_secondary_samplers_are_required) {
   }
 }
 
+// The archived passes have different input signatures from the current effects.
+[[nodiscard]] noisemaker::BoundKernel bind_fixture(
+    std::string_view key, const noisemaker::glsl::Bindings& bindings) {
+  if (key == "classicNoisedeck/splat:splat" || key == "filter/fibers:fibersBlend" ||
+      key == "filter/scratches:scratchesBlend" || key == "filter/strayHair:strayHairBlend") {
+    return noisemaker::historical_generated::bind_bundled(key, bindings);
+  }
+  return noisemaker::generated::bind(key, bindings);
+}
+
 struct Task11Case {
   std::string_view key;
   std::string_view variant;
@@ -898,7 +910,7 @@ void populate_task11_bindings(noisemaker::glsl::Bindings& bindings, const Task11
     return noisemaker::run_pass(noisemaker::historical_generated::bind_filter_corrupt_corrupt(bindings),
                                7U, 5U, 0.125f, 7.0f);
   }
-  return noisemaker::run_pass(noisemaker::generated::bind(fixture.key, bindings),
+  return noisemaker::run_pass(bind_fixture(fixture.key, bindings),
                               7U, 5U, 0.125f, 7.0f);
 }
 
@@ -1068,12 +1080,12 @@ TEST(typed_task11_each_distinct_signature_and_sampler_fails_closed) {
     noisemaker::glsl::Bindings missing;
     populate_task11_bindings(missing, fixture, input, tex, edges, grayscale, tint_hybrid,
                              media, transparent, item.uniform);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(item.key, missing), noisemaker::glsl::KernelBindingError);
+    REQUIRE_THROWS_AS(bind_fixture(item.key, missing), noisemaker::glsl::KernelBindingError);
     noisemaker::glsl::Bindings wrong;
     populate_task11_bindings(wrong, fixture, input, tex, edges, grayscale, tint_hybrid,
                              media, transparent);
     wrong.set_uniform(std::string(item.uniform), item.wrong);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(item.key, wrong), noisemaker::glsl::KernelBindingError);
+    REQUIRE_THROWS_AS(bind_fixture(item.key, wrong), noisemaker::glsl::KernelBindingError);
   }
   for (const SamplerFixture& item : samplers) {
     const Task11Case fixture{item.key, item.variant, "", "", {}};
@@ -1082,7 +1094,7 @@ TEST(typed_task11_each_distinct_signature_and_sampler_fails_closed) {
                              media, transparent, item.sampler);
     require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind(item.key, values);
+          return bind_fixture(item.key, values);
         },
         missing, item.sampler, item.key);
   }
@@ -1148,7 +1160,7 @@ void populate_task12_bindings(noisemaker::glsl::Bindings& bindings, const Task12
                       fixture.variant == "alphaNegative" ? -37.0f : 50.0f);
     uniform("refractAAmt", 43.0f); uniform("refractBAmt", 61.0f);
     uniform("refractADir", -137.0f); uniform("refractBDir", 211.0f);
-  } else if (fixture.key == "classicNoisedeck/composite:composite") {
+  } else if (fixture.key == "mixer/composite:composite") {
     texture("inputTex", constant_a); texture("tex", constant_b);
     std::int32_t mode = task12_number(fixture.variant, "mode");
     uniform("blendMode", mode); uniform("range", 1.0f); uniform("mixAmt", 63.0f);
@@ -1288,26 +1300,26 @@ TEST(typed_task12_all_one_hundred_twenty_external_oracles_are_exact_and_repeatab
     {"classicNoisedeck/coalesce:coalesce", "factorHalf", "175a02c6b6f312fe1e96e83046efac5df4caaacd09b0acc82d3c8d27c05d6528", "d31a5ee03d93287dc62c4b83b4f9fee5310a209faa0bfc53a642acebc9b1c092", {0x3f48c8c9U,0x3f42c2c3U,0x3e58d8d9U,0x3ea8a8a9U,0x3ed3d3d4U,0x3eefeff0U,0x3ef7f7f8U,0x3f7afafbU,0x3f29a9aaU,0x3f37b7b8U,0x3ee6e6e7U,0x3f028283U}},
     {"classicNoisedeck/coalesce:coalesce", "factorLow", "5e993773b3e0f57325c1cddbe366977e60f785d01be1938b4def671914170b39", "c3687230c83f7c1b144ee5ecb1cfc9db9f98d8b5dee7151b37e470ad1903a372", {0x3f48db6bU,0x3f42d41cU,0x3e58d123U,0x3ea8a8a9U,0x3ed44ab1U,0x3ef0643bU,0x3ef88dacU,0x3f7afafbU,0x3f29d037U,0x3f37d022U,0x3ee694a9U,0x3f028283U}},
     {"classicNoisedeck/coalesce:coalesce", "alphaNegative", "9711c8c238fb1ce6a92a904618d0a66d5bd28e8dbed3f7f0bec06c2e8544c173", "158ff2f84e964bab7ea5553ad33e9cfa47f0833844948bb6227d991247f913b8", {0x3f44451dU,0x3f3e8ecbU,0x3e5ab70fU,0x3ea8a8a9U,0x3d758617U,0x3dfaddf4U,0x3d1eabecU,0x3f7afafbU,0x3f12a1b1U,0x3f29219bU,0x3f0c047dU,0x3f028283U}},
-    {"classicNoisedeck/composite:composite", "mode0", "1c97ee807c26e716990d362cc0d80bf6ee69e0d1d5648617da5f71d0dd24adb4", "184fe3300052193070ee37ee5bc9901c499b29c378d665fe6c86a4bb788b0021", {0x3f246988U,0x3f4a4cdcU,0x3f1b203fU,0x3f26e979U,0x3f246988U,0x3f4a4cdcU,0x3f1b203fU,0x3f26e979U,0x3f246988U,0x3f4a4cdcU,0x3f1b203fU,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode1", "06b8dded3cb3f30524aacf8a8644808ee9d3142063030db2cbc195d0a2a99116", "4e419de20f12944324c0ad6ef9f7ef6ed7fef1936977905f0ed5e3c96f3b0f53", {0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode2", "45d6f828e4ea8e0b1870f11ecc5c6c7d2663a9eb01c8f058a4885afc48274ded", "095a9894b8b9368ed433e9afe2ab6233153eba1e1d35171ce73fa78ac1163e34", {0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode3", "c4e5526867dd5900e871968f69fbf817cd4e725ab2a3f41c4ae7415ff160a935", "83e8b74fb862d8d9d82bce1edaf28781f27dc2245c3170e11ca501c304cdaea8", {0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode4", "c4e5526867dd5900e871968f69fbf817cd4e725ab2a3f41c4ae7415ff160a935", "83e8b74fb862d8d9d82bce1edaf28781f27dc2245c3170e11ca501c304cdaea8", {0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode5", "f6bb7c19d94c08601d7515eb4fedf7a9a001851330a8390c55ddaad66f9ca89f", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e50d349U,0x3f192c38U,0x3dd7b26dU,0x3f26e979U,0x3e50d349U,0x3f192c38U,0x3dd7b26dU,0x3f26e979U,0x3e50d349U,0x3f192c38U,0x3dd7b26dU,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode6", "9268c15fb4ee01a292d0684b1a52c4ea676edb4c23ad34ec239746b8a074601c", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e4fcffbU,0x3f1947beU,0x3dd5f727U,0x3f26e979U,0x3e4fcffbU,0x3f1947beU,0x3dd5f727U,0x3f26e979U,0x3e4fcffbU,0x3f1947beU,0x3dd5f727U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode7", "a8ed2b07653714ca34e1582ecabf785a538044ebaf145aa81c486ee6925e155e", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e50e270U,0x3f192a9dU,0x3dd7cc55U,0x3f26e979U,0x3e50e270U,0x3f192a9dU,0x3dd7cc55U,0x3f26e979U,0x3e50e270U,0x3f192a9dU,0x3dd7cc55U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode8", "06b8dded3cb3f30524aacf8a8644808ee9d3142063030db2cbc195d0a2a99116", "4e419de20f12944324c0ad6ef9f7ef6ed7fef1936977905f0ed5e3c96f3b0f53", {0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode9", "06b8dded3cb3f30524aacf8a8644808ee9d3142063030db2cbc195d0a2a99116", "4e419de20f12944324c0ad6ef9f7ef6ed7fef1936977905f0ed5e3c96f3b0f53", {0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode10", "8ad251010e45694aa33d8b15cc373ec4ea939518fb0980d64565bd7d6192bfe5", "3d8ea2b6aea6301f4fc48637bff3288cfff2e8053f8d15aa471e607c2278b2c9", {0x3eec0f57U,0x3efa7357U,0x3ea67316U,0x3f26e979U,0x3eec0f57U,0x3efa7357U,0x3ea67316U,0x3f26e979U,0x3eec0f57U,0x3efa7357U,0x3ea67316U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode11", "1d32ab11e44c649af34b0c02b9cd12176cf2bb11cbdf0aedc11c0d94c949e066", "8e8641d593f9a3f217b366635070c8c11e2673b6b3286bc5d2f4fe3f0454016a", {0x3eed4249U,0x3ef9f105U,0x3ea77973U,0x3f26e979U,0x3eed4249U,0x3ef9f105U,0x3ea77973U,0x3f26e979U,0x3eed4249U,0x3ef9f105U,0x3ea77973U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode12", "f9a57fb222beb76f05b866c94460ad1ef19b24234b3e35cefba13f5877e6737c", "3d8ea2b6aea6301f4fc48637bff3288cfff2e8053f8d15aa471e607c2278b2c9", {0x3eecbceeU,0x3efa29a3U,0x3ea70776U,0x3f26e979U,0x3eecbceeU,0x3efa29a3U,0x3ea70776U,0x3f26e979U,0x3eecbceeU,0x3efa29a3U,0x3ea70776U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode13", "2b66470c3293f8b8353678bcb2de80526ee766c1b4a371582c598ffc93370943", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e515418U,0x3f191e8cU,0x3dd88ea0U,0x3f26e979U,0x3e515418U,0x3f191e8cU,0x3dd88ea0U,0x3f26e979U,0x3e515418U,0x3f191e8cU,0x3dd88ea0U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode14", "81f480969103a5beccbbc4bebf5be36d879ca79d77cec83bb8341c2e3be379d4", "49e4052901e2320afd0ed1313ce86b8320aeb36950009e15945185e47b5b0b31", {0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode15", "faf24b99534240f5903c0a1acd1c434d42e9078ef74bd588ba47c805fcd91aa1", "95fe0daf3fe4b585a15f7c2bd576b225fea408baafb54a8b40c500465ef81107", {0x00000000U,0x3f197dd3U,0x3f3e890dU,0x3f26e979U,0x00000000U,0x3f197dd3U,0x3f3e890dU,0x3f26e979U,0x00000000U,0x3f197dd3U,0x3f3e890dU,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode0Far", "c5682747a8aa283055f968e637ed58d2f474703fc81514ac1d3e555ab7069386", "679b80af8175ef1746d0c585ff6f011dd2bd7b636419ddb67b01a61c8b1f32a6", {0x3f4a4cdcU,0x3f4a4cdcU,0x3f4a4cdcU,0x3f26e979U,0x3f4a4cdcU,0x3f4a4cdcU,0x3f4a4cdcU,0x3f26e979U,0x3f4a4cdcU,0x3f4a4cdcU,0x3f4a4cdcU,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode1Far", "81f480969103a5beccbbc4bebf5be36d879ca79d77cec83bb8341c2e3be379d4", "49e4052901e2320afd0ed1313ce86b8320aeb36950009e15945185e47b5b0b31", {0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode2Near", "c4e5526867dd5900e871968f69fbf817cd4e725ab2a3f41c4ae7415ff160a935", "83e8b74fb862d8d9d82bce1edaf28781f27dc2245c3170e11ca501c304cdaea8", {0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U}},
-    {"classicNoisedeck/composite:composite", "mode2Far", "45d6f828e4ea8e0b1870f11ecc5c6c7d2663a9eb01c8f058a4885afc48274ded", "095a9894b8b9368ed433e9afe2ab6233153eba1e1d35171ce73fa78ac1163e34", {0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode0", "1c97ee807c26e716990d362cc0d80bf6ee69e0d1d5648617da5f71d0dd24adb4", "184fe3300052193070ee37ee5bc9901c499b29c378d665fe6c86a4bb788b0021", {0x3f246988U,0x3f4a4cdcU,0x3f1b203fU,0x3f26e979U,0x3f246988U,0x3f4a4cdcU,0x3f1b203fU,0x3f26e979U,0x3f246988U,0x3f4a4cdcU,0x3f1b203fU,0x3f26e979U}},
+    {"mixer/composite:composite", "mode1", "06b8dded3cb3f30524aacf8a8644808ee9d3142063030db2cbc195d0a2a99116", "4e419de20f12944324c0ad6ef9f7ef6ed7fef1936977905f0ed5e3c96f3b0f53", {0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode2", "45d6f828e4ea8e0b1870f11ecc5c6c7d2663a9eb01c8f058a4885afc48274ded", "095a9894b8b9368ed433e9afe2ab6233153eba1e1d35171ce73fa78ac1163e34", {0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode3", "c4e5526867dd5900e871968f69fbf817cd4e725ab2a3f41c4ae7415ff160a935", "83e8b74fb862d8d9d82bce1edaf28781f27dc2245c3170e11ca501c304cdaea8", {0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode4", "c4e5526867dd5900e871968f69fbf817cd4e725ab2a3f41c4ae7415ff160a935", "83e8b74fb862d8d9d82bce1edaf28781f27dc2245c3170e11ca501c304cdaea8", {0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode5", "f6bb7c19d94c08601d7515eb4fedf7a9a001851330a8390c55ddaad66f9ca89f", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e50d349U,0x3f192c38U,0x3dd7b26dU,0x3f26e979U,0x3e50d349U,0x3f192c38U,0x3dd7b26dU,0x3f26e979U,0x3e50d349U,0x3f192c38U,0x3dd7b26dU,0x3f26e979U}},
+    {"mixer/composite:composite", "mode6", "9268c15fb4ee01a292d0684b1a52c4ea676edb4c23ad34ec239746b8a074601c", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e4fcffbU,0x3f1947beU,0x3dd5f727U,0x3f26e979U,0x3e4fcffbU,0x3f1947beU,0x3dd5f727U,0x3f26e979U,0x3e4fcffbU,0x3f1947beU,0x3dd5f727U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode7", "a8ed2b07653714ca34e1582ecabf785a538044ebaf145aa81c486ee6925e155e", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e50e270U,0x3f192a9dU,0x3dd7cc55U,0x3f26e979U,0x3e50e270U,0x3f192a9dU,0x3dd7cc55U,0x3f26e979U,0x3e50e270U,0x3f192a9dU,0x3dd7cc55U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode8", "06b8dded3cb3f30524aacf8a8644808ee9d3142063030db2cbc195d0a2a99116", "4e419de20f12944324c0ad6ef9f7ef6ed7fef1936977905f0ed5e3c96f3b0f53", {0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode9", "06b8dded3cb3f30524aacf8a8644808ee9d3142063030db2cbc195d0a2a99116", "4e419de20f12944324c0ad6ef9f7ef6ed7fef1936977905f0ed5e3c96f3b0f53", {0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U,0x3f66e6e7U,0x3e9a9a9bU,0x3f33b3b4U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode10", "8ad251010e45694aa33d8b15cc373ec4ea939518fb0980d64565bd7d6192bfe5", "3d8ea2b6aea6301f4fc48637bff3288cfff2e8053f8d15aa471e607c2278b2c9", {0x3eec0f57U,0x3efa7357U,0x3ea67316U,0x3f26e979U,0x3eec0f57U,0x3efa7357U,0x3ea67316U,0x3f26e979U,0x3eec0f57U,0x3efa7357U,0x3ea67316U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode11", "1d32ab11e44c649af34b0c02b9cd12176cf2bb11cbdf0aedc11c0d94c949e066", "8e8641d593f9a3f217b366635070c8c11e2673b6b3286bc5d2f4fe3f0454016a", {0x3eed4249U,0x3ef9f105U,0x3ea77973U,0x3f26e979U,0x3eed4249U,0x3ef9f105U,0x3ea77973U,0x3f26e979U,0x3eed4249U,0x3ef9f105U,0x3ea77973U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode12", "f9a57fb222beb76f05b866c94460ad1ef19b24234b3e35cefba13f5877e6737c", "3d8ea2b6aea6301f4fc48637bff3288cfff2e8053f8d15aa471e607c2278b2c9", {0x3eecbceeU,0x3efa29a3U,0x3ea70776U,0x3f26e979U,0x3eecbceeU,0x3efa29a3U,0x3ea70776U,0x3f26e979U,0x3eecbceeU,0x3efa29a3U,0x3ea70776U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode13", "2b66470c3293f8b8353678bcb2de80526ee766c1b4a371582c598ffc93370943", "8f6df0b1523ef39e74988a6a477411b46a389f578ce724cbd93f246387571586", {0x3e515418U,0x3f191e8cU,0x3dd88ea0U,0x3f26e979U,0x3e515418U,0x3f191e8cU,0x3dd88ea0U,0x3f26e979U,0x3e515418U,0x3f191e8cU,0x3dd88ea0U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode14", "81f480969103a5beccbbc4bebf5be36d879ca79d77cec83bb8341c2e3be379d4", "49e4052901e2320afd0ed1313ce86b8320aeb36950009e15945185e47b5b0b31", {0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U}},
+    {"mixer/composite:composite", "mode15", "faf24b99534240f5903c0a1acd1c434d42e9078ef74bd588ba47c805fcd91aa1", "95fe0daf3fe4b585a15f7c2bd576b225fea408baafb54a8b40c500465ef81107", {0x00000000U,0x3f197dd3U,0x3f3e890dU,0x3f26e979U,0x00000000U,0x3f197dd3U,0x3f3e890dU,0x3f26e979U,0x00000000U,0x3f197dd3U,0x3f3e890dU,0x3f26e979U}},
+    {"mixer/composite:composite", "mode0Far", "c5682747a8aa283055f968e637ed58d2f474703fc81514ac1d3e555ab7069386", "679b80af8175ef1746d0c585ff6f011dd2bd7b636419ddb67b01a61c8b1f32a6", {0x3f4a4cdcU,0x3f4a4cdcU,0x3f4a4cdcU,0x3f26e979U,0x3f4a4cdcU,0x3f4a4cdcU,0x3f4a4cdcU,0x3f26e979U,0x3f4a4cdcU,0x3f4a4cdcU,0x3f4a4cdcU,0x3f26e979U}},
+    {"mixer/composite:composite", "mode1Far", "81f480969103a5beccbbc4bebf5be36d879ca79d77cec83bb8341c2e3be379d4", "49e4052901e2320afd0ed1313ce86b8320aeb36950009e15945185e47b5b0b31", {0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U,0x3f246988U,0x3ed31082U,0x3ef5bd6cU,0x3f26e979U}},
+    {"mixer/composite:composite", "mode2Near", "c4e5526867dd5900e871968f69fbf817cd4e725ab2a3f41c4ae7415ff160a935", "83e8b74fb862d8d9d82bce1edaf28781f27dc2245c3170e11ca501c304cdaea8", {0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U,0x3e4ccccdU,0x3f19999aU,0x3dd0d0d1U,0x3f26e979U}},
+    {"mixer/composite:composite", "mode2Far", "45d6f828e4ea8e0b1870f11ecc5c6c7d2663a9eb01c8f058a4885afc48274ded", "095a9894b8b9368ed433e9afe2ab6233153eba1e1d35171ce73fa78ac1163e34", {0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U,0x3eeb6124U,0x3efabd4dU,0x3ea5de31U,0x3f26e979U}},
     {"filter/hs:hs", "sector0", "23b828a89115e9673d5352bb2e3b531c3073e54c8667572579c04e8ac113d601", "724734ca08e9535d7894d7e471277daff7ba9444657c9ecef989274f311b84a7", {0x3f66e6d6U,0xc2785051U,0xc1569683U,0x3f31b1b2U,0x3f66e6d6U,0xc2785051U,0xc1569683U,0x3f31b1b2U,0x3f66e6d6U,0xc2785051U,0xc1569683U,0x3f31b1b2U}},
     {"filter/hs:hs", "sector60", "97ba221ba8c35588003fc8fa71fa869b2c84e8318caf8c9ca54e40946fdad34b", "724734ca08e9535d7894d7e471277daff7ba9444657c9ecef989274f311b84a7", {0x3f66e6d6U,0xc23f0f15U,0xc2785051U,0x3f31b1b2U,0x3f66e6d6U,0xc23f0f15U,0xc2785051U,0x3f31b1b2U,0x3f66e6d6U,0xc23f0f15U,0xc2785051U,0x3f31b1b2U}},
     {"filter/hs:hs", "sector120", "4ca720a4e2cadab0bf8f935693407e951381efbe27c43a259cc1e13583e77eeb", "0dec6ec68a855ff1eac848ab875b0a5bab6c3b1edb7de46a70fb6397a163906b", {0xc1569683U,0x3f66e6d6U,0xc2785051U,0x3f31b1b2U,0xc1569683U,0x3f66e6d6U,0xc2785051U,0x3f31b1b2U,0xc1569683U,0x3f66e6d6U,0xc2785051U,0x3f31b1b2U}},
@@ -1407,7 +1419,7 @@ TEST(typed_task12_each_distinct_signature_and_sampler_fails_closed) {
   struct UniformFixture { std::string_view key; std::string_view variant; std::string_view uniform; noisemaker::glsl::UniformValue wrong; };
   const std::array<UniformFixture, 13> uniforms{{
       {"classicNoisedeck/coalesce:coalesce", "blend0", "blendMode", 1.0f},
-      {"classicNoisedeck/composite:composite", "mode0", "inputColor", 1.0f},
+      {"mixer/composite:composite", "mode0", "inputColor", 1.0f},
       {"filter/hs:hs", "sector0", "rotation", std::int32_t{0}},
       {"filter/repeat:repeat", "wrap0", "wrap", 0.0f},
       {"filter/scale:scale", "wrap0", "scaleX", std::int32_t{1}},
@@ -1424,8 +1436,8 @@ TEST(typed_task12_each_distinct_signature_and_sampler_fails_closed) {
   constexpr std::array<SamplerFixture, 17> samplers{{
       {"classicNoisedeck/coalesce:coalesce", "blend0", "inputTex"},
       {"classicNoisedeck/coalesce:coalesce", "blend0", "tex"},
-      {"classicNoisedeck/composite:composite", "mode0", "inputTex"},
-      {"classicNoisedeck/composite:composite", "mode0", "tex"},
+      {"mixer/composite:composite", "mode0", "inputTex"},
+      {"mixer/composite:composite", "mode0", "tex"},
       {"filter/hs:hs", "sector0", "inputTex"},
       {"filter/repeat:repeat", "wrap0", "inputTex"},
       {"filter/scale:scale", "wrap0", "inputTex"},
@@ -1562,7 +1574,7 @@ void populate_task13_bindings(noisemaker::glsl::Bindings& bindings,
   noisemaker::glsl::Bindings bindings;
   populate_task13_bindings(bindings, fixture, tag1, tag23, tag37, luma,
                            stats_range, stats_flat, overlay, skip);
-  return noisemaker::run_pass(noisemaker::generated::bind(fixture.key, bindings),
+  return noisemaker::run_pass(bind_fixture(fixture.key, bindings),
                               9U, 7U, 0.375f, 7.0f);
 }
 
@@ -1671,12 +1683,12 @@ TEST(typed_task13_each_required_binding_fails_closed) {
     noisemaker::glsl::Bindings missing;
     populate_task13_bindings(missing, fixture, tag1, tag23, tag37, luma,
                              stats_range, stats_flat, overlay, item.uniform);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(item.key, missing), noisemaker::glsl::KernelBindingError);
+    REQUIRE_THROWS_AS(bind_fixture(item.key, missing), noisemaker::glsl::KernelBindingError);
     noisemaker::glsl::Bindings wrong;
     populate_task13_bindings(wrong, fixture, tag1, tag23, tag37, luma,
                              stats_range, stats_flat, overlay);
     wrong.set_uniform(std::string(item.uniform), item.wrong);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(item.key, wrong), noisemaker::glsl::KernelBindingError);
+    REQUIRE_THROWS_AS(bind_fixture(item.key, wrong), noisemaker::glsl::KernelBindingError);
   }
   for (const SamplerFixture& item : samplers) {
     const Task13Case fixture{item.key, item.variant, "", "", {}};
@@ -1685,7 +1697,7 @@ TEST(typed_task13_each_required_binding_fails_closed) {
                              stats_range, stats_flat, overlay, item.sampler);
     require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind(item.key, values);
+          return bind_fixture(item.key, values);
         },
         missing, item.sampler, item.key);
   }
@@ -2433,8 +2445,8 @@ constexpr std::array<Task15OracleCase, 38> kTask15OracleCases{{
      {0x3f16fabbU,0x3f4feaa5U,0x3d3a1b6eU,0x3ee66666U,0x3e4ccccdU,0x3ec55555U,0x3e3a2e8cU,0x3f59999aU,0x3f51eb85U,0x3f780000U,0x3ea2e8baU,0x3f19999aU}, std::int32_t{-1}, false},
     {"filter/lowPoly:lowPoly", "defaults", "43c45e40b8f770940d9989296dd41368a007ecd8ee034d328ccf25c3f07c3e9e", "36a4a1b0fa710f1ed0e24270052867b6ecad5b7ca3e43380769b6cdec9f278c3",
      {0x3f01b0c3U,0x3f329964U,0x3d1fdd71U,0x3ee66666U,0x3e9c8b32U,0x3eeb01e8U,0x3f639867U,0x3f733333U,0x3db77fa5U,0x3e5461f5U,0x3f6a9617U,0x3f4ccccdU}, std::int32_t{-1}, false},
-    {"filter/patchwork:patchwork", "defaults", "8283e14b801c4ba84b43bb894bbe76ac7dfe100f08d8e99b689a3ed2b5bf199b", "535bcf36616037e578dd181e2947159bfd5724dd221c51057b07af49372e19ba",
-     {0x3f0e462cU,0x3f43eda7U,0x3d2f605eU,0x3ee66666U,0x3e581416U,0x3ed493c2U,0x3e758b31U,0x3f59999aU,0x3f33e715U,0x3f548995U,0x3e8b9d30U,0x3f19999aU}, std::int32_t{-1}, false},
+    {"filter/patchwork:patchwork", "defaults", "e35378718fe0f569eb2a90a28c6d7e850c1f391832d4b143bc57e413c4442d5c", "3b38bb3ae040a43d26a41419befb823fc2a734ace777108f150d48ba8ea86a95",
+     {0x3f0e462cU,0x3f43eda7U,0x3d2f605eU,0x3ee66666U,0x3ec657d5U,0x3ec20b1eU,0x3eaa90b9U,0x3f733333U,0x3f1970d2U,0x3f47cae7U,0x3ebd2b40U,0x3f4ccccdU}, std::int32_t{-1}, false},
     {"filter/scatter:scatterSmooth", "defaults", "51a1bc27355d0f8f973fd7ba742e798c85e8ad952a262a8353b137d828dee124", "7af2e319b78f42ef180cb59272c39b58a58db94a10d761c22f2de047e40bf84a",
      {0x3f170a3dU,0x3f500000U,0x3d3a2e8cU,0x3ee66666U,0x3e4ccccdU,0x3ec55555U,0x3e3a2e8cU,0x3f59999aU,0x3f51eb85U,0x3f780000U,0x3ea2e8baU,0x3f19999aU}, std::int32_t{-1}, false},
     {"filter/strokes:stkPost", "defaults", "9c5de62be0ea11267af98db82bce047b319e9b3586c31f1ab5858880cbf6c24b", "e43b0b43ccd24d27e217b04e88a13f2e0d194dc8e10d08d87a3cd7c678d3228c",
@@ -3305,46 +3317,46 @@ struct Authority8ae8e2aTexture {
 
 // AUTHORITY_8AE8E2A_CASES_BEGIN
 constexpr std::array<Authority8ae8e2aCase, 30> kAuthority8ae8e2aCases{{
-    {"coalesce-blend0", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend0", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "d9b5b1d81aa71c1b56c9825d1db8b07d2643b1ae6f644b85a9390752437bb6fe",
      "a3b8ac14238de0bf7e2a169b35465d651b2c5f70423dada86445e415e28842fe"},
-    {"coalesce-blend2", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend2", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "0c85d41c33124e5fe5346891c07abb9fea731dc76dc2919d37a96934ceddcbfd",
      "8898594256e31e6c4027d9d63ce9f9b809b621af59c3d4e878df5483253f1a20"},
-    {"coalesce-blend3", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend3", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "92308069e42c4e0d91611866c8705f12fc6c47ecd9e36deba4074596f8a4a8c1",
      "344cea956c2efa108a38e6d27792fd0d215cf58f52db3eae863688cafbe9ec47"},
-    {"coalesce-blend7", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend7", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "1d205429e4914224adb855954cbfc118a6907c2ee52a6774fe32fb86f9eb9c15",
      "7c0c757ec0b7d30fb8b28b5dc13e6228bb8827f1a09c9bc2b80152861ec686a7"},
-    {"coalesce-blend10", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend10", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "f9fc2c7670140b2dd00b081772294ac4c819db7ad1f6fc9ae43ef9252441264c",
      "698ddc19057270dee9fa4b1fd6421b12220e9c8f383c7dd85e353933a705b24a"},
-    {"coalesce-blend15", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend15", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "e42fb3840ad0886f5ff968ed164b82200cef8c7bc4a82fd6343dd77bbcfd3342",
      "aa444cd03961e71af5a35bfd40afa658ab37ba61d608dc79ba82a4deac87058d"},
-    {"coalesce-blend100", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend100", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "b166e84e2a02e7fd8a28a87af73849d84454d40276c17b5e05f139d12a83db8f",
      "706393002296569ce58963ee1fa4a1244577b7e67a8c88da828f0e6c95742570"},
-    {"coalesce-blend1000", "classicNoisedeck/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"coalesce-blend1000", "mixer/coalesce:coalesce", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "1e66624c95d7a591017d7d4e0202f418705acbbc66231e01fb81c04762db3a5a",
      "57947ee9ce45411c2dd07819991bef25f3d656dbac21924a64cbedfbe7cc4007"},
-    {"refract-mode1-blend2-wrap1", "classicNoisedeck/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"refract-mode1-blend2-wrap1", "filter/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "5a50f1f7e976f0c87b16a12d5a774c5eaaef4077be440e757c2276f4173b9277",
      "d8620c2d9651841b2d70e4a3f7bdc60f0d3bfc3e14b3967f6ecd995476086d8d"},
-    {"refract-mode1-blend3-wrap0", "classicNoisedeck/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"refract-mode1-blend3-wrap0", "filter/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "f1a6c8ba18bfed027cbad31ae66220bc9205513f888c57dbd90e0263eece12d6",
      "35601fc9e63988f07083642b7fa629cd6f0f5f553ffbd2aeda557b4f751ad0ae"},
-    {"refract-mode1-blend7-wrap2", "classicNoisedeck/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"refract-mode1-blend7-wrap2", "filter/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "3da73f96bdbe11bad80014db9603af194e80992a92ae559f9a78045b6e1009bc",
      "0a97003d6dd9f00fed88361344f2732ffba1b4a0f0c1fd170e83ae343fb6c2d9"},
-    {"refract-mode1-blend15-wrap1", "classicNoisedeck/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"refract-mode1-blend15-wrap1", "filter/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "36680dd5071ad43c6166cdaf23cafdea7e0c389cf5a4fcbcd023cd68b55b0946",
      "d446f888ebe254bb9c9a0a7eb57f81e93da3f300dcd8cc0ee9cab479ede73f91"},
-    {"refract-mode0-blend2-wrap0", "classicNoisedeck/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"refract-mode0-blend2-wrap0", "filter/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "1da6a6203ea39f93f949a3beb00be23b6f1105a696b030702b381d355b62cff1",
      "7741630872c8743504f7eab26bd04ddd05ad0ed25a97d97fb5123e23637c2d83"},
-    {"refract-mode1-blend13-wrap1", "classicNoisedeck/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
+    {"refract-mode1-blend13-wrap1", "filter/refract:refract", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
      "a80c8a5eaac05b4557d3c0bd43d9ead32016a0ddc5958a490a039f33964917f3",
      "38592158917942fba4deadb3b3150355381c10e333c7c505e756f628b20d2ae8"},
     {"lens-shape0-mode0", "classicNoisedeck/lensDistortion:lensDistortion", 9U, 7U, 0x3ec00000U, 7, 7U, {-5.0f, 3.0f}, {17.0f, 13.0f},
@@ -4280,6 +4292,29 @@ struct Task22Case {
       noisemaker::uint_bits_to_float(0x3c888889U));
 }
 
+TEST(crt_current_and_edition_one_match_their_cpu_adapters) {
+  // CPU 38b5fe10, same input and bindings through crtFactory and legacyCrtFactory.
+  const auto input = task21_input(13U, 9U);
+  noisemaker::glsl::Bindings bindings;
+  bindings.set_texture("inputTex", input);
+  bindings.set_uniform("resolution", noisemaker::glsl::Vec2(13, 9));
+  bindings.set_uniform("tileOffset", noisemaker::glsl::Vec2(0, 0));
+  bindings.set_uniform("fullResolution", noisemaker::glsl::Vec2(13, 9));
+  bindings.set_uniform("renderScale", 1.0F);
+  bindings.set_uniform("alpha", 1.0F);
+  bindings.set_uniform("seed", std::int32_t{63});
+  bindings.set_uniform("time", 1.25F);
+  bindings.set_uniform("speed", 2.0F);
+  const auto current = noisemaker::run_pass(noisemaker::generated::bind("filter/crt:crt", bindings),
+                                             13U, 9U, 1.25F, 63.0F);
+  const auto legacy = noisemaker::run_pass(noisemaker::effects::bind_crt(bindings),
+                                            13U, 9U, 1.25F, 63.0F);
+  REQUIRE(hex(sha256(little_endian_float_bytes(legacy))) == "391805bde628b42879275190929e509b71beb1ee4f52ac1bb9932d29d5c06cc1");
+  REQUIRE(hex(sha256(legacy.to_rgba8())) == "614788da76794d926539f95876817a0197681faa93b25a6c8d47bf62e408c10b");
+  REQUIRE(hex(sha256(little_endian_float_bytes(current))) == "0fa249ea18ec3da1c0966ead0343cf1be142b0c54fc027b02f232479a626f967");
+  REQUIRE(hex(sha256(current.to_rgba8())) == "b470da3c9684589dd61090f81cd5f45d8918b81be50724851b757b219ca9b7fa");
+}
+
 TEST(typed_task22_crt_public_adapter_oracles_are_exact_repeatable_and_nonmutating) {
   const std::array<Task22Case, 11> fixtures{{
     {"alpha-zero-exact-copy-tiled", 13U, 9U, {0x40e00000U, 0x41300000U}, {0x42240000U, 0x41e80000U}, 0x3ec00000U, 0x00000000U, 0x40000000U, 37, 0x40000000U, "daa97cd0ed2558e4b8535a8eb0443bb9aecd825b805ae6ba16a69c632ed72687", "5c5880004ebaa8f69183c50af07a663bf27b04d63dae0bff24d6fc1d015a37d3", "daa97cd0ed2558e4b8535a8eb0443bb9aecd825b805ae6ba16a69c632ed72687", "5c5880004ebaa8f69183c50af07a663bf27b04d63dae0bff24d6fc1d015a37d3", {0U, 0U, 0x3e051eb8U, 0x3e755555U, 0x3d68ba2fU, 0xbe2aaaabU, 12U, 0U, 0x3e19999aU, 0x3dd55555U, 0x3f7a2e8cU, 0x3f800000U, 0U, 8U, 0x3f170a3dU, 0x3f500000U, 0x3d3a2e8cU, 0x3f2aaaabU, 12U, 8U, 0x3f1c28f6U, 0x3f2d5555U, 0x3f7745d1U, 0xbdaaaaabU, 6U, 4U, 0x3ebd70a4U, 0x3eeaaaabU, 0x3f02e8baU, 0x3f555555U, 1U, 1U, 0x3f1c28f6U, 0x3f02aaabU, 0x3f02e8baU, 0x3f555555U, 11U, 7U, 0x3e051eb8U, 0x3ed00000U, 0x3f02e8baU, 0x3f555555U}, 117U, 468U, 0U, 0U, 0U, 117U, 117U, 50U},
@@ -4645,23 +4680,22 @@ TEST(typed_flythrough3d_preserves_authority_mrt_outputs) {
 }
 
 // Both Physical branches, captured from the authority with
-// tests/fixtures/typed_slice_runtime_reference.mjs. The CPU pass binds
-// inputTex, which spawnColor() reads; the diffuse map is unbound.
-TEST(typed_physical_agent_reads_its_bound_input_texture) {
+// tests/fixtures/typed_slice_runtime_reference.mjs. With diffuse inactive,
+// the current particle color comes from the RGBA surface.
+TEST(typed_physical_agent_preserves_particle_color_without_diffuse) {
   const std::array<std::array<std::string_view, 2>, 8> hashes = {{
       {"6bd212b6fc82c237da31785d2b0fd3f5df656f43773139dba8b28a9c8e0fcac3", "7b81f9241951cdaa4e64a9574d9bd75017ddd74c8ba3a0a6a90f4c60e1a1e120"},
       {"e2f12d2cf4e51f9697483f6b611e570c24dd2e5e1d1d57ad1d3427c7b7b08f26", "c2534ecf83c71e0c5f192eacec428adbc0f3417b3b4847d7cf5fb04777042b6b"},
       {"71aab86faa2c77d3f56e0f1f5e7d20a834e8ad649953420677cce6083fc60b16", "c6cef49f90ad59b7f2267cb6769f2a445064092391c0a666c2651fcb37b93229"},
       {"5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5", "17b0761f87b081d5cf10757ccc89f12be355c70e2e29df288b65b30710dcbcd1"},
-      {"a21abdbae8268dcb440f1705bc149cff2ab65d892a80974a6742261fc893959c", "a432ddbc5913396b27d3065ddc047599e50cfa89162403b472c8ecc3d1ecf09e"},
-      {"ce14ceb7a6d37c52d3a35f0cbd772b73ff144d671beabf1f147942967d330dc8", "304eeff9fa4fa5633a4e121bd60a0eaac1a3e1c8ef1d9edb90e77eb0b4041d65"},
+      {"b08c58d28989fa59e397291924867dc18799b43429aa41b87a0042a65a8e8d1a", "7b2579e92a02d2783dd7393775c692943a03a3f8f4e566a1b79b54a3350086b3"},
+      {"7e8dd203dffcdca85237f67f3cfb794103f4b61122427b75592dfd3cd9c959a6", "304eeff9fa4fa5633a4e121bd60a0eaac1a3e1c8ef1d9edb90e77eb0b4041d65"},
       {"71aab86faa2c77d3f56e0f1f5e7d20a834e8ad649953420677cce6083fc60b16", "c6cef49f90ad59b7f2267cb6769f2a445064092391c0a666c2651fcb37b93229"},
       {"5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5", "17b0761f87b081d5cf10757ccc89f12be355c70e2e29df288b65b30710dcbcd1"}}};
   std::size_t capture = 0;
   for (const float alive : {0.0f, 1.0f}) {
-    noisemaker::Surface input(4U, 3U), xyz(4U, 3U), vel(4U, 3U), rgba(4U, 3U);
+    noisemaker::Surface xyz(4U, 3U), vel(4U, 3U), rgba(4U, 3U);
     noisemaker::Surface empty(1U, 1U), base_color(4U, 3U);
-    input.clear({0.2f, 0.3f, 0.4f, 1.0f});
     xyz.clear({0.25f, 0.75f, 0.125f, alive});
     vel.clear({0.05f, 0.025f, 0.01f, 0.375f});
     rgba.clear({0.2f, 0.4f, 0.6f, 1.0f});
@@ -4675,7 +4709,6 @@ TEST(typed_physical_agent_reads_its_bound_input_texture) {
     bindings.set_uniform("deviation", 0.2);
     bindings.set_uniform("wander", 0.4);
     bindings.set_uniform("diffuseActive", 0.0);
-    bindings.set_texture("inputTex", input);
     bindings.set_texture("xyzTex", xyz);
     bindings.set_texture("velTex", vel);
     bindings.set_texture("rgbaTex", rgba);
@@ -4685,7 +4718,10 @@ TEST(typed_physical_agent_reads_its_bound_input_texture) {
         noisemaker::generated::bind_points_physical_agent(bindings), 4U, 3U, 0.25f);
     REQUIRE(surfaces.size() == 4U);
     for (const auto& surface : surfaces) {
-      REQUIRE(hex(sha256(little_endian_float_bytes(surface))) == hashes[capture][0]);
+      const auto raw = hex(sha256(little_endian_float_bytes(surface)));
+      if (raw != hashes[capture][0]) {
+        throw std::runtime_error("Physical capture " + std::to_string(capture) + " float digest " + raw);
+      }
       REQUIRE(hex(sha256(surface.to_rgba8())) == hashes[capture][1]);
       ++capture;
     }
@@ -5030,8 +5066,11 @@ TEST(typed_halftone_runtime_modes_preserve_cpu_color_arity) {
     data[4U * i + 3U] = static_cast<float>(static_cast<double>(i % 5U + 1U) / 7.0);
   }
   const noisemaker::Surface input(width, height, data);
+  // The archived rotation uses a dot product. CPU 38b5fe10 uses the Metal multiply-add order.
   struct ArityCase {
     bool ink_alpha, paper_alpha;
+    std::array<std::string_view, 4> archived_f32;
+    std::array<std::string_view, 4> archived_rgba;
     std::array<std::string_view, 4> f32;
     std::array<std::string_view, 4> rgba;
   };
@@ -5044,6 +5083,14 @@ TEST(typed_halftone_runtime_modes_preserve_cpu_color_arity) {
        {"57e9b92289c9852a7bf777c263280b3a81df4b2c9ca7f2b1cb7a2abb91619ebd",
         "088767a2d1b399b6f1e80e67476b47c57e325dcec6f82e388f894110414c1cdc",
         "87acbd77c982406d224ff04c8587998be1de60052fb5a66540071eeddf37ed4f",
+        "150ad578c505e948ba392032ae9753cd1feece3780f6b62bf6f0c38883f3c6e9"},
+       {"a7e8592196b6560921d487b2680fb97fe83a502013ad9a783ae09d5efb0dd6f2",
+        "2e56fd33d2e8771976b26705b9705709152be515c779ff344d2be1d4d7317466",
+        "8ba9c803db3f51accf8e08e21523fdc69d9ecb4238b711abcf2e110e3f68aaa2",
+        "c4c3938999c8902aa00c26daa57a07944b86e59cdbd1e2ba85a396d66e590f28"},
+       {"84f8eae61959c0b5461fe6d45e99f861c4e1f06793a0eea39571f8a294d9815c",
+        "e67893b5682ec5a4c65f22b240549bf7778d95b9f5e5375853be14ca650217ca",
+        "117e1fa3ac86b98950522f2a94cf4ea6c0e856871368ae1a90df38a6f6a035f0",
         "150ad578c505e948ba392032ae9753cd1feece3780f6b62bf6f0c38883f3c6e9"}},
       {false, true,
        {"84488301bd129f23cc3113428b666bbaaf625ae7a0ee54b29e231b10254df19d",
@@ -5053,6 +5100,14 @@ TEST(typed_halftone_runtime_modes_preserve_cpu_color_arity) {
        {"57e9b92289c9852a7bf777c263280b3a81df4b2c9ca7f2b1cb7a2abb91619ebd",
         "088767a2d1b399b6f1e80e67476b47c57e325dcec6f82e388f894110414c1cdc",
         "87acbd77c982406d224ff04c8587998be1de60052fb5a66540071eeddf37ed4f",
+        "150ad578c505e948ba392032ae9753cd1feece3780f6b62bf6f0c38883f3c6e9"},
+       {"a7e8592196b6560921d487b2680fb97fe83a502013ad9a783ae09d5efb0dd6f2",
+        "2e56fd33d2e8771976b26705b9705709152be515c779ff344d2be1d4d7317466",
+        "8ba9c803db3f51accf8e08e21523fdc69d9ecb4238b711abcf2e110e3f68aaa2",
+        "c4c3938999c8902aa00c26daa57a07944b86e59cdbd1e2ba85a396d66e590f28"},
+       {"84f8eae61959c0b5461fe6d45e99f861c4e1f06793a0eea39571f8a294d9815c",
+        "e67893b5682ec5a4c65f22b240549bf7778d95b9f5e5375853be14ca650217ca",
+        "117e1fa3ac86b98950522f2a94cf4ea6c0e856871368ae1a90df38a6f6a035f0",
         "150ad578c505e948ba392032ae9753cd1feece3780f6b62bf6f0c38883f3c6e9"}},
       {true, false,
        {"84488301bd129f23cc3113428b666bbaaf625ae7a0ee54b29e231b10254df19d",
@@ -5062,6 +5117,14 @@ TEST(typed_halftone_runtime_modes_preserve_cpu_color_arity) {
        {"57e9b92289c9852a7bf777c263280b3a81df4b2c9ca7f2b1cb7a2abb91619ebd",
         "4626721916f71e92124197f676570b451f194bd4889b93d5c98b4791ea5304e3",
         "2c91d0f2e9b49ea345d4c241b27f55150ca8b7293d5d83e3d9a08e87736f8cb6",
+        "b2b4047ceafa6514114e176a05f6c3f5d65f44668901fecbe49c31182f1339e4"},
+       {"a7e8592196b6560921d487b2680fb97fe83a502013ad9a783ae09d5efb0dd6f2",
+        "4c4b4fcbe99fc4c1cf72a0ba62c9e202e5b69014164680816d6f4f99c30f5761",
+        "51ab5cfbf71e61c6b8c17423ae5a3fa9ad404815f42ee10b44c0ee125e44d9ff",
+        "792f309cd58c26983a8c834527ab098785bc5b5f7ff629bb865d28bb2522c124"},
+       {"84f8eae61959c0b5461fe6d45e99f861c4e1f06793a0eea39571f8a294d9815c",
+        "0fc7bd95cefc05cd5e97704a8967d553c597695f1423ff6b067e395a26332b77",
+        "b22e4b30de5957270dc98c6a77e0d28dc480f2deb36f1ce8913e2acbb0b337ec",
         "b2b4047ceafa6514114e176a05f6c3f5d65f44668901fecbe49c31182f1339e4"}},
       {true, true,
        {"84488301bd129f23cc3113428b666bbaaf625ae7a0ee54b29e231b10254df19d",
@@ -5071,6 +5134,14 @@ TEST(typed_halftone_runtime_modes_preserve_cpu_color_arity) {
        {"57e9b92289c9852a7bf777c263280b3a81df4b2c9ca7f2b1cb7a2abb91619ebd",
         "5661ef970534edeee9923b653270db2a6bfd3ab06aa6f11cd042fa264d7c0774",
         "0419413b275dd27719de5aea1516417222b48d43184ca360b80cb297187943fd",
+        "141e987386c8ca9397f89ef1fa58a199ebbf8c6fbec8ac6a79c1532b2035cf8c"},
+       {"a7e8592196b6560921d487b2680fb97fe83a502013ad9a783ae09d5efb0dd6f2",
+        "c7950c1c59cb1742be7bc6c92e7ecdb91e72ac0d6868f53026bc3644c40bfa18",
+        "3bd45faba15e5a70a2b5da2e3c090c91272fbcdef0d3d3e735a04abb41933997",
+        "9c79a676ae05d652c75b53b0196968616af58fcfb02bfb2bc13d96a9d5f39e7a"},
+       {"84f8eae61959c0b5461fe6d45e99f861c4e1f06793a0eea39571f8a294d9815c",
+        "81076cbd758807d140c0c6a8f8422871365a3cc1e716a5d3c782d0cfd8a9c2d6",
+        "de132902c8947aa2c6f3524635abd37f4da4e9b4d7f760b11d7aba0824f24897",
         "141e987386c8ca9397f89ef1fa58a199ebbf8c6fbec8ac6a79c1532b2035cf8c"}},
   }};
   for (const auto& item : cases) {
@@ -5099,6 +5170,11 @@ TEST(typed_halftone_runtime_modes_preserve_cpu_color_arity) {
         const auto image = noisemaker::run_pass(
             noisemaker::generated::bind_filter_halftone_halftone(bindings), width, height);
         const std::size_t index = mode == 0 ? 0U : static_cast<std::size_t>(pattern + 1);
+        const auto archived = noisemaker::run_pass(
+            noisemaker::historical_generated::bind_bundled("filter/halftone:halftone", bindings),
+            width, height);
+        REQUIRE(hex(sha256(little_endian_float_bytes(archived))) == item.archived_f32[index]);
+        REQUIRE(hex(sha256(archived.to_rgba8())) == item.archived_rgba[index]);
         REQUIRE(hex(sha256(little_endian_float_bytes(image))) == item.f32[index]);
         REQUIRE(hex(sha256(image.to_rgba8())) == item.rgba[index]);
       }
@@ -5492,7 +5568,7 @@ TEST(typed_caustic_runtime_noise_modes_match_current_cpu) {
     bindings.set_uniform("resolution", noisemaker::glsl::Vec2(8.0f, 8.0f));
     bindings.set_uniform("tileOffset", item.tile);
     bindings.set_uniform("fullResolution", item.full);
-    const auto kernel = noisemaker::generated::bind_classicNoisedeck_caustic_caustic(bindings);
+    const auto kernel = noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_caustic_caustic(bindings);
     const auto first = noisemaker::run_pass(kernel, 8U, 8U, item.time,
                                            static_cast<float>(item.seed));
     const auto second = noisemaker::run_pass(kernel, 8U, 8U, item.time,
@@ -5685,7 +5761,7 @@ TEST(typed_noise_cpu9f3_dynamic_enum_values_exact) {
       bindings.set_uniform("hueRange", (alternate ? static_cast<double>(static_cast<float>(100)) : static_cast<double>(static_cast<float>(25))));
       bindings.set_uniform("hueRotation", (alternate ? static_cast<double>(static_cast<float>(360)) : static_cast<double>(static_cast<float>(180))));
       bindings.set_uniform("wrap", true);
-      return noisemaker::run_pass(noisemaker::generated::bind_classicNoisedeck_noise_noise(bindings),
+      return noisemaker::run_pass(noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(bindings),
           static_cast<std::size_t>((alternate ? static_cast<double>(static_cast<float>(5)) : static_cast<double>(static_cast<float>(4)))), static_cast<std::size_t>((alternate ? static_cast<double>(static_cast<float>(4)) : static_cast<double>(static_cast<float>(5)))),
           static_cast<float>((alternate ? static_cast<double>(static_cast<float>(3.25)) : static_cast<double>(static_cast<float>(-2.5)))), static_cast<float>((alternate ? std::int32_t{100} : std::int32_t{37})));
     };
@@ -5748,7 +5824,7 @@ TEST(typed_moodscape_cpu9f3_dynamic_enum_values_exact) {
       bindings.set_uniform("intensity", (alternate ? static_cast<double>(static_cast<float>(-75)) : static_cast<double>(static_cast<float>(40))));
       bindings.set_uniform("ridges", (alternate ? true : false));
       bindings.set_uniform("wrap", (alternate ? false : true));
-      return noisemaker::run_pass(noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(bindings),
+      return noisemaker::run_pass(noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(bindings),
           static_cast<std::size_t>((alternate ? static_cast<double>(static_cast<float>(6)) : static_cast<double>(static_cast<float>(5)))), static_cast<std::size_t>((alternate ? static_cast<double>(static_cast<float>(5)) : static_cast<double>(static_cast<float>(4)))),
           static_cast<float>((alternate ? static_cast<double>(static_cast<float>(-1.5)) : static_cast<double>(static_cast<float>(2.75)))), static_cast<float>((alternate ? std::int32_t{7} : std::int32_t{91})));
     };

@@ -193,6 +193,10 @@ _LANDSCAPE = _Profile(
 )
 
 PROFILES: dict[str, _Profile] = {
+    "filter/cellRefract:cellRefract": _Profile(
+        "4e88b245fa7de60ebe5a2731d3c739ec21e127b0f67fb1b67e6f24c4a2e76b2f", 13424, _CELL_REFRACT.hoists),
+    "filter/kaleido:kaleido": _Profile(
+        "36479ec59c6869fcdfeb7284fde57988e4b1e111866b3108c410ee96af5bf547", 26623, _KALEIDO.hoists),
     "classicNoisedeck/cellRefract:cellRefract": _CELL_REFRACT,
     "classicNoisedeck/kaleido:kaleido": _KALEIDO,
     "classicNoisedeck/noise:noise": _NOISE,
@@ -252,6 +256,10 @@ def transform_source(source: str, program_key: str) -> str:
     if (program_key == "classicNoisedeck/noise:noise"
             and hashlib.sha256(raw).hexdigest() == '276b5ca70973c57057adb389d8cb49946a0bdedb4486ffafbaa8e8e876d14a9a'):
         profile = _Profile('276b5ca70973c57057adb389d8cb49946a0bdedb4486ffafbaa8e8e876d14a9a', 32519, _NOISE.hoists)
+    if (program_key == "filter/halftone:halftone" and
+            hashlib.sha256(raw).hexdigest() == "e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369"):
+        profile = _Profile("e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369",
+                           9272, _HALFTONE.hoists)
     if len(raw) != profile.raw_bytes or hashlib.sha256(raw).hexdigest() != profile.raw_sha256:
         raise HoistError(f"{program_key}: pinned source hash mismatch for dynamic-define hoist")
     lines = source.split("\n")

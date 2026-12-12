@@ -100,6 +100,12 @@ double wrap01(double value) noexcept {
   return std::fmod(modded + 1.0, 1.0);
 }
 
+double iteration_time(double time, double remaining, bool legacy) noexcept {
+  if (legacy) return wrap01(time - remaining * kIterationDeltaTime);
+  const double index = std::floor(time * kStepsPerLoop + 1e-6) - remaining;
+  return std::fmod(std::fmod(index, kStepsPerLoop) + kStepsPerLoop, kStepsPerLoop) / kStepsPerLoop;
+}
+
 ResolvedIterationCount resolve_iteration_count(
     const PlanValue* iteration_count_value) noexcept {
   ResolvedIterationCount result;
@@ -115,10 +121,28 @@ ResolvedIterationCount resolve_iteration_count(
 }
 
 std::vector<IterationGroup> compute_iteration_groups(
-    const ExecutionPlan& plan, const ExecutionChain& chain) {
+    const ExecutionPlan& plan, const ExecutionChain& chain,
+    const std::function<bool(const EffectStep&)>& positive_count) {
   std::vector<IterationGroup> groups;
   std::optional<IterationGroup> open_group;
   std::optional<IterationGroup> open_loop;
+  const bool legacy = is_legacy_1x_edition(plan);
+  const auto has_iterations = [&](const EffectStep& step) {
+    if (positive_count) return positive_count(step);
+    const auto* count = parameter_of(step, "iterationCount");
+    return count != nullptr && count->kind == PlanValue::Kind::number && count->number > 0.0;
+  };
+  // Replay an adjacent animated source at each tick. A zero-step bypass
+  // still needs the ordinary, independently rendered input.
+  const auto include_animated_input = [&](IterationGroup& group) {
+    if (groups.empty() || groups.back().iterated || groups.back().step_indices.size() != 1U) return;
+    const auto index = groups.back().step_indices.front();
+    const auto* previous = std::get_if<EffectStep>(&chain.steps[index]);
+    if (!previous || !is_animated_image_generator(plan, *previous)) return;
+    if (!has_iterations(std::get<EffectStep>(chain.steps[group.step_indices.front()]))) return;
+    groups.pop_back();
+    group.step_indices.insert(group.step_indices.begin(), index);
+  };
 
   const auto close_open_group = [&]() {
     if (!open_group.has_value()) return;
@@ -148,6 +172,7 @@ std::vector<IterationGroup> compute_iteration_groups(
       }
       open_loop->step_indices.push_back(index);
       if (loop_role_is(definition, "end")) {
+        if (!legacy) include_animated_input(*open_loop);
         groups.push_back(*open_loop);
         open_loop.reset();
       }
@@ -181,23 +206,8 @@ std::vector<IterationGroup> compute_iteration_groups(
     // whatever's open and opens a brand-new particle group it owns.
     if (declares_xyz(definition)) {
       close_open_group();
-      // The authority renders the whole chain every frame, and pointsEmit
-      // colors each agent it spawns from its input at that frame's time, so
-      // an animated image generator that feeds the group re-runs with it,
-      // once per iteration (CPU 7f47340).
-      const auto* emit_count = parameter_of(effect_step, "iterationCount");
-      if (emit_count != nullptr && emit_count->kind == PlanValue::Kind::number &&
-          emit_count->number > 0.0 && !groups.empty() &&
-          groups.back().step_indices.size() == 1U && !groups.back().iterated) {
-        const auto previous_index = groups.back().step_indices.front();
-        const auto* previous = std::get_if<EffectStep>(&chain.steps[previous_index]);
-        if (previous != nullptr && is_animated_image_generator(plan, *previous)) {
-          groups.pop_back();
-          open_group = IterationGroup{{previous_index, index}, definition.iterated, false};
-          continue;
-        }
-      }
       open_group = IterationGroup{{index}, definition.iterated, false};
+      include_animated_input(*open_group);
       continue;
     }
     // iteration.js:95-97 -- while a particle group is open, a step joins it
@@ -207,9 +217,8 @@ std::vector<IterationGroup> compute_iteration_groups(
       continue;
     }
     // CPU 5fd2194 re-runs animated noise3d before each positive flow3d tick.
-    const auto* count = parameter_of(effect_step, "iterationCount");
     if (!open_group.has_value() && definition.id == "filter3d/flow3d" &&
-        count != nullptr && count->kind == PlanValue::Kind::number && count->number > 0.0 &&
+        has_iterations(effect_step) &&
         !groups.empty() && groups.back().step_indices.size() == 1U) {
       const auto previous_index = groups.back().step_indices.front();
       const auto* previous = std::get_if<EffectStep>(&chain.steps[previous_index]);
@@ -221,10 +230,10 @@ std::vector<IterationGroup> compute_iteration_groups(
         }
       }
     }
-    // iteration.js:99-100 -- otherwise: close whatever's open, start this
-    // step's own single-step group (iterated iff its own definition is).
     close_open_group();
-    groups.push_back(IterationGroup{{index}, definition.iterated, false});
+    IterationGroup group{{index}, definition.iterated, false};
+    if (!legacy && group.iterated && definition.domain == "image") include_animated_input(group);
+    groups.push_back(std::move(group));
   }
 
   // iteration.js:102 -- an unmatched loopBegin throws at end-of-chain, not

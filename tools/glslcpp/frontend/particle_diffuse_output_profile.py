@@ -20,6 +20,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 
+from .particle_stage_pins import current_stage
+
 from .typed_ir import TypedExpression, TypedProgram, TypedStatement
 
 
@@ -88,6 +90,9 @@ def authenticate_particle_diffuse_outputs(
     if pin is None:
         raise _fail(f"program key {program.key} is not an admitted carrier")
     expected_hash, expected_spans = pin
+    current = current_stage(program.key, source_hash)
+    if current is not None:
+        expected_hash, expected_spans = current["raw_sha256"], current["diffuse_spans"]
     if (source_hash != expected_hash
             or hashlib.sha256(program.raw_source.encode("utf-8")).hexdigest() != expected_hash
             or program.preprocessor_defines or program.body_status != "analyzed"):

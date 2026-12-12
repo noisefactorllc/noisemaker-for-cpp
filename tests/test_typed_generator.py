@@ -172,43 +172,38 @@ class ClassicNoiseIntegrationTests(unittest.TestCase):
         "REFRACT_MODE": 2,
     }
 
-    def test_classic_noise_is_the_exact_live_row_211(self) -> None:
+    def test_classic_noise_is_exact_in_the_bundled_edition_only(self) -> None:
         import hashlib
         from tools.glslcpp import generate_typed_slice
 
         spec = generate_typed_slice.load_slice(REPOSITORY)
         keys = [item["program_key"] for item in spec["programs"]]
         self.assertEqual(corpus_census.typed_count(), len(keys))
-        self.assertEqual(corpus_census.ordinal(self.KEY), keys.index(self.KEY))
+        self.assertNotIn(self.KEY, keys)
         self.assertEqual(
             corpus_census.typed_key_sha256(),
             hashlib.sha256(("\n".join(keys) + "\n").encode()).hexdigest())
-        self.assertEqual(
-            {"defines": self.DEFINES,
-             "noise_frontend_profile": self.PROFILE,
-             "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-             "program_key": self.KEY,
-             "runtime_define_profile": "runtime-defines-generic-v1"},
-            spec["programs"][keys.index(self.KEY)])
-
-        manifest = json.loads(
-            (REPOSITORY / "src/typed_generated/typed_manifest.json").read_text())
-        row = next(item for item in manifest["programs"]
-                   if item["program_key"] == self.KEY)
+        historical = corpus_census.without_expansion(spec)
+        row = next(item for item in historical["programs"] if item["program_key"] == self.KEY)
         self.assertEqual(self.DEFINES, row["defines"])
         self.assertEqual(self.PROFILE, row["noise_frontend_profile"])
         self.assertNotIn("runtime_loop_bound_profile", row)
-        self.assertEqual("bind_classicNoisedeck_noise_noise", row["factory"])
-        self.assertEqual(corpus_census.typed_count(), len(manifest["programs"]))
 
+        manifest = json.loads(
+            (REPOSITORY / "src/typed_generated/typed_manifest.json").read_text())
+        self.assertEqual(corpus_census.typed_count(), len(manifest["programs"]))
+        self.assertNotIn(self.KEY, [item["program_key"] for item in manifest["programs"]])
         generated = (REPOSITORY / "src/typed_generated/typed_slice.cpp").read_text()
-        self.assertEqual(1, generated.count("// Typed IR program: " + self.KEY))
-        start = generated.index("// Typed IR program: " + self.KEY)
-        end = generated.index("// Typed IR program:", start + 1)
-        self.assertIn(f"namespace typed_{keys.index(self.KEY)} {{", generated[start:end])
+        self.assertNotIn("// Typed IR program: " + self.KEY, generated)
         catalog = (REPOSITORY / "include/noisemaker/generated/catalog.hpp").read_text()
         self.assertEqual(corpus_census.catalog_row_count(), catalog.count("[[nodiscard]] BoundKernel bind_"))
-        self.assertEqual(1, catalog.count("bind_classicNoisedeck_noise_noise"))
+        self.assertNotIn("bind_classicNoisedeck_noise_noise", catalog)
+
+        legacy = (REPOSITORY / "src/legacy_1x/v1_5_46_kernels.cpp").read_text()
+        self.assertEqual(1, legacy.count("// Typed IR program: " + self.KEY))
+        route, = (line for line in legacy.splitlines() if line.startswith('    {"' + self.KEY + '",'))
+        self.assertIn('"bind_classicNoisedeck_noise_noise"', route)
+        self.assertIn('"runtime-int", "' + ";".join(f"{k}={v}" for k, v in self.DEFINES.items()) + '"', route)
 
 
 class JuliaGeneratorIntegrationTests(unittest.TestCase):
@@ -733,16 +728,14 @@ class TypedGeneratorTests(unittest.TestCase):
         generated = (REPOSITORY / "src/typed_generated/typed_slice.cpp").read_text()
         contracts = (
             ("classicNoisedeck/lensDistortion:lensDistortion",
-             "classicNoisedeck/moodscape:moodscape",
              ["_distance", "hsv2rgb", "hsv2rgb2", "map", "rgb2hsv",
               "rgb2hsv2", "saturate"], 0),
             ("filter/prismaticAberration:prismaticAberration",
-             "filter/reindex:nmReindexApply",
              ["hsv2rgb", "map", "rgb2hsv", "saturate"], 1),
         )
-        for key, next_key, helpers, texture_sizes in contracts:
+        for key, helpers, texture_sizes in contracts:
             begin = generated.index(f"// Typed IR program: {key}")
-            finish = generated.index(f"// Typed IR program: {next_key}", begin)
+            finish = generated.index("// Typed IR program: ", begin + 1)
             block = generated[begin:finish]
             pixel = block[block.index("void pixel("):
                           block.index("}  // namespace")]
@@ -3682,7 +3675,7 @@ and item["program_key"] != "filter/wobble:wobble"
 
     def test_refract_fixed_array_parameter_validates_and_emits_only_exact_owned_sites(self) -> None:
         import dataclasses
-        from tools.glslcpp import check_corpus, generate_typed_slice
+        from tools.glslcpp import generate_typed_slice
         from tools.glslcpp.emit_typed_cpp import TypedEmissionError, render_typed_cpp
         from tools.glslcpp.frontend import parse_program
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
@@ -3690,7 +3683,7 @@ and item["program_key"] != "filter/wobble:wobble"
         )
         from tools.glslcpp.frontend.semantic import analyze_program
 
-        root = check_corpus._corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = json.loads((root / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == "classicNoisedeck/refract:refract")
@@ -3761,7 +3754,7 @@ and item["program_key"] != "filter/wobble:wobble"
     def test_refract_fixed_array_parameter_rejects_structural_and_forged_proof_mutations_at_both_boundaries(self) -> None:
         import dataclasses
         import hashlib
-        from tools.glslcpp import check_corpus, generate_typed_slice
+        from tools.glslcpp import generate_typed_slice
         from tools.glslcpp.emit_typed_cpp import TypedEmissionError, render_typed_cpp
         from tools.glslcpp.frontend import parse_program
         from tools.glslcpp.frontend import fixed_array_in_parameter_proof as proof_module
@@ -3778,7 +3771,7 @@ and item["program_key"] != "filter/wobble:wobble"
             UniformBlock,
         )
 
-        root = check_corpus._corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = json.loads((root / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == "classicNoisedeck/refract:refract")
@@ -4862,10 +4855,10 @@ and item["program_key"] != "filter/wobble:wobble"
         from tools.glslcpp.frontend.semantic import analyze_program
         from tools.glslcpp.frontend.semantic_types import FLOAT, array, struct, vector
 
-        root = check_corpus._corpus_root(REPOSITORY)
-        manifest = json.loads((root / "manifest.json").read_text())
-
         def corpus_program(key):
+            root = (corpus_census.RETAINED_CORPUS if key == "classicNoisedeck/refract:refract"
+                    else check_corpus._corpus_root(REPOSITORY))
+            manifest = json.loads((root / "manifest.json").read_text())
             entry = next(item for item in manifest["programs"]
                          if item["program_key"] == key)
             raw = (root / entry["source"]).read_text()
@@ -4979,7 +4972,6 @@ and item["program_key"] != "filter/wobble:wobble"
         import dataclasses
         import hashlib
         import unittest.mock
-        from tools.glslcpp import check_corpus
         from tools.glslcpp.frontend import parse_program
         from tools.glslcpp.frontend import fixed_array_in_parameter_proof as proof_module
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
@@ -4991,7 +4983,7 @@ and item["program_key"] != "filter/wobble:wobble"
         from tools.glslcpp.frontend.typed_ir import PreprocessorDefine
 
         key = "classicNoisedeck/cellRefract:cellRefract"
-        root = check_corpus._corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = json.loads((root / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == key)
@@ -5489,21 +5481,21 @@ and item["program_key"] != "filter/wobble:wobble"
             else:
                 with self.subTest(key=key):
                     self.assertNotIn(key, (
-                        "classicNoisedeck/refract:refract",
-                        "classicNoisedeck/cellRefract:cellRefract",
+                        "filter/refract:refract",
+                        "filter/cellRefract:cellRefract",
                         # kaleido joined the convolve family at row 187
                         # (`kaleido-convolve-v1`); it is the named accepted
                         # witness for this census's move from two keys to
                         # three (kaleido-design §4.4.1).
-                        "classicNoisedeck/kaleido:kaleido",
+                        "filter/kaleido:kaleido",
                         # Effects is the fourth convolve witness. Its current
                         # source requires the exact runtime Kernel9 proof.
                         "classicNoisedeck/effects:effects"))
         self.assertEqual(
-            ("classicNoisedeck/cellRefract:cellRefract",
-             "classicNoisedeck/effects:effects",
-             "classicNoisedeck/kaleido:kaleido",
-             "classicNoisedeck/refract:refract"),
+            ("classicNoisedeck/effects:effects",
+             "filter/cellRefract:cellRefract",
+             "filter/kaleido:kaleido",
+             "filter/refract:refract"),
             tuple(sorted(attached)))
 
 
@@ -5904,7 +5896,7 @@ and item["program_key"] != "filter/wobble:wobble"
 
         root = check_corpus._corpus_root(REPOSITORY)
         manifest = json.loads((root / "manifest.json").read_text())
-        for key in ("classicNoisedeck/refract:refract",
+        for key in ("filter/refract:refract",
                     "synth/sacredGeometry:sacredGeometry"):
             entry = next(item for item in manifest["programs"]
                          if item["program_key"] == key)
@@ -6375,7 +6367,7 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertEqual(expected, actual)
         self.assertIn(b"bind_filter_sharpen_sharpen", expected)
         self.assertIn(b"bind_filter_sobel_sobel", expected)
-        self.assertIn(b"bind_classicNoisedeck_refract_refract", expected)
+        self.assertIn(b"bind_filter_refract_refract", expected)
         self.assertIn(b"bind_filter_glyphMap_glyphMap", expected)
 
     def test_task11_language_frontier_is_schema_locked_and_fail_closed(self) -> None:
@@ -7140,12 +7132,12 @@ and item["program_key"] != "filter/wobble:wobble"
     def test_refract_vector_conditional_keep_transform_is_exact_and_source_locked(self) -> None:
         import dataclasses
         import hashlib
-        from tools.glslcpp import check_corpus, generate_typed_slice
+        from tools.glslcpp import generate_typed_slice
         from tools.glslcpp.frontend import parse_program
         from tools.glslcpp.frontend.semantic import analyze_program
 
         key = "classicNoisedeck/refract:refract"
-        root = check_corpus._corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = json.loads((root / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == key)
@@ -8053,12 +8045,10 @@ and item["program_key"] != "filter/wobble:wobble"
         for program in manifest["programs"]:
             self.assertEqual("typed_slice.cpp", program["output"])
             self.assertEqual(manifest["typed_slice_sha256"], program["output_sha256"])
-        # The frozen define census below is the pre-expansion corpus's; every
-        # corpus-expansion row carries exactly its effect's metadata defaults
-        # (generate_typed_slice.generate_outputs enforces that equality).
+        # The live authority projects every effect. Check every declared define.
         defined = {program["program_key"]: (program["define_contract"], program["defines"])
                    for program in manifest["programs"]
-                   if program["defines"] and program["program_key"] not in corpus_census.expansion_keys()}
+                   if program["defines"]}
         smooth = next(program for program in manifest["programs"]
                       if program["program_key"] == "filter/smooth:smoothEdge")
         self.assertEqual("smooth-edge-luma-weights-v1",
@@ -8084,12 +8074,6 @@ and item["program_key"] != "filter/wobble:wobble"
                       if program["program_key"] == "filter/emboss:emboss")
         self.assertEqual("emboss-color-style-v1",
                          emboss["emboss_color_style_profile"])
-        shapes3d = next(program for program in manifest["programs"]
-                        if program["program_key"] ==
-                        "classicNoisedeck/shapes3d:shapes3d")
-        self.assertEqual(
-            ("runtime-int", {"BLEND_MODE": 10, "SHAPE_A": 30, "SHAPE_B": 10}),
-            (shapes3d["define_contract"], shapes3d["defines"]))
         shape_mixer = next(
             program for program in manifest["programs"]
             if program["program_key"] ==
@@ -8103,29 +8087,21 @@ and item["program_key"] != "filter/wobble:wobble"
                 "default-only", {"COLOR_SCHEME": 20, "FORMULA": 0,
                                  "INTERP": 0, "MASK_COLOR_SCHEME": 1,
                                  "MASK_FORMULA": 10, "MODE": 1}),
-            "classicNoisedeck/caustic:caustic": (
-                "runtime-int", {"NOISE_TYPE": 10}),
-            "classicNoisedeck/cellRefract:cellRefract": (
+            "filter/cellRefract:cellRefract": (
                 "runtime-int", {"KERNEL": 0, "SHAPE": 1}),
-            "classicNoisedeck/kaleido:kaleido": (
+            "filter/kaleido:kaleido": (
                 "runtime-int", {"DIRECTION": 2, "KERNEL": 0,
                                  "LOOP_OFFSET": 10, "METRIC": 0}),
             "classicNoisedeck/effects:effects": (
                 "runtime-int", {"EFFECT": 0, "FLIP": 0}),
-            "classicNoisedeck/moodscape:moodscape": (
-                "runtime-int", {"COLOR_MODE": 2, "NOISE_TYPE": 10}),
-            "classicNoisedeck/noise:noise": (
-                "runtime-int", {"COLOR_MODE": 6, "LOOP_OFFSET": 300,
-                                  "METRIC": 0, "NOISE_TYPE": 10,
-                                  "REFRACT_MODE": 2}),
             "filter/emboss:emboss": (
                 "runtime-int", {"STYLE": 0}),
             "filter/median:median": (
                 "default-only", {"RADIUS": 2}),
             "classicNoisedeck/shapeMixer:shapeMixer": (
                 "runtime-int", {"LOOP_OFFSET": 10}),
-            "classicNoisedeck/shapes:shapes": (
-                "runtime-int", {"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30}),
+            "classicNoisedeck/shapes3d:shapes3d": (
+                "runtime-int", {"BLEND_MODE": 10, "SHAPE_A": 30, "SHAPE_B": 10}),
             "synth/shape:shape": (
                 "runtime-int", {"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30}),
             "filter/extrude:extrude": (
@@ -8160,8 +8136,20 @@ and item["program_key"] != "filter/wobble:wobble"
             "filter/texture:texture": ("runtime-int", {"MODE": 3}),
             "filter/wind:wind": ("runtime-int", {"METHOD": 1}),
             "filter/hatch:hatch": ("runtime-int", {"MODE": 0}),
+            "filter3d/flow3d:agent": ("runtime-int", {"BEHAVIOR": 1}),
+            "filter3d/flow3d:blend": ("none", {"BEHAVIOR": 1}),
+            "filter3d/flow3d:copy": ("none", {"BEHAVIOR": 1}),
+            "filter3d/flow3d:diffuse": ("none", {"BEHAVIOR": 1}),
+            "render/pointsBillboardRender:depthKeys": ("runtime-int", {"VIEW_MODE": 1}),
+            "render/render3d:render3d": ("runtime-int", {"FILTERING": 0, "INVERT": False}),
+            "render/renderCubemap3d:renderCubemap3d": (
+                "runtime-int", {"FILTERING": 0, "INVERT": False}),
+            "render/renderLandscape3d:landscape": (
+                "runtime-int", {"FILTERING": 1, "VIEW_MODE": 1}),
+            "synth3d/noise3d:precompute": (
+                "runtime-int", {"COLOR_MODE": 0, "OCTAVES": 1, "RIDGES": False}),
             "synth/noise:noise": (
-                "runtime-int", {"LOOP_OFFSET": 300, "NOISE_TYPE": 10}),
+                "runtime-int", {"COLOR_MODE": 1, "LOOP_OFFSET": 300, "NOISE_TYPE": 10}),
             "synth/perlin:perlin": ("runtime-int", {"DIMENSIONS": 2}),
         }, defined)
         transformed = {program["program_key"]: program["compatibility_transform"]
@@ -9629,6 +9617,9 @@ and item["program_key"] != "filter/wobble:wobble"
         reject(numeric="source-double")
 
         effect = copy.deepcopy(metadata["effects"]["filter/degauss"])
+        effect["params"]["displacement"]["step"] = 0.001
+        reject(effect=effect)
+        effect = copy.deepcopy(metadata["effects"]["filter/degauss"])
         effect["params"]["displacement"]["default"] = 0.125
         reject(effect=effect)
         effect = copy.deepcopy(metadata["effects"]["filter/degauss"])
@@ -10529,6 +10520,10 @@ and item["program_key"] != "filter/wobble:wobble"
             with self.subTest(defines=defines, transform=transform, numeric=numeric), \
                     self.assertRaises(generate_typed_slice.GeneratorError):
                 validate(defines=defines, transform=transform, numeric=numeric)
+        effect = copy.deepcopy(metadata["effects"]["filter/crt"])
+        effect["params"]["alpha"]["step"] = 0.01
+        with self.assertRaisesRegex(generate_typed_slice.GeneratorError, "metadata effect"):
+            validate(effect=effect)
         effect = copy.deepcopy(metadata["effects"]["filter/crt"])
         effect["params"]["alpha"]["default"] = 0.25
         with self.assertRaises(generate_typed_slice.GeneratorError):
@@ -11780,8 +11775,12 @@ synth/subdivide:subdivide""".splitlines())
                                  current_rows[item["program_key"]]["runtime_define_profile"])
                 item["runtime_define_profile"] = "runtime-defines-generic-v1"
             if item["program_key"] in generate_typed_slice.PRNG_BOOLEAN_MIX_SELECT_KEYS:
-                self.assertEqual("prng-boolean-mix-select-v1",
-                                 current_rows[item["program_key"]]["prng_boolean_mix_select_profile"])
+                if item["program_key"] == "classicNoisedeck/splat:splat":
+                    self.assertNotIn(item["program_key"], current_rows)
+                    self.assertEqual({}, corpus_census.retained_defaults(item["program_key"]))
+                else:
+                    self.assertEqual("prng-boolean-mix-select-v1",
+                                     current_rows[item["program_key"]]["prng_boolean_mix_select_profile"])
                 item["prng_boolean_mix_select_profile"] = "prng-boolean-mix-select-v1"
             # Craquelure gained its scalar uint right-shift carrier with the
             # 6f98d26a corpus; the historical projection removes it.
@@ -20335,10 +20334,10 @@ class MutableGlobalFrameIntegrationTests(unittest.TestCase):
                          tuple(keys[self.ORDINAL - 1:self.ORDINAL + 2]))
         self.assertEqual(self.ROW, spec["programs"][self.ORDINAL])
 
-        # Carrier censuses. The XOR carrier gains a sixth member; the frame
-        # carrier has exactly two (Shape and Noise).
-        self.assertEqual(6, sum("scalar_uint_xor_profile" in item
-                                for item in spec["programs"]))
+        self.assertEqual(
+            ["classicNoisedeck/shapeMixer:shapeMixer", "filter/grain:grain",
+             "synth/noise:noise", self.KEY],
+            [item["program_key"] for item in spec["programs"] if "scalar_uint_xor_profile" in item])
         self.assertEqual(["synth/noise:noise", self.KEY],
                          [item["program_key"] for item in spec["programs"]
                           if "mutable_global_frame_profile" in item])
@@ -22201,7 +22200,9 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
 
     KEY = "classicNoisedeck/cellRefract:cellRefract"
     PROFILE = "mutable-global-nine-array-cellrefract-v1"
-    ORDINAL = corpus_census.ordinal(KEY)  # live sorted ordinal (was 3 before the corpus expansion)
+    LIVE_KEY = "filter/cellRefract:cellRefract"
+    LIVE_SOURCE_SHA256 = "4e88b245fa7de60ebe5a2731d3c739ec21e127b0f67fb1b67e6f24c4a2e76b2f"
+    ORDINAL = corpus_census.ordinal(LIVE_KEY)
     DEFINES = {"KERNEL": 0, "SHAPE": 1}
     ROW = {
         "defines": DEFINES,
@@ -22280,17 +22281,16 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         from tools.glslcpp.frontend.semantic import analyze_program
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof)
-        from tools.glslcpp.generate_typed_slice import _defaults
 
-        root = check_corpus._corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = check_corpus._load_json(root / "manifest.json", "manifest")
         entries = {item["program_key"]: item
-                   for item in check_corpus._validate_manifest(manifest)}
+                   for item in manifest["programs"]}
         source = (root / entries[key]["source"]).read_text()
         # The corpus metadata itself pins KERNEL=0/SHAPE=1 for this program;
         # the slice row repeats the same frozen pair.
         program = analyze_program(
-            parse_program(source, key, _defaults(REPOSITORY, key)), key)
+            parse_program(source, key, corpus_census.retained_defaults(key)), key)
         return (hashlib.sha256(source.encode()).hexdigest(),
                 attach_fixed_array_in_parameter_proof(program))
 
@@ -22494,7 +22494,7 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         def reject(mutate, message):
             spec = copy.deepcopy(exact)
             row = next(item for item in spec["programs"]
-                       if item["program_key"] == self.KEY)
+                       if item["program_key"] == self.LIVE_KEY)
             mutate(spec, row)
             with tempfile.TemporaryDirectory() as temp:
                 repository = pathlib.Path(temp)
@@ -22796,19 +22796,19 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         import hashlib
         from tools.glslcpp import check_corpus, generate_typed_slice
         from tools.glslcpp.frontend.mutable_global_array_profile import (
-            CELLREFRACT_KEY, EFFECTS_KEY, KALEIDO_KEY,
             MUTABLE_GLOBAL_ARRAY_KEYS, PROFILES)
 
-        # Three carriers since effects (row 188, ordinal 5 -- after this
-        # row, so every figure below that names THIS row is unchanged).
-        self.assertEqual(frozenset({self.KEY, KALEIDO_KEY, EFFECTS_KEY}),
-                         MUTABLE_GLOBAL_ARRAY_KEYS)
-        self.assertEqual({self.KEY: self.PROFILE,
-                          KALEIDO_KEY: "mutable-global-nine-array-kaleido-v1",
-                          EFFECTS_KEY:
-                              "mutable-global-nine-array-effects-v1"},
-                         PROFILES)
-        self.assertEqual(self.KEY, CELLREFRACT_KEY)
+        expected = {
+            "classicNoisedeck/cellRefract:cellRefract": "mutable-global-nine-array-cellrefract-v1",
+            "classicNoisedeck/kaleido:kaleido": "mutable-global-nine-array-kaleido-v1",
+            "classicNoisedeck/effects:effects": "mutable-global-nine-array-effects-v1",
+            "filter/cellRefract:cellRefract": "mutable-global-nine-array-cellrefract-v1",
+            "filter/kaleido:kaleido": "mutable-global-nine-array-kaleido-v1",
+        }
+        self.assertEqual(frozenset(expected), MUTABLE_GLOBAL_ARRAY_KEYS)
+        self.assertEqual(expected, PROFILES)
+        self.assertEqual(self.PROFILE, PROFILES[self.KEY])
+        self.assertEqual(self.PROFILE, PROFILES[self.LIVE_KEY])
 
         spec = generate_typed_slice.load_slice(REPOSITORY)
         keys = [item["program_key"] for item in spec["programs"]]
@@ -22818,20 +22818,16 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
             corpus_census.typed_key_sha256(),
             hashlib.sha256(("\n".join(keys) + "\n").encode()).hexdigest())
         # Sorted position, read off the list rather than trusted.
-        self.assertEqual(self.ORDINAL, keys.index(self.KEY))
-        self.assertEqual(("classicNoisedeck/cellNoise:cellNoise", self.KEY,
-                          "classicNoisedeck/coalesce:coalesce"),
+        self.assertEqual(self.ORDINAL, keys.index(self.LIVE_KEY))
+        self.assertEqual(("filter/celShading:celShadingEdges", self.LIVE_KEY,
+                          "filter/channel:channel"),
                          tuple(keys[self.ORDINAL - 1:self.ORDINAL + 2]))
-        self.assertEqual(self.ROW, spec["programs"][self.ORDINAL])
-
-        # Carrier censuses: exactly three mutable-global array carriers
-        # (cellRefract, then effects at ordinal 5 and kaleido at ordinal 7);
-        # the define census gained one row per landing (KERNEL/SHAPE,
-        # kaleido's four, then effects' two).
-        self.assertEqual([self.KEY, "classicNoisedeck/effects:effects",
-                          KALEIDO_KEY],
-                         [item["program_key"] for item in spec["programs"]
-                          if "mutable_global_array_profile" in item])
+        expected_row = dict(self.ROW, program_key=self.LIVE_KEY)
+        self.assertEqual(expected_row, spec["programs"][self.ORDINAL])
+        self.assertEqual(
+            ["classicNoisedeck/effects:effects", "filter/cellRefract:cellRefract", "filter/kaleido:kaleido"],
+            [item["program_key"] for item in spec["programs"]
+             if "mutable_global_array_profile" in item])
         self.assertEqual(36, sum(1 for item in corpus_census.without_expansion(spec)["programs"]
                                  if item["defines"]))
 
@@ -22864,40 +22860,39 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
             (REPOSITORY / "src/typed_generated/typed_manifest.json").read_text())
         self.assertEqual(corpus_census.typed_count(), len(manifest["programs"]))
         row = manifest["programs"][self.ORDINAL]
-        self.assertEqual(self.KEY, row["program_key"])
+        self.assertEqual(self.LIVE_KEY, row["program_key"])
         self.assertEqual(self.PROFILE, row["mutable_global_array_profile"])
         self.assertEqual(self.DEFINES, row["defines"])
         self.assertEqual("runtime-int", row["define_contract"])
-        self.assertEqual("bind_classicNoisedeck_cellRefract_cellRefract",
+        self.assertEqual("bind_filter_cellRefract_cellRefract",
                          row["factory"])
-        self.assertEqual(self.SOURCE_SHA256, row["source_sha256"])
-        self.assertEqual("sources/classicNoisedeck/cellRefract/cellRefract.glsl",
+        self.assertEqual(self.LIVE_SOURCE_SHA256, row["source_sha256"])
+        self.assertEqual("sources/filter/cellRefract/cellRefract.glsl",
                          row["source"])
 
         catalog = (REPOSITORY
                    / "include/noisemaker/generated/catalog.hpp").read_text()
         self.assertEqual(
             corpus_census.catalog_row_count(), catalog.count("[[nodiscard]] BoundKernel bind_"))
-        self.assertEqual(1, catalog.count("bind_classicNoisedeck_cellRefract"))
-        self.assertLess(catalog.index("bind_classicNoisedeck_cellNoise"),
-                        catalog.index("bind_classicNoisedeck_cellRefract"))
-        self.assertLess(catalog.index("bind_classicNoisedeck_cellRefract"),
-                        catalog.index("bind_classicNoisedeck_coalesce"))
+        self.assertEqual(1, catalog.count("bind_filter_cellRefract"))
+        self.assertLess(catalog.index("bind_filter_celShading_celShadingEdges"),
+                        catalog.index("bind_filter_cellRefract"))
+        self.assertLess(catalog.index("bind_filter_cellRefract"),
+                        catalog.index("bind_filter_channel_channel"))
 
     def test_committed_artifacts_match_the_generator_now(self) -> None:
         import hashlib
-        # The four artifacts of the LIVE 300-program tree at the current CPU authority, QUOTED FROM
-        # THE GENERATED FILES at regeneration time (never hand-computed).
+        # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "8f4283f8d7fdb91870d10d14e6b879054e2b104282a3733905e2e762b12d7578"),
+                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3936373, "8795e1d3cca2e074832e9629949df275ecdc081f2465e8340ef69d5f8ae511e6"),
+                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
             "src/typed_generated/typed_manifest.json": (
-                931697, "c6a32a7dd655b6c29a1cfe3862797c1afe25cabf36189933cb359230f22dab55"),
+                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
             "include/noisemaker/generated/catalog.hpp": (
-                29472,
-                "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
+                28814,
+                "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
         }
         for artifact, (size, digest) in expected.items():
             with self.subTest(artifact=artifact):
@@ -23060,7 +23055,9 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
     XOR_PROFILE = "scalar-uint-xor-v1"
     # 7 since effects (row 188) inserted at ordinal 5, ahead of this row;
     # kaleido landed at 6 against the 187-row slice.
-    ORDINAL = corpus_census.ordinal(KEY)  # live sorted ordinal (was 10 before the corpus expansion)
+    LIVE_KEY = "filter/kaleido:kaleido"
+    LIVE_SOURCE_SHA256 = "36479ec59c6869fcdfeb7284fde57988e4b1e111866b3108c410ee96af5bf547"
+    ORDINAL = corpus_census.ordinal(LIVE_KEY)
     DEFINES = {"DIRECTION": 2, "KERNEL": 0, "LOOP_OFFSET": 10, "METRIC": 0}
     ROW = {
         "defines": DEFINES,
@@ -23112,18 +23109,17 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         from tools.glslcpp.frontend.semantic import analyze_program
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof)
-        from tools.glslcpp.generate_typed_slice import _defaults
 
-        root = check_corpus._corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = check_corpus._load_json(root / "manifest.json", "manifest")
         entries = {item["program_key"]: item
-                   for item in check_corpus._validate_manifest(manifest)}
+                   for item in manifest["programs"]}
         source = (root / entries[key]["source"]).read_text()
         # The corpus metadata pins DIRECTION=2/KERNEL=0/LOOP_OFFSET=10/
         # METRIC=0 for this program; the slice row repeats the same frozen
         # set. `KERNEL=0` is what makes the five globals write-only.
         program = analyze_program(
-            parse_program(source, key, _defaults(REPOSITORY, key)), key)
+            parse_program(source, key, corpus_census.retained_defaults(key)), key)
         return (hashlib.sha256(source.encode()).hexdigest(),
                 attach_fixed_array_in_parameter_proof(program))
 
@@ -23344,7 +23340,7 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         def reject(mutate, message):
             spec = copy.deepcopy(exact)
             row = next(item for item in spec["programs"]
-                       if item["program_key"] == self.KEY)
+                       if item["program_key"] == self.LIVE_KEY)
             mutate(spec, row)
             with tempfile.TemporaryDirectory() as temp:
                 repository = pathlib.Path(temp)
@@ -23360,11 +23356,11 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
             row["const_global_table_profile"] = "const-global-nine-table-v1"
         reject(extra_sibling, "typed slice programs are invalid")
 
-        # The negative the design froze: the XOR companion is REQUIRED, not
-        # merely allowed -- the row without it is a schema failure.
-        def missing_companion(spec, row):
-            del row["scalar_uint_xor_profile"]
-        reject(missing_companion, "typed slice programs are invalid")
+        # The moved shader imports the shared hash. The archived XOR profile
+        # belongs only to the original source.
+        def obsolete_companion(spec, row):
+            row["scalar_uint_xor_profile"] = self.XOR_PROFILE
+        reject(obsolete_companion, "typed slice programs are invalid")
 
         def missing_carrier(spec, row):
             del row["mutable_global_array_profile"]
@@ -23574,47 +23570,44 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         import hashlib
         from tools.glslcpp import check_corpus, generate_typed_slice
         from tools.glslcpp.frontend.mutable_global_array_profile import (
-            KALEIDO_KEY, MUTABLE_GLOBAL_ARRAY_KEYS, PROFILES)
+            MUTABLE_GLOBAL_ARRAY_KEYS, PROFILES)
 
-        self.assertEqual(
-            frozenset({"classicNoisedeck/cellRefract:cellRefract",
-                       "classicNoisedeck/effects:effects", self.KEY}),
-            MUTABLE_GLOBAL_ARRAY_KEYS)
-        self.assertEqual(
-            {"classicNoisedeck/cellRefract:cellRefract":
-                 "mutable-global-nine-array-cellrefract-v1",
-             self.KEY: self.PROFILE,
-             "classicNoisedeck/effects:effects":
-                 "mutable-global-nine-array-effects-v1"}, PROFILES)
-        self.assertEqual(self.KEY, KALEIDO_KEY)
+        expected = {
+            "classicNoisedeck/cellRefract:cellRefract": "mutable-global-nine-array-cellrefract-v1",
+            "classicNoisedeck/kaleido:kaleido": "mutable-global-nine-array-kaleido-v1",
+            "classicNoisedeck/effects:effects": "mutable-global-nine-array-effects-v1",
+            "filter/cellRefract:cellRefract": "mutable-global-nine-array-cellrefract-v1",
+            "filter/kaleido:kaleido": "mutable-global-nine-array-kaleido-v1",
+        }
+        self.assertEqual(frozenset(expected), MUTABLE_GLOBAL_ARRAY_KEYS)
+        self.assertEqual(expected, PROFILES)
+        self.assertEqual(self.PROFILE, PROFILES[self.KEY])
+        self.assertEqual(self.PROFILE, PROFILES[self.LIVE_KEY])
 
         spec = generate_typed_slice.load_slice(REPOSITORY)
         keys = [item["program_key"] for item in spec["programs"]]
-        # 188 rows since effects (row 188, ordinal 5 -- AHEAD of this row,
-        # so kaleido's own ordinal is now 7).
         self.assertEqual(corpus_census.typed_count(), len(keys))
         self.assertEqual(sorted(set(keys)), keys)
         self.assertEqual(
             corpus_census.typed_key_sha256(),
             hashlib.sha256(("\n".join(keys) + "\n").encode()).hexdigest())
         # Sorted position, read off the list rather than trusted.
-        self.assertEqual(self.ORDINAL, keys.index(self.KEY))
-        self.assertEqual(("classicNoisedeck/glitch:glitch", self.KEY,
-                          "classicNoisedeck/lensDistortion:lensDistortion"),
+        self.assertEqual(self.ORDINAL, keys.index(self.LIVE_KEY))
+        self.assertEqual(("filter/invert:inv", self.LIVE_KEY,
+                          "filter/lens:lens"),
                          tuple(keys[self.ORDINAL - 1:self.ORDINAL + 2]))
-        self.assertEqual(self.ROW, spec["programs"][self.ORDINAL])
-
-        # Carrier censuses: exactly two mutable-global array carriers, and
-        # the XOR census gains this key as its new FIRST sorted member.
+        expected_row = dict(self.ROW, program_key=self.LIVE_KEY)
+        del expected_row["scalar_uint_xor_profile"]
+        self.assertEqual(expected_row, spec["programs"][self.ORDINAL])
         self.assertEqual(
-            ["classicNoisedeck/cellRefract:cellRefract",
-             "classicNoisedeck/effects:effects", self.KEY],
+            ["classicNoisedeck/effects:effects", "filter/cellRefract:cellRefract", "filter/kaleido:kaleido"],
             [item["program_key"] for item in spec["programs"]
              if "mutable_global_array_profile" in item])
         self.assertEqual(
-            [self.KEY, "classicNoisedeck/shapeMixer:shapeMixer"],
+            ["classicNoisedeck/shapeMixer:shapeMixer", "filter/grain:grain",
+             "synth/noise:noise", "synth/shape:shape"],
             [item["program_key"] for item in spec["programs"]
-             if "scalar_uint_xor_profile" in item][:2])
+             if "scalar_uint_xor_profile" in item])
         self.assertEqual(36, sum(1 for item in corpus_census.without_expansion(spec)["programs"]
                                  if item["defines"]))
 
@@ -23647,43 +23640,42 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
             (REPOSITORY / "src/typed_generated/typed_manifest.json").read_text())
         self.assertEqual(corpus_census.typed_count(), len(manifest["programs"]))
         row = manifest["programs"][self.ORDINAL]
-        self.assertEqual(self.KEY, row["program_key"])
+        self.assertEqual(self.LIVE_KEY, row["program_key"])
         self.assertEqual(self.PROFILE, row["mutable_global_array_profile"])
-        self.assertEqual(self.XOR_PROFILE, row["scalar_uint_xor_profile"])
+        self.assertNotIn("scalar_uint_xor_profile", row)
         self.assertEqual(self.DEFINES, row["defines"])
         self.assertEqual("runtime-int", row["define_contract"])
-        self.assertEqual("bind_classicNoisedeck_kaleido_kaleido",
+        self.assertEqual("bind_filter_kaleido_kaleido",
                          row["factory"])
-        self.assertEqual(self.SOURCE_SHA256, row["source_sha256"])
-        self.assertEqual("sources/classicNoisedeck/kaleido/kaleido.glsl",
+        self.assertEqual(self.LIVE_SOURCE_SHA256, row["source_sha256"])
+        self.assertEqual("sources/filter/kaleido/kaleido.glsl",
                          row["source"])
 
         catalog = (REPOSITORY
                    / "include/noisemaker/generated/catalog.hpp").read_text()
         self.assertEqual(
             corpus_census.catalog_row_count(), catalog.count("[[nodiscard]] BoundKernel bind_"))
-        self.assertEqual(1, catalog.count("bind_classicNoisedeck_kaleido"))
+        self.assertEqual(1, catalog.count("bind_filter_kaleido"))
         self.assertLess(catalog.index("bind_classicNoisedeck_effects"),
-                        catalog.index("bind_classicNoisedeck_kaleido"))
-        self.assertLess(catalog.index("bind_classicNoisedeck_glitch"),
-                        catalog.index("bind_classicNoisedeck_kaleido"))
-        self.assertLess(catalog.index("bind_classicNoisedeck_kaleido"),
-                        catalog.index("bind_classicNoisedeck_lensDistortion"))
+                        catalog.index("bind_filter_kaleido"))
+        self.assertLess(catalog.index("bind_filter_invert_inv"),
+                        catalog.index("bind_filter_kaleido"))
+        self.assertLess(catalog.index("bind_filter_kaleido"),
+                        catalog.index("bind_filter_lens_lens"))
 
     def test_committed_artifacts_match_the_generator_now(self) -> None:
         import hashlib
-        # The four artifacts of the LIVE 300-program tree at the current CPU authority, QUOTED FROM THE GENERATED FILES at
-        # regeneration time (never hand-computed).
+        # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "8f4283f8d7fdb91870d10d14e6b879054e2b104282a3733905e2e762b12d7578"),
+                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3936373, "8795e1d3cca2e074832e9629949df275ecdc081f2465e8340ef69d5f8ae511e6"),
+                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
             "src/typed_generated/typed_manifest.json": (
-                931697, "c6a32a7dd655b6c29a1cfe3862797c1afe25cabf36189933cb359230f22dab55"),
+                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
             "include/noisemaker/generated/catalog.hpp": (
-                29472,
-                "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
+                28814,
+                "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
         }
         for artifact, (size, digest) in expected.items():
             with self.subTest(artifact=artifact):
@@ -23842,6 +23834,7 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
     """
 
     KEY = "classicNoisedeck/effects:effects"
+    LIVE_KEY = KEY
     PROFILE = "mutable-global-nine-array-effects-v1"
     MAT4_PROFILE = "mat4-bicubic-chain-effects-v1"
     CEIL_PROFILE = "ceil-admission-v1"
@@ -24335,19 +24328,19 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         import hashlib
         from tools.glslcpp import check_corpus, generate_typed_slice
         from tools.glslcpp.frontend.mutable_global_array_profile import (
-            EFFECTS_KEY, MUTABLE_GLOBAL_ARRAY_KEYS, PROFILES)
+            MUTABLE_GLOBAL_ARRAY_KEYS, PROFILES)
 
-        self.assertEqual(
-            frozenset({"classicNoisedeck/cellRefract:cellRefract",
-                       "classicNoisedeck/kaleido:kaleido", self.KEY}),
-            MUTABLE_GLOBAL_ARRAY_KEYS)
-        self.assertEqual(
-            {"classicNoisedeck/cellRefract:cellRefract":
-                 "mutable-global-nine-array-cellrefract-v1",
-             "classicNoisedeck/kaleido:kaleido":
-                 "mutable-global-nine-array-kaleido-v1",
-             self.KEY: self.PROFILE}, PROFILES)
-        self.assertEqual(self.KEY, EFFECTS_KEY)
+        expected = {
+            "classicNoisedeck/cellRefract:cellRefract": "mutable-global-nine-array-cellrefract-v1",
+            "classicNoisedeck/kaleido:kaleido": "mutable-global-nine-array-kaleido-v1",
+            "classicNoisedeck/effects:effects": "mutable-global-nine-array-effects-v1",
+            "filter/cellRefract:cellRefract": "mutable-global-nine-array-cellrefract-v1",
+            "filter/kaleido:kaleido": "mutable-global-nine-array-kaleido-v1",
+        }
+        self.assertEqual(frozenset(expected), MUTABLE_GLOBAL_ARRAY_KEYS)
+        self.assertEqual(expected, PROFILES)
+        self.assertEqual(self.PROFILE, PROFILES[self.KEY])
+        self.assertEqual(self.PROFILE, PROFILES[self.LIVE_KEY])
 
         spec = generate_typed_slice.load_slice(REPOSITORY)
         keys = [item["program_key"] for item in spec["programs"]]
@@ -24359,19 +24352,14 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # Sorted position, read off the list rather than trusted: effects
         # sorts ADJACENT TO GLITCH, the program whose carrier family it
         # joined.
-        self.assertEqual(self.ORDINAL, keys.index(self.KEY))
-        self.assertEqual(("classicNoisedeck/composite:composite", self.KEY,
+        self.assertEqual(self.ORDINAL, keys.index(self.LIVE_KEY))
+        self.assertEqual(("classicNoisedeck/colorLab:colorLab", self.LIVE_KEY,
                           "classicNoisedeck/fractal:fractal"),
                          tuple(keys[self.ORDINAL - 1:self.ORDINAL + 2]))
-        self.assertEqual(self.ROW, spec["programs"][self.ORDINAL])
-
-        # Carrier censuses: exactly three mutable-global array carriers
-        # (the family's complete registry), the ceil census gains effects as
-        # its new FIRST sorted member, and the mat4 census is the module's
-        # two keys.
+        expected_row = dict(self.ROW, program_key=self.LIVE_KEY)
+        self.assertEqual(expected_row, spec["programs"][self.ORDINAL])
         self.assertEqual(
-            ["classicNoisedeck/cellRefract:cellRefract", self.KEY,
-             "classicNoisedeck/kaleido:kaleido"],
+            ["classicNoisedeck/effects:effects", "filter/cellRefract:cellRefract", "filter/kaleido:kaleido"],
             [item["program_key"] for item in spec["programs"]
              if "mutable_global_array_profile" in item])
         self.assertEqual(
@@ -24436,25 +24424,24 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         self.assertEqual(
             corpus_census.catalog_row_count(), catalog.count("[[nodiscard]] BoundKernel bind_"))
         self.assertEqual(1, catalog.count("bind_classicNoisedeck_effects"))
-        self.assertLess(catalog.index("bind_classicNoisedeck_composite"),
+        self.assertLess(catalog.index("bind_classicNoisedeck_colorLab"),
                         catalog.index("bind_classicNoisedeck_effects"))
         self.assertLess(catalog.index("bind_classicNoisedeck_effects"),
                         catalog.index("bind_classicNoisedeck_glitch"))
 
     def test_committed_artifacts_match_the_generator_now(self) -> None:
         import hashlib
-        # The four live 300-program post-slice artifacts with authenticated Gradient semantic repair, QUOTED FROM THE GENERATED FILES at
-        # regeneration time (never hand-computed).
+        # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "8f4283f8d7fdb91870d10d14e6b879054e2b104282a3733905e2e762b12d7578"),
+                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3936373, "8795e1d3cca2e074832e9629949df275ecdc081f2465e8340ef69d5f8ae511e6"),
+                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
             "src/typed_generated/typed_manifest.json": (
-                931697, "c6a32a7dd655b6c29a1cfe3862797c1afe25cabf36189933cb359230f22dab55"),
+                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
             "include/noisemaker/generated/catalog.hpp": (
-                29472,
-                "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
+                28814,
+                "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
         }
         for artifact, (size, digest) in expected.items():
             with self.subTest(artifact=artifact):
@@ -24980,18 +24967,17 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
 
     def test_committed_artifacts_match_the_generator_now(self) -> None:
         import hashlib
-        # The four live 300-program post-slice artifacts with authenticated Gradient semantic repair, QUOTED FROM THE GENERATED FILES at
-        # regeneration time (never hand-computed).
+        # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "8f4283f8d7fdb91870d10d14e6b879054e2b104282a3733905e2e762b12d7578"),
+                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3936373, "8795e1d3cca2e074832e9629949df275ecdc081f2465e8340ef69d5f8ae511e6"),
+                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
             "src/typed_generated/typed_manifest.json": (
-                931697, "c6a32a7dd655b6c29a1cfe3862797c1afe25cabf36189933cb359230f22dab55"),
+                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
             "include/noisemaker/generated/catalog.hpp": (
-                29472,
-                "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
+                28814,
+                "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
         }
         for artifact, (size, digest) in expected.items():
             with self.subTest(artifact=artifact):
@@ -25581,18 +25567,17 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
 
     def test_committed_artifacts_match_the_generator_now(self) -> None:
         import hashlib
-        # The four live 300-program post-slice artifacts with authenticated Gradient semantic repair, QUOTED FROM THE GENERATED FILES at
-        # regeneration time (never hand-computed).
+        # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "8f4283f8d7fdb91870d10d14e6b879054e2b104282a3733905e2e762b12d7578"),
+                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3936373, "8795e1d3cca2e074832e9629949df275ecdc081f2465e8340ef69d5f8ae511e6"),
+                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
             "src/typed_generated/typed_manifest.json": (
-                931697, "c6a32a7dd655b6c29a1cfe3862797c1afe25cabf36189933cb359230f22dab55"),
+                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
             "include/noisemaker/generated/catalog.hpp": (
-                29472,
-                "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
+                28814,
+                "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
         }
         for artifact, (size, digest) in expected.items():
             with self.subTest(artifact=artifact):
@@ -25911,7 +25896,6 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
     def test_noise3d_local_literal_never_rewritten_loop_proof(self) -> None:
         import hashlib
         import json as _json
-        import pathlib
 
         from tools.glslcpp import generate_typed_slice
         from tools.glslcpp.frontend import parse_program
@@ -25922,16 +25906,10 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         # write-proof (`_never_rewritten_literal_locals`) admits it: no
         # statement in rayMarch ever stores to maxSteps, so the literal stays
         # exact for the whole function and the 100-trip march loop is proved.
-        # The current source is vendored. Keep the exact loop proof and the
-        # local-write rejection cases below after that promotion.
         key = "classicNoisedeck/noise3d:noise3d"
-        source_path = pathlib.Path(
-            f"tools/glslcpp/corpus/{CORPUS_REVISION}/"
-            "sources/classicNoisedeck/noise3d/noise3d.glsl")
-        raw = source_path.read_text(encoding="utf-8")
-        metadata = _json.loads(pathlib.Path(
-            f"tools/glslcpp/corpus/{CORPUS_REVISION}/"
-            "metadata.json").read_text(encoding="utf-8"))
+        root = corpus_census.RETAINED_CORPUS
+        raw = (root / "sources/classicNoisedeck/noise3d/noise3d.glsl").read_text(encoding="utf-8")
+        metadata = _json.loads((root / "metadata.json").read_text(encoding="utf-8"))
         from tools.glslcpp import check_semantics
         defaults = check_semantics._metadata_defaults(
             {"effects": {"classicNoisedeck/noise3d": metadata["effects"]["classicNoisedeck/noise3d"]}},
@@ -26060,7 +26038,8 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
                 # tree (object-identity carrier).
                 self.assertIs(apply_cross_admission(
                     typed, landed["raw"], CROSS_PROFILE), typed)
-                self.assertEqual(2, len(authenticate_cross_sites(
+                expected_cross = 0 if key == "render/renderLit3d:renderLit3d" else 2
+                self.assertEqual(expected_cross, len(authenticate_cross_sites(
                     typed, landed["raw"], CROSS_PROFILE)))
                 # Forged source bytes fail closed through the cross profile.
                 import dataclasses
@@ -26178,6 +26157,7 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         self.assertEqual(
             ("iterations", 4, "int",
              {"default": 10, "max": 20, "min": 1, "type": "int",
+              "ui": {"control": "slider", "label": "iterations"},
               "uniform": "iterations"}),
             landed["parameter_uniform"])
         self.assertEqual((("mandelbulb", 40, 15, "maxIter", 2),
@@ -26328,6 +26308,7 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         self.assertEqual(
             ("iterations", 8, "int",
              {"default": 12, "max": 24, "min": 4, "type": "int",
+              "ui": {"category": "fractal", "control": "slider", "label": "iterations"},
               "uniform": "iterations"}),
             landed["parameter_uniform"])
         self.assertEqual((("mandelbulb", 62, 38, "maxIter", 2),
@@ -26892,9 +26873,9 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         pending = json.loads((corpus_root / "pending.json").read_text())
 
         candidates = [
-            ("points/flock:agent", "points/flock/agent.glsl", "points/flock:agent:68:19: unsupported binary operator >>"),
+            ("points/flock:agent", "points/flock/agent.glsl", "points/flock:agent:60:19: unsupported binary operator >>"),
             ("points/life:agent", "points/life/agent.glsl", "points/life:agent:46:19: unsupported binary operator >>"),
-            ("points/physarum:agent", "points/physarum/agent.glsl", "points/physarum:agent:64:19: unsupported binary operator >>"),
+            ("points/physarum:agent", "points/physarum/agent.glsl", "points/physarum:agent:57:19: unsupported binary operator >>"),
         ]
 
         for key, rel, expected_next_diag in candidates:
@@ -27117,7 +27098,7 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         pending = json.loads((corpus_root / "pending.json").read_text())
 
         candidates = [
-            ("points/flock:agent", "points/flock/agent.glsl", "points/flock:agent:236:21: unsupported typed expression post"),
+            ("points/flock:agent", "points/flock/agent.glsl", "points/flock:agent:228:21: unsupported typed expression post"),
             ("points/life:agent", "points/life/agent.glsl", "points/life:agent:258:17: unsupported typed expression post"),
             ("points/physarum:agent", "points/physarum/agent.glsl", None),
         ]
@@ -27840,7 +27821,7 @@ void main() {
 
         expected_counts = {
             "render/render3d:render3d": 2,
-            "render/renderLit3d:renderLit3d": 2,
+            "render/renderLit3d:renderLit3d": 0,
             "synth3d/flythrough3d:precompute": 7,
         }
         self.assertEqual(set(expected_counts), set(CROSS_KEYS))

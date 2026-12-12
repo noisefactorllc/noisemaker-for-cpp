@@ -115,6 +115,47 @@ class MeshRenderAdapterTests(unittest.TestCase):
             "-o", str(cls.probe),
         ], check=True, capture_output=True, text=True)
 
+    def test_default_view_matches_current_cpu(self):
+        configured = os.environ.get("NOISEMAKER_CPU_ROOT")
+        if not configured:
+            self.skipTest("NOISEMAKER_CPU_ROOT is required to reproduce the CPU capture")
+        cases = json.loads((FIXTURE / "cases.json").read_text())
+        for case in cases:
+            uniforms = case["uniforms"]
+            uniforms["meshOffset"] = [uniforms.pop("meshOffset" + axis) for axis in "XYZ"]
+            uniforms["rotation"] = [uniforms.pop("rotate" + axis) for axis in "XYZ"]
+            uniforms["translation"] = [uniforms.pop("posX"), uniforms.pop("posY"), 0]
+            uniforms["zoom"] = uniforms.pop("viewScale")
+        base = cases[0]
+        for name, overrides in [
+            ("near-plane", {"translation": [0, 0, 6]}),
+            ("far-plane", {"translation": [0, 0, -1000]}),
+            ("zero-light", {"lightDirection": [0, 0, 0]}),
+            ("opposed-light", {"lightDirection": [0, 0, -1], "shininess": 0}),
+            ("quadrants", {"rotation": [15, 28, 115], "translation": [0.1, -0.1, 0.5]}),
+        ]:
+            cases.append({**base, "name": name, "uniforms": {**base["uniforms"], **overrides}})
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "current.json")
+            path.write_text(json.dumps(cases))
+            expected = json.loads(subprocess.check_output(
+                ["node", str(FIXTURE / "reference.mjs"), configured, str(path)]))["results"]
+        self.assertGreater(expected[0]["pixels"], 0)
+        for case, row in zip(cases, expected, strict=True):
+            with self.subTest(case=case["name"]):
+                self.assertEqual(row["name"], case["name"])
+                if case["name"] in {"near-plane", "far-plane"}:
+                    self.assertEqual(row["pixels"], 0)
+                self.check_probe(case, row)
+
+    def check_probe(self, case, row):
+        result = subprocess.run([str(self.probe)], input=probe_input(case),
+                                text=True, capture_output=True, check=True)
+        count, words, rgba8 = result.stdout.splitlines()
+        self.assertEqual(int(count), row["pixels"])
+        self.assertEqual(list(map(int, words.split())), row["words"])
+        self.assertEqual(list(map(int, rgba8.split())), row["rgba8"])
+
     def test_exact_cpu_words_bytes_and_covered_counts(self):
         cases = json.loads((FIXTURE / "cases.json").read_text())
         expected = json.loads(capture_path().read_text())["results"]
@@ -124,12 +165,7 @@ class MeshRenderAdapterTests(unittest.TestCase):
         for case, row in [*zip(cases, expected, strict=True),
                           *((case, basic if draws else clear) for case, draws in count_cases())]:
             with self.subTest(case=case["name"]):
-                result = subprocess.run([str(self.probe)], input=probe_input(case),
-                                        text=True, capture_output=True, check=True)
-                count, words, rgba8 = result.stdout.splitlines()
-                self.assertEqual(int(count), row["pixels"])
-                self.assertEqual(list(map(int, words.split())), row["words"])
-                self.assertEqual(list(map(int, rgba8.split())), row["rgba8"])
+                self.check_probe(case, row)
 
 
 class MeshRenderAuthorityTests(unittest.TestCase):
@@ -201,7 +237,13 @@ class MeshRenderAuthorityTests(unittest.TestCase):
         result = subprocess.run(["node", str(FIXTURE / "reference.mjs"), configured,
                                  str(FIXTURE / "cases.json")],
                                 check=True, capture_output=True, text=True)
-        self.assertEqual(result.stdout.encode(), capture_path().read_bytes())
+        # The archived scalar transforms keep their original captures. The
+        # current CPU still renders them through its edition 1 path.
+        live = json.loads(result.stdout)
+        self.assertEqual(live["cpu_revision"], "38b5fe1070c2dac2f33094c434f36f75656838fc")
+        self.assertEqual(live["source_hashes"]["src/effects/cpu/mesh-render.js"],
+                         "39da314998f7e51c5bb30b1b703c6e07b9e613a2dd4fdbec9ce002dddf9d1442")
+        self.assertEqual(live["results"], json.loads(capture_path().read_text())["results"])
 
     def test_reference_rejects_modified_cpu_before_import(self):
         configured = os.environ.get("NOISEMAKER_CPU_ROOT")

@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-from pathlib import Path
 import unittest
 from unittest import mock
 
-from tools.glslcpp import check_corpus
+from tests.corpus_census import RETAINED_CORPUS
 from tools.glslcpp.frontend import dynamic_define_hoist, parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
 from tools.glslcpp.frontend import noise_frontend_profile as profile
 
-SOURCE = (Path(check_corpus.__file__).resolve().parents[2]
-          / "tools/glslcpp/corpus" / check_corpus.REVISION
-          / "sources/classicNoisedeck/noise/noise.glsl")
+SOURCE = RETAINED_CORPUS / "sources/classicNoisedeck/noise/noise.glsl"
 HISTORICAL_SOURCE = SOURCE.parents[4] / "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3/sources/classicNoisedeck/noise/noise.glsl"
 RUNTIME = {name: "int" for name, _, _ in profile.FIXED_DEFINES}
 DEFAULT = {name: int(value) for name, _, value in profile.FIXED_DEFINES}

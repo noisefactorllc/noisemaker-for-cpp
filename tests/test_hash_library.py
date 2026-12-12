@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 import json
 import pathlib
@@ -18,6 +19,54 @@ FIXTURE = ROOT / "tests/fixtures/hash_bitexact.json"
 
 
 class SharedHashIncludeTests(unittest.TestCase):
+    def test_splat_emits_only_authenticated_shared_hash_functions(self) -> None:
+        from tools.glslcpp import check_corpus, generate_typed_slice as generator
+        from tools.glslcpp.emit_typed_cpp import TypedEmissionError, render_typed_cpp
+        from tools.glslcpp.parser import GeneratorError
+
+        key = "synth/navierStokes:nsSplat"
+        source = (check_corpus._corpus_root(ROOT) /
+                  "sources/synth/navierStokes/nsSplat.glsl").read_text(encoding="utf-8")
+        digest = hashlib.sha256(source.encode()).hexdigest()
+        typed = analyze_program(parse_program(source, key))
+        generator.validate_capabilities(typed, generator.APPROVED_CAPABILITIES, source_hash=digest)
+        emitted = render_typed_cpp(typed, key, digest)
+        self.assertIn("glsl::nm_rand_f32(", emitted)
+        self.assertIn("glsl::nm_seed_u32(", emitted)
+        forged = replace(typed, functions=tuple(
+            replace(fn, body=fn.body[:-1]) if fn.name == "nm_rand_f32" else fn
+            for fn in typed.functions))
+        with self.assertRaisesRegex(GeneratorError, "shared hash"):
+            generator.validate_capabilities(forged, generator.APPROVED_CAPABILITIES, source_hash=digest)
+        with self.assertRaisesRegex(TypedEmissionError, "shared hash"):
+            render_typed_cpp(forged, key, digest)
+
+    def test_local_scratch_hashes_are_source_bound_and_keep_their_own_arithmetic(self) -> None:
+        from tools.glslcpp import check_corpus, generate_typed_slice as generator
+        from tools.glslcpp.emit_typed_cpp import TypedEmissionError, render_typed_cpp
+        from tools.glslcpp.parser import GeneratorError
+
+        for name in ("fibers", "scratches", "strayHair"):
+            with self.subTest(effect=name):
+                key = f"filter/{name}:{name}"
+                source = (check_corpus._corpus_root(ROOT) /
+                          f"sources/filter/{name}/{name}.glsl").read_text(encoding="utf-8")
+                digest = hashlib.sha256(source.encode()).hexdigest()
+                typed = analyze_program(parse_program(source, key))
+                generator.validate_capabilities(
+                    typed, generator.APPROVED_CAPABILITIES, source_hash=digest)
+                emitted = render_typed_cpp(typed, key, digest)
+                self.assertNotIn("glsl::nm_hash_u32(", emitted)
+                self.assertIn(" >> ", emitted)
+                forged = replace(typed, functions=tuple(
+                    replace(fn, body=fn.body[:-1]) if fn.name == "nm_hash_u32" else fn
+                    for fn in typed.functions))
+                with self.assertRaisesRegex(GeneratorError, "local hash"):
+                    generator.validate_capabilities(
+                        forged, generator.APPROVED_CAPABILITIES, source_hash=digest)
+                with self.assertRaisesRegex(TypedEmissionError, "local hash"):
+                    render_typed_cpp(forged, key, digest)
+
     def test_expand_shared_hash_include_normalizes_parses_and_analyzes(self) -> None:
         source = (
             "#version 300 es\n"

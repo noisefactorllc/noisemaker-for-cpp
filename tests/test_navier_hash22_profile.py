@@ -2,10 +2,9 @@
 
 from dataclasses import replace
 import hashlib
-from pathlib import Path
 import unittest
 
-from tools.glslcpp.check_corpus import REVISION
+from tests.corpus_census import RETAINED_CORPUS
 from tools.glslcpp import emit_typed_cpp
 from tools.glslcpp.emit_typed_cpp import render_typed_cpp
 from tools.glslcpp.frontend import parse_program
@@ -14,8 +13,7 @@ from tools.glslcpp.frontend.typed_ir import PreprocessorDefine
 from tools.glslcpp.frontend.navier_hash22_sequential_profile import (
     KEY, authenticate_navier_hash22)
 
-REPO = Path(__file__).resolve().parents[1]
-SOURCE = REPO / f"tools/glslcpp/corpus/{REVISION}/sources/synth/navierStokes/nsSplat.glsl"
+SOURCE = RETAINED_CORPUS / "sources/synth/navierStokes/nsSplat.glsl"
 
 
 class NavierHash22ProfileTests(unittest.TestCase):

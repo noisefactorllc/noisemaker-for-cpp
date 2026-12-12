@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-from pathlib import Path
 import unittest
 
-from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tests.corpus_census import PREPARED_CORPUS, RETAINED_CORPUS
 from tools.glslcpp import generate_typed_slice as generator
 from tools.glslcpp import emit_typed_cpp as emitter
 from tools.glslcpp.frontend import dynamic_define_hoist, parse_program
@@ -16,13 +15,10 @@ from tools.glslcpp.frontend import noise_frontend_profile as noise
 from tools.glslcpp.frontend import moodscape_frontend_profile as moodscape
 from tools.glslcpp.frontend import moodscape_dynamic_profile as moodscape_dynamic
 
-SOURCE_ROOT = (Path(generator.__file__).resolve().parent / "corpus"
-               / CORPUS_REVISION / "sources")
-
 
 def candidate(kind: str, runtime: bool):
     profile = noise if kind == "noise" else moodscape
-    source_root = SOURCE_ROOT if runtime else (SOURCE_ROOT.parents[1] / "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3/sources")
+    source_root = (RETAINED_CORPUS if runtime else PREPARED_CORPUS) / "sources"
     raw = (source_root / "classicNoisedeck" / kind / f"{kind}.glsl").read_text()
     digest = hashlib.sha256(raw.encode()).hexdigest()
     expected = ({"noise": "276b5ca70973c57057adb389d8cb49946a0bdedb4486ffafbaa8e8e876d14a9a",

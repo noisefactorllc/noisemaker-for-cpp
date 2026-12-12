@@ -175,11 +175,11 @@
     "node_version": "v26.0.0",
     "generator": {
       "relative_path": "docs/port-engineering/kaleido-parity/kaleido187_oracle_generator.mjs",
-      "sha256": "9bc1ef25409815451b1392e500625762a41b3f6cd9618e2c12fefbd403b220e3"
+      "sha256": "e31085c588f8c0f0d5e83660144619c70e5c95b5e49210fdad299ed3fad0e04a"
     },
     "native_include_generator": {
       "relative_path": "tools/glslcpp/generate_kaleido_native_oracle_include.py",
-      "sha256": "ee517c6dc63ff6368bf76abb818c7453583666b3f4921b71563c20b3f6a265a5"
+      "sha256": "6b550759d7c15bb37b5ae2a7e66188b8137f47ad681276afa8fe992af8bbe1e9"
     },
     "cpu_snapshot": {
       "argument": "<immutable-cpu-snapshot-root>",
@@ -316,8 +316,7 @@
       "points/physarum:deposit",
       "render/pointsBillboardRender:deposit",
       "render/pointsRender:deposit",
-      "synth/julia:julia",
-      "synth/remap:remap"
+      "synth/julia:julia"
     ],
     "corpus_adapter_source": "tools/glslcpp/check_corpus.py",
     "pinned_cpu_files": {

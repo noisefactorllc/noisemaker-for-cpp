@@ -4,11 +4,11 @@ import {resolve, dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 // The complete relative-import closure of the four modules this capture drives,
-// at noisemaker-for-cpu 7716c01b087f53bbeb119b35036cad54cbbb181a.
+// at noisemaker-for-cpu 38b5fe1070c2dac2f33094c434f36f75656838fc.
 const hashes = {
-  'src/effects/generated/canonical-kernels.js': '8fae3f04b91661b0ff54f1b3fe625790bf4cc53925240cecd0fd2ef65ed3d472',
+  'src/effects/generated/canonical-kernels.js': '1a5c8d9fe0349ce9d714db0ab885da10665aae7923cd9ee757c7c14fca582038',
   'src/csl/glsl-kernel.js': 'a90211b7ed0c28620700f187c26cccffd0a5d2f5987e10b612643d321046a376',
-  'src/csl/glsl-runtime.js': '9cdd097687081129b2209058235126f244c6365fbc8ca6c5a28191547151c37c',
+  'src/csl/glsl-runtime.js': 'f4f3b1f2682166e5e184256e122f5270218716bce6908db1c51cdbb95821d80a',
   'src/csl/metal-division.js': '104cda4fda758fcdfd20f69264a92c1190830102814aec8aa9706058642ce2a8',
   'src/csl/metal-reciprocal-data.js': '08905259e72a066e77675f98b9700d6c3a6467662f5de562d8f8e1e14d082c87',
   'src/csl/metal-reciprocal-grid.js': 'bd6613830c4239ff9b21a4157875a7c92ced898fd706e735527f39552be11e39',
@@ -72,5 +72,5 @@ try {
     for (let i = 0; i < words.length; ++i) bytes.writeUInt32LE(words[i], i * 4);
     results.push({name: test.name, float32_sha256: sha(bytes), rgba8_sha256: sha(destination.toRgba8())});
   }
-  console.log(JSON.stringify({cpu_revision: '7716c01b087f53bbeb119b35036cad54cbbb181a', source_hashes: hashes, results}));
+  console.log(JSON.stringify({cpu_revision: '38b5fe1070c2dac2f33094c434f36f75656838fc', source_hashes: hashes, results}));
 } finally { await rm(scratch, {recursive: true, force: true}); }

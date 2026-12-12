@@ -14,15 +14,21 @@ FACTORY = "noisemaker::effects::render_triangles"
 NATIVE_SOURCE = "src/effects/mesh_render.cpp"
 HEADER = "include/noisemaker/effects/mesh_render_contract.hpp"
 CPU_SOURCE = "src/effects/cpu/mesh-render.js"
-CPU_SHA256 = "832a804f357173542daa4bd66f57fc4a0ae7c8388f0c5fdae7fe5408368a95c8"
-REVISION = "15e79dca902a194f26ce4fd2f2fc78da602f5c1b"
+CPU_SHA256 = "39da314998f7e51c5bb30b1b703c6e07b9e613a2dd4fdbec9ce002dddf9d1442"
+REVISION = "74aae7c5dd3a641a74131651a82104897d57e2dc"
 UPSTREAM = {
-    "definition.js": "0f0a788a06fd45fd5e1eb6fe9acbf8901cc2f432b6103ee757c14d606b9412d9",
-    "glsl/render.vert": "a4baf8432c78f411ba28782c3f1276aa08c7448a4e748ce864a1c9178d34ddb9",
-    "glsl/render.frag": "b39386c2cb0877e2381fd04c8fc9cb6e51f7126801f91faac11fb75e54d6c873",
+    "definition.js": "701f21e407e2e21bd7de96e28f5112c2f21e83ca150e7ac1f2e81de4269cdfe8",
+    "glsl/render.vert": "eee8c7eb141d7934acfed84cf81bf3d56a1f6a6631f835c72ee27f7135a586ab",
+    "glsl/render.frag": "38fbad500bdb2d7f78bb29185ab22a19f895b5bb28c8984db666a420efc3b39c",
 }
-EFFECT_SHA256 = "ab6f3870f5fc044569f1690adec951b9b840102e96f8063461bd9ec83cf5973d"
+EFFECT_SHA256 = "fc7e95b5e5906f45567aa4d4b414684e00b40b7c969c1de0b340914c043b6a1b"
+FRAGMENT_BYTES = 2305
 PASS_UNIFORM_ORDER = (
+    "meshScale", "meshOffset", "rotation", "translation", "zoom",
+    "lightDirection", "diffuseColor", "diffuseIntensity", "specularColor",
+    "specularIntensity", "shininess", "ambientColor", "rimIntensity",
+    "rimPower", "meshColor", "wireframe")
+LEGACY_UNIFORM_ORDER = (
     "meshScale", "meshOffsetX", "meshOffsetY", "meshOffsetZ", "rotateX", "rotateY", "rotateZ",
     "viewScale", "posX", "posY", "lightDirection", "diffuseColor", "diffuseIntensity",
     "specularColor", "specularIntensity", "shininess", "ambientColor", "rimIntensity",
@@ -38,7 +44,7 @@ def canonical(value) -> bytes:
 
 
 def authenticate_fragment(raw: bytes, effect: dict) -> None:
-    if digest(raw) != UPSTREAM["glsl/render.frag"] or len(raw) != 2047:
+    if digest(raw) != UPSTREAM["glsl/render.frag"] or len(raw) != FRAGMENT_BYTES:
         raise ValueError("mesh whole-pass fragment source drift")
     if digest(canonical(effect)) != EFFECT_SHA256:
         raise ValueError("mesh whole-pass effect contract drift")
@@ -82,6 +88,11 @@ def compatibility_row(repository: pathlib.Path = ROOT) -> dict:
     native = repository / NATIVE_SOURCE
     if native.is_symlink() or not native.is_file():
         raise ValueError("mesh native adapter source missing")
+    return _row(effect, PASS_UNIFORM_ORDER, UPSTREAM, CPU_SHA256, EFFECT_SHA256,
+                digest(native.read_bytes()), FRAGMENT_BYTES)
+
+
+def _row(effect, uniform_order, upstream, cpu_sha, effect_sha, native_sha, fragment_bytes):
     current_pass = effect["passes"][1]
     aliases = {value.get("uniform", name): name for name, value in effect["params"].items()}
     uniforms = []
@@ -96,11 +107,11 @@ def compatibility_row(repository: pathlib.Path = ROOT) -> dict:
     samplers = [{"name": name, "type": "sampler2D", "cpp_type": "const Surface&",
                  "source": "resource", "resource": target}
                 for name, target in sorted(current_pass["inputs"].items())]
-    contract = {"cpu_adapter_sha256": CPU_SHA256,
-                "vertex_sha256": UPSTREAM["glsl/render.vert"],
-                "fragment_sha256": UPSTREAM["glsl/render.frag"],
-                "definition_sha256": UPSTREAM["definition.js"],
-                "effect_projection_sha256": EFFECT_SHA256,
+    contract = {"cpu_adapter_sha256": cpu_sha,
+                "vertex_sha256": upstream["glsl/render.vert"],
+                "fragment_sha256": upstream["glsl/render.frag"],
+                "definition_sha256": upstream["definition.js"],
+                "effect_projection_sha256": effect_sha,
                 "external_input": "meshData", "destination_mutation": "preserve_uncovered",
                 "depth": "per_pass_less_clear_one", "count": "input"}
     output_abi = {"cardinality": 1, "canonical_slots": [0], "extent": {
@@ -113,8 +124,8 @@ def compatibility_row(repository: pathlib.Path = ROOT) -> dict:
         "row_kind": "canonical", "effect_id": "render/meshRender", "program": "render",
         "program_key": KEY, "status": "compatible", "reasons": [],
         "source": "sources/render/meshRender/render.frag",
-        "old_raw_sha256": UPSTREAM["glsl/render.frag"], "new_raw_sha256": UPSTREAM["glsl/render.frag"],
-        "old_raw_bytes": 2047, "new_raw_bytes": 2047, "source_classification": "raw_exact",
+        "old_raw_sha256": upstream["glsl/render.frag"], "new_raw_sha256": upstream["glsl/render.frag"],
+        "old_raw_bytes": fragment_bytes, "new_raw_bytes": fragment_bytes, "source_classification": "raw_exact",
         # Shared admission field: typed binding ABI, with no emitted GLSL/IR claim.
         "typed_abi_sha256": abi_hash, "whole_pass_contract": contract,
         "draw_mode": "triangles", "dimensionality": "image", "capabilities": [],
@@ -123,11 +134,11 @@ def compatibility_row(repository: pathlib.Path = ROOT) -> dict:
         "output_abi": output_abi,
         "factory": {"canonical": FACTORY, "emitted_factory": FACTORY,
                     "route": {"kind": "whole_pass", "factory": FACTORY,
-                              "source": NATIVE_SOURCE, "source_sha256": digest(native.read_bytes())}},
+                              "source": NATIVE_SOURCE, "source_sha256": native_sha}},
         "authority_pass": {"name": "render", "inputs": {
                            name: current_pass["inputs"][name] for name in ("inputTex", "meshPositions", "meshNormals")},
                            "outputs": current_pass["outputs"], "uniforms": {
-                           name: current_pass["uniforms"][name] for name in PASS_UNIFORM_ORDER},
+                           name: current_pass["uniforms"][name] for name in uniform_order},
                            "blend": False, "repeat": None},
     }
 
@@ -152,11 +163,21 @@ def _render_contract(row: dict) -> str:
 
 def render_header(repository: pathlib.Path = ROOT) -> bytes:
     row = compatibility_row(repository)
-    # The archived edition has the same mesh projection and a different
-    # definition digest. Authenticate it independently of the live pin.
-    archived = {**row, "typed_abi_sha256": "7d5eeb75ecbbfbcd1d539018d77bad64d55d8d559ad0646c3198ab8abf7827ee",
-                "whole_pass_contract": {**row["whole_pass_contract"],
-                                        "definition_sha256": "4ab85873f6851d0d212e6ed71ff8335430ea69310d62924e32e02dd29e045e6f"}}
+    # Rebuild the original scalar ABI from its frozen projection. The archived
+    # descriptor carries the native source identity recorded with that edition.
+    frozen = repository / "tools/glslcpp/corpus/32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3"
+    effect = json.loads((frozen / "metadata.json").read_text())["effects"]["render/meshRender"]
+    raw = (frozen / "sources/render/meshRender/render.frag").read_bytes()
+    archived = _row(
+        effect, LEGACY_UNIFORM_ORDER, {
+            "definition.js": "4ab85873f6851d0d212e6ed71ff8335430ea69310d62924e32e02dd29e045e6f",
+            "glsl/render.vert": "a4baf8432c78f411ba28782c3f1276aa08c7448a4e748ce864a1c9178d34ddb9",
+            "glsl/render.frag": digest(raw),
+        },
+        "832a804f357173542daa4bd66f57fc4a0ae7c8388f0c5fdae7fe5408368a95c8",
+        digest(canonical(effect)),
+        "95598d82debc5f428b7818cfd565de2a36f9b51608961870deee91b89b83554c",
+        len(raw))
     legacy = _render_contract(archived)
     if digest(legacy.encode()) != "44467688ab386feb0bf1aeba96e60e4109a81911aaf748faf6ae16aaf3031d79":
         raise ValueError("archived mesh contract drift")

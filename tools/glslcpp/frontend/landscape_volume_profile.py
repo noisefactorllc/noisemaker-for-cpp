@@ -36,6 +36,11 @@ def _whole(program: TypedProgram, functions: tuple) -> tuple:
             program.builtin_symbols, program.preprocessor_defines)
 
 
+LIT_KEY = "render/renderLit3d:renderLit3d"
+LIT_RAW_SHA256 = "d828f2e4d40ebbf9bcbc8acf3b1492e4748aeb125ddf37a7fb18d89d36be8110"
+LIT_TYPED_SHA256 = "ad96dca851b02e74a0de28909fc08500a18feb094761a2e5a618fd8e216082bc"
+
+
 class ViewMatrix(NamedTuple):
     objects: tuple
     product: TypedExpression | None
@@ -48,6 +53,12 @@ def view_matrix(program: TypedProgram, source_hash: str | None) -> ViewMatrix:
     if program.key == KEY:
         authenticate(program, source_hash)
         expected_id, read_count = 23, 9
+    elif program.key == LIT_KEY:
+        if (source_hash != LIT_RAW_SHA256
+                or hashlib.sha256(program.raw_source.encode()).hexdigest() != LIT_RAW_SHA256
+                or _sha(program) != LIT_TYPED_SHA256):
+            raise ValueError(f"{LIT_KEY}: view matrix source or tree mismatch")
+        expected_id, read_count = 14, 9
     elif program.key == DEPTH_KEYS:
         functions = clear_counted_loop_proofs(program.functions)
         if (source_hash != DEPTH_RAW_SHA256
@@ -186,7 +197,7 @@ def relational_nodes(program: TypedProgram, source_hash: str | None) -> Relation
     return RelationalRecord(reductions, relationals, declarations, swizzles)
 
 
-def valid_index(node: TypedExpression, owner: str) -> bool:
+def valid_index(node: TypedExpression, owner: str, matrix_id: int = 23) -> bool:
     base, index = node.children
     if owner == "renderView":
         return (base.type.display() in {"vec3", "ivec3"}
@@ -195,14 +206,22 @@ def valid_index(node: TypedExpression, owner: str) -> bool:
             or index.literal_value not in {0, 1, 2}):
         return False
     if base.kind == "id":
-        return base.type.display() == "mat4" and base.symbol_id == 23
+        return base.type.display() == "mat4" and base.symbol_id == matrix_id
     return (base.kind == "index" and base.type.display() == "vec4"
-            and valid_index(base, owner))
+            and valid_index(base, owner, matrix_id))
 
 
 def axis_indexes(program: TypedProgram, source_hash: str | None) -> tuple[TypedExpression, ...]:
-    authenticate(program, source_hash)
     from .struct_frontier_profile import _program_nodes, _span
+    if program.key == LIT_KEY:
+        view_matrix(program, source_hash)
+        indexes = tuple((f.name, value) for f, _, value, _ in _program_nodes(program)
+                        if value.kind == "index")
+        if (len(indexes) != 18 or any(owner != "viewToWorld" or not valid_index(node, owner, 14)
+                                      for owner, node in indexes)):
+            raise ValueError(f"{LIT_KEY}: view rotation index mismatch")
+        return tuple(node for _, node in indexes)
+    authenticate(program, source_hash)
     entries = tuple((function.name, _span(node), _sha(node),
                      node.type.display(), node.children[0].type.display(),
                      node.children[1].type.display(), node.children[1].kind,
@@ -327,7 +346,9 @@ def view_call(program: TypedProgram, source_hash: str | None) -> TypedExpression
 
 def validate_metadata(effect: dict) -> None:
     params = effect.get("params", {})
-    if (params.get("volumeSize") != {"default": 64, "type": "int", "uniform": "volumeSize"}
+    if (params.get("volumeSize") != {
+            "default": 64, "type": "int", "uniform": "volumeSize",
+            "ui": {"control": False, "label": "volume size"}}
             or params.get("viewMode", {}).get("choices")
             != {"ortho": 1, "perspective": 2}
             or params.get("filtering", {}).get("choices")

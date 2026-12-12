@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import unittest
 
+from tests.corpus_census import RETAINED_CORPUS
 from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.glslcpp import generate_typed_slice
 from tools.glslcpp.emit_typed_cpp import render_typed_cpp, TypedEmissionError
@@ -17,7 +18,7 @@ KEY = "filter/halftone:halftone"
 SOURCE = (Path(__file__).resolve().parents[1] /
           f"tools/glslcpp/corpus/{CORPUS_REVISION}/"
           "sources/filter/halftone/halftone.glsl")
-HASH = "063ddb13f5fffc6f957d4be0a60b0408ff706d6111fd4e3ba52582f7507c7ad7"
+HASH = "e0fcfa999aac18cacf4053027dda0121e7cd6df7eb44a095f368ee4825efa369"
 
 
 def dynamic_program():
@@ -54,6 +55,7 @@ class HalftoneRuntimeAlphaTests(unittest.TestCase):
                                derivative_admission_profile="derivative-admission-v1")
         self.assertEqual(cpp.count("__cpuColorHasAlpha_inkColor"), 1)
         self.assertEqual(cpp.count("__cpuColorAlpha_paperColor"), 1)
+        self.assertEqual(cpp.count("glsl::metal_rotate_mat2_vec2("), 1)
         self.assertIn("if (state.inkColorHasAlpha)", cpp)
         self.assertIn("if (state.paperColorHasAlpha)", cpp)
         self.assertIn("cpuAlpha = std::numeric_limits<float>::quiet_NaN()", cpp)
@@ -63,12 +65,14 @@ class HalftoneRuntimeAlphaTests(unittest.TestCase):
                              KEY, HASH, derivative_admission_profile="derivative-admission-v1")
 
     def test_frozen_default_program_still_emits(self):
-        raw = SOURCE.read_text()
+        raw = (RETAINED_CORPUS / "sources/filter/halftone/halftone.glsl").read_text()
         program = analyze_program(parse_program(raw, KEY, {"MODE": 0, "PATTERN": 0}), KEY)
-        cpp = render_typed_cpp(program, KEY, HASH,
+        cpp = render_typed_cpp(program, KEY,
+                               "063ddb13f5fffc6f957d4be0a60b0408ff706d6111fd4e3ba52582f7507c7ad7",
                                "typed_halftone_default", "bind_halftone_default",
                                derivative_admission_profile="derivative-admission-v1")
         self.assertNotIn("__cpuColorHasAlpha_inkColor", cpp)
+        self.assertNotIn("glsl::metal_rotate_mat2_vec2(", cpp)
         self.assertIn("bind_halftone_default", cpp)
 
 

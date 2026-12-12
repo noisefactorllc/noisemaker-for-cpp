@@ -51,7 +51,7 @@ CENSUS = {
     "classicNoisedeck/shapes3d:shapes3d": (2, 4, 29, 1131),
     "render/render3d:render3d": (2, 4, 29, 1205),
     "render/renderCubemap3d:renderCubemap3d": (2, 4, 29, 1165),
-    "render/renderLit3d:renderLit3d": (1, 2, 18, 997),
+    "render/renderLit3d:renderLit3d": (1, 2, 18, 1462),
     "synth3d/flythrough3d:precompute": (1, 4, 15, 795),
 }
 CONSUMED = {
@@ -177,7 +177,7 @@ class FrozenFactTests(unittest.TestCase):
         module = _module()
         for key in KEYS:
             raw = _source_text(key).encode("utf-8")
-            lock = module._LOCKS[key]
+            lock = module._LIT_VIEW if key == module.RENDER_LIT_KEY else module._LOCKS[key]
             self.assertEqual(lock["raw_bytes"], len(raw), key)
             self.assertEqual(lock["raw_sha256"],
                              hashlib.sha256(raw).hexdigest(), key)
@@ -191,7 +191,7 @@ class FrozenFactTests(unittest.TestCase):
                     total_assigns = module._derive_census(program)
                 sorted_locals, sorted_members = module._sort_census(
                     locals_out, members_out)
-                lock = module._LOCKS[key]
+                lock = module._LIT_VIEW if key == module.RENDER_LIT_KEY else module._LOCKS[key]
                 self.assertEqual(module._derive_structs(program),
                                  lock["structs"])
                 self.assertEqual(module._derive_return_functions(program),

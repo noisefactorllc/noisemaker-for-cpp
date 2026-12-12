@@ -155,6 +155,11 @@ KEYS = (CELLREFRACT_KEY, KALEIDO_KEY, EFFECTS_KEY)
 PROFILES = {CELLREFRACT_KEY: CELLREFRACT_PROFILE,
             KALEIDO_KEY: KALEIDO_PROFILE,
             EFFECTS_KEY: EFFECTS_PROFILE}
+CURRENT_FILTERS = {
+    "filter/cellRefract:cellRefract": CELLREFRACT_PROFILE,
+    "filter/kaleido:kaleido": KALEIDO_PROFILE,
+}
+PROFILES.update(CURRENT_FILTERS)
 MUTABLE_GLOBAL_ARRAY_KEYS = frozenset(PROFILES)
 
 # Records frozen and authenticatable NOW whose rows land in a later slice.
@@ -193,6 +198,10 @@ ALLOWED_ROW_FIELDS = {
         "ceil_admission_profile",
     }),
 }
+# The current kaleido jitter is a vector XOR with integer seed bits.
+# Only the archived shader has the scalar XOR companion.
+for _key in CURRENT_FILTERS:
+    ALLOWED_ROW_FIELDS[_key] = ALLOWED_ROW_FIELDS[CELLREFRACT_KEY]
 PREPARED_ROW_FIELDS: dict[str, frozenset[str]] = {}
 
 # The required companion carriers, read by BOTH authorities' collision lists
@@ -2352,9 +2361,16 @@ def _dynamic_lock(program: TypedProgram) -> dict | None:
     return lock if defines == lock["defines"] else None
 
 
+def _lock_for_key(key: str) -> dict | None:
+    if key in CURRENT_FILTERS:
+        from .dynamic_array_locks import DYNAMIC_LOCKS
+        return DYNAMIC_LOCKS[key]
+    return _LOCKS.get(key)
+
+
 def frame_contract(key: str, program: TypedProgram | None = None) -> ArrayFrameContract:
     """The exact emission contract for the authenticated tree."""
-    lock = (_dynamic_lock(program) if program is not None else None) or _LOCKS.get(key)
+    lock = (_dynamic_lock(program) if program is not None else None) or _lock_for_key(key)
     if lock is None:
         raise _profile_fail(
             CELLREFRACT_PROFILE,
@@ -2369,7 +2385,7 @@ def store_census(key: str) -> int:
     authorities): 45 for the two five-array keys, 63 for effects' seven.
     Derived from the record's own store tuple, never a bare number.
     """
-    lock = _LOCKS.get(key)
+    lock = _lock_for_key(key)
     if lock is None:
         raise _profile_fail(
             CELLREFRACT_PROFILE,
@@ -2432,7 +2448,7 @@ def authenticate_mutable_global_array(
     admitting only that one leaves the other four to fail at the
     unconditional post-loop gate.
     """
-    if program.key not in _LOCKS:
+    if program.key not in _LOCKS and program.key not in CURRENT_FILTERS:
         if profile is not None:
             raise _profile_fail(
                 CELLREFRACT_PROFILE,
@@ -2449,6 +2465,8 @@ def authenticate_mutable_global_array(
                 "sharpenBlur[9], are the sole admitted declarations")
         return ()
     dynamic_lock = _dynamic_lock(program)
+    if program.key in CURRENT_FILTERS and dynamic_lock is None:
+        raise _profile_fail(CURRENT_FILTERS[program.key], "dynamic define contract mismatch")
     lock = dynamic_lock or _LOCKS[program.key]
 
     def fail(message: str) -> ValueError:

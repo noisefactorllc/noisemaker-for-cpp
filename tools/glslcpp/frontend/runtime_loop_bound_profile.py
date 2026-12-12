@@ -193,6 +193,10 @@ _TETRA_EXPECTED = {
 }
 
 
+_BLUR_METADATA = (
+    ("int", 0, 5, 50, "radiusX", 0),
+    ("int", 0, 5, 50, "radiusY", 0),
+)
 _BLUR_EXPECTED = {
     BLUR_H_KEY: {
         "raw_bytes": 1120,
@@ -416,7 +420,7 @@ _LENIA_EXPECTED = {
                    "62c26293113356eddb530ff4e621a8baf0c64b4af9e2e2fefec6c860cf2e3e44"),
     "inner_loop": ("47:9-60:10",
                    "367f4d112fccc11ec051d4aa5b2bdced7b725d0cb055c64eec00f68b0d0d9ade"),
-    "metadata": ("float", 5, 25, 40),
+    "metadata": ("int", 5, 25, 40),
 }
 
 
@@ -619,9 +623,7 @@ def validate_blur_metadata(effect: object) -> None:
                        for name in ("radiusX", "radiusY"))
     except (KeyError, TypeError):
         raise _fail("metadata contract mismatch") from None
-    expected = (("float", 0, 5, 50, "radiusX", 0),
-                ("float", 0, 5, 50, "radiusY", 0))
-    if actual != expected:
+    if actual != _BLUR_METADATA:
         raise _fail("metadata contract mismatch")
 
 
@@ -704,10 +706,8 @@ def validate_noise3d_metadata(effect: object) -> None:
 def validate_lenia_metadata(effect: object) -> None:
     """Validate points/lenia's authoritative ``searchRadius`` metadata record.
 
-    Both authorities agree: the corpus ``metadata.json`` and the shipped
-    ``upstream-snapshot.js`` read ``searchRadius: f(25, 5, 40)`` -- float,
-    minimum 5, default 25, maximum 40. ``ceil`` is monotonic non-decreasing,
-    so the seed's maximum (40) is ``ceil(max(searchRadius))``, by construction.
+    The declared integer range also bounds the shader's rounded float
+    uniform. Its maximum is the loop proof's upper bound.
     """
     try:
         record = effect["params"]["searchRadius"]  # type: ignore[index]

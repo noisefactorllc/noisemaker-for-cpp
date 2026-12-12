@@ -7,6 +7,7 @@ import json
 import unittest
 from pathlib import Path
 
+from tests.corpus_census import RETAINED_CORPUS
 from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.dynamic_define_hoist import transform_source
@@ -27,12 +28,31 @@ HISTORICAL_EFFECTS_CORPUS = (
     ROOT / "tools/glslcpp/corpus/a1a3fa2a84223dfc1f5ec2c7a54a6f4269139c15")
 
 
+RETAINED_CARRIERS = {
+    "classicNoisedeck/cellRefract:cellRefract": {
+        "mutable_global_array_profile": "mutable-global-nine-array-cellrefract-v1",
+    },
+    "classicNoisedeck/kaleido:kaleido": {
+        "mutable_global_array_profile": "mutable-global-nine-array-kaleido-v1",
+        "scalar_uint_xor_profile": "scalar-uint-xor-v1",
+    },
+}
+
+
+def carrier_row(rows, key):
+    if key in RETAINED_CARRIERS:
+        return RETAINED_CARRIERS[key]
+    return next(item for item in rows if item["program_key"] == key)
+
+
 class DynamicKernel9ProfileTests(unittest.TestCase):
     @staticmethod
     def candidate(key: str, dynamic: bool, *, current_default: bool = False):
         corpus = (HISTORICAL_EFFECTS_CORPUS
                   if key == "classicNoisedeck/effects:effects"
                   and not dynamic and not current_default else CORPUS)
+        if key in RETAINED_CARRIERS:
+            corpus = RETAINED_CORPUS
         manifest = json.loads((corpus / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == key)
@@ -42,8 +62,11 @@ class DynamicKernel9ProfileTests(unittest.TestCase):
             parsed = parse_program(transform_source(raw, key), key, defines)
             parsed["raw_source"] = raw
         else:
-            defines = {item.name: int(item.canonical_value)
-                       for item in PROFILES[key].preprocessor_defines}
+            if key.startswith("filter/"):
+                defines = generator._defaults(ROOT, key)
+            else:
+                defines = {item.name: int(item.canonical_value)
+                           for item in PROFILES[key].preprocessor_defines}
             parsed = parse_program(raw, key, defines)
         return raw, analyze_program(parsed, key)
 
@@ -63,6 +86,10 @@ class DynamicKernel9ProfileTests(unittest.TestCase):
                     dynamic, hashlib.sha256(raw.encode()).hexdigest()))
                 _, default = self.candidate(key, False)
                 old = prove_fixed_array_in_parameter(default)
+                if key.startswith("filter/"):
+                    # The moved sources require the runtime uniforms.
+                    self.assertIsNone(old)
+                    continue
                 self.assertIsNotNone(old)
                 self.assertEqual(PROFILES[key].source_profile,
                                  old.source_profile)
@@ -73,15 +100,35 @@ class DynamicKernel9ProfileTests(unittest.TestCase):
                     self.assertIsNone(
                         prove_fixed_array_in_parameter(current_frozen))
 
+    def test_cell_refract_copies_the_current_prng_argument_through_float32(self):
+        for key in ("filter/cellRefract:cellRefract", "classicNoisedeck/cellRefract:cellRefract"):
+            with self.subTest(key=key):
+                raw, dynamic = self.candidate(key, True)
+                program = attach_fixed_array_in_parameter_proof(dynamic)
+                emitted = render_typed_cpp(
+                    program, key, hashlib.sha256(raw.encode()).hexdigest(),
+                    mutable_global_array_profile="mutable-global-nine-array-cellrefract-v1")
+                copy = "p = glsl::UVec3(glsl::Vec3(p));"
+                if key.startswith("filter/"):
+                    self.assertEqual(emitted.count(copy), 1)
+                    self.assertLess(emitted.index(copy), emitted.index("nm_pcg3d(state, context, frame, p)"))
+                else:
+                    self.assertNotIn(copy, emitted)
+
     def test_kaleido_unmatched_offset_has_source_bound_nan_terminal(self):
-        key = "classicNoisedeck/kaleido:kaleido"
+        for key, identity in (("classicNoisedeck/kaleido:kaleido", 135),
+                              ("filter/kaleido:kaleido", 163)):
+            with self.subTest(key=key):
+                self.check_offset_terminal(key, identity)
+
+    def check_offset_terminal(self, key, identity):
         raw, dynamic = self.candidate(key, True)
         source_hash = hashlib.sha256(raw.encode()).hexdigest()
         offset = authenticate_kaleido_offset_terminal(dynamic, source_hash)
-        self.assertEqual(135, offset.id)
+        self.assertEqual(identity, offset.id)
         program = attach_fixed_array_in_parameter_proof(dynamic)
         rows = json.loads((ROOT / "tools/glslcpp/typed_slice.json").read_text())["programs"]
-        row = next(item for item in rows if item["program_key"] == key)
+        row = carrier_row(rows, key)
         carriers = ("mutable_global_array_profile", "scalar_uint_xor_profile",
                     "glitch_mat4_chain_profile", "ceil_admission_profile")
         kwargs = {name: row[name] for name in carriers if name in row}
@@ -91,7 +138,10 @@ class DynamicKernel9ProfileTests(unittest.TestCase):
         self.assertEqual(1, offset_body.count(
             "return std::numeric_limits<double>::quiet_NaN();"))
         _, frozen = self.candidate(key, False)
-        self.assertIsNotNone(prove_fixed_array_in_parameter(frozen))
+        if key == "filter/kaleido:kaleido":
+            self.assertIsNone(prove_fixed_array_in_parameter(frozen))
+        else:
+            self.assertIsNotNone(prove_fixed_array_in_parameter(frozen))
         with self.assertRaises(ValueError):
             authenticate_kaleido_offset_terminal(dynamic, "0" * 64)
         with self.assertRaises(ValueError):
@@ -113,7 +163,7 @@ class DynamicKernel9ProfileTests(unittest.TestCase):
         self.assertEqual(234, copy.symbol_id)
         program = attach_fixed_array_in_parameter_proof(dynamic)
         rows = json.loads((ROOT / "tools/glslcpp/typed_slice.json").read_text())["programs"]
-        row = next(item for item in rows if item["program_key"] == key)
+        row = carrier_row(rows, key)
         carriers = ("mutable_global_array_profile", "scalar_uint_xor_profile",
                     "glitch_mat4_chain_profile", "ceil_admission_profile")
         kwargs = {name: row[name] for name in carriers if name in row}
@@ -167,7 +217,7 @@ class DynamicKernel9ProfileTests(unittest.TestCase):
                 raw, candidate = self.candidate(key, True)
                 program = attach_fixed_array_in_parameter_proof(candidate)
                 source_hash = hashlib.sha256(raw.encode()).hexdigest()
-                row = next(item for item in rows if item["program_key"] == key)
+                row = carrier_row(rows, key)
                 kwargs = {name: row[name] for name in carriers if name in row}
                 generator.validate_capabilities(
                     program, generator.APPROVED_CAPABILITIES,

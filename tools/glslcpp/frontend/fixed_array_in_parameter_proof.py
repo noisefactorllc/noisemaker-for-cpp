@@ -278,6 +278,32 @@ class _Profile:
 
 
 PROFILES: dict[str, _Profile] = {
+    "filter/cellRefract:cellRefract": _Profile(
+        source_profile="dynamic-kernel9-live-v1",
+        raw_source_sha256="4e88b245fa7de60ebe5a2731d3c739ec21e127b0f67fb1b67e6f24c4a2e76b2f",
+        normalized_source_sha256="39b465d1fbbff9989af45e89839c30cd17b424cbebbf882c8f2ee53d8104743d",
+        canonical_factory_sha256="64c858d2c13e459d85084ff5ec0ac9ecd4fdf59d96cde19e8bf3ce5ef83560e2",
+        interface_sha256="100ba0facd71db8680bfcc4743b7cd19f224d51e218177aa7d0d2c4a01e9bccc",
+        typed_ir_sha256="700c1f6b43e77c564e8e25c9499500030dfc8d3429d5587bf7441732d95e4811",
+        whole_program_sha256="db378da7ad2e48124641a2ba0a8c2e13a987cf7c6acfb44cf970d24bc5f3c36c",
+        preprocessor_defines=(PreprocessorDefine(name='KERNEL', kind='str', canonical_value='int'), PreprocessorDefine(name='SHAPE', kind='str', canonical_value='int')),
+        binding_signature=('KERNEL:int', 'SHAPE:int', 'inputTex:sampler2D', 'time:float', 'seed:int', 'resolution:vec2', 'tileOffset:vec2', 'fullResolution:vec2', 'scale:float', 'cellScale:float', 'cellSmooth:float', 'variation:float', 'speed:float', 'refractAmt:float', 'direction:float', 'wrap:int', 'effectWidth:float'),
+        array_ids=frozenset((37, 38, 39, 40, 41, 43, 135, 141, 142, 167, 168, 188, 189, 198, 199)),
+        census=(1, 9, 151, 142, 126, 3, 129, 8, 13),
+    ),
+    "filter/kaleido:kaleido": _Profile(
+        source_profile="dynamic-kernel9-live-v1",
+        raw_source_sha256="36479ec59c6869fcdfeb7284fde57988e4b1e111866b3108c410ee96af5bf547",
+        normalized_source_sha256="0603a2ec5fa0666c25cdf256bb389ebcade08d1ddede95c7bd627fbfd9c23fce",
+        canonical_factory_sha256="7ce8d5d9d10a226bd1772c113263f3bdd9e26e4a23959f574930bbb1ed9b382c",
+        interface_sha256="97d42df48a591d945d86f85474ce3cf100df37d86d6becf6ac7a791d8bdcbffd",
+        typed_ir_sha256="3b16d7c5b0049ba5f4e049c40e8b0dbea9f2f6f357dcce2211c20c0750908e2c",
+        whole_program_sha256="1d0dfc314e0b84df3ff3114364c8fa08b11973ada2c95e572d951d343f24b106",
+        preprocessor_defines=(PreprocessorDefine(name='DIRECTION', kind='str', canonical_value='int'), PreprocessorDefine(name='KERNEL', kind='str', canonical_value='int'), PreprocessorDefine(name='LOOP_OFFSET', kind='str', canonical_value='int'), PreprocessorDefine(name='METRIC', kind='str', canonical_value='int')),
+        binding_signature=('DIRECTION:int', 'KERNEL:int', 'LOOP_OFFSET:int', 'METRIC:int', 'inputTex:sampler2D', 'resolution:vec2', 'tileOffset:vec2', 'fullResolution:vec2', 'time:float', 'wrap:bool', 'seed:int', 'speed:float', 'loopScale:float', 'kaleido:float', 'effectWidth:float'),
+        array_ids=frozenset((35, 36, 37, 38, 39, 100, 274, 280, 281, 307, 308, 352, 353, 384, 385)),
+        census=(1, 9, 150, 141, 126, 3, 129, 8, 12),
+    ),
     REFRACT_KEY: _Profile(
         source_profile=SOURCE_PROFILE,
         raw_source_sha256=RAW_SOURCE_SHA256,
@@ -331,6 +357,13 @@ PROFILES: dict[str, _Profile] = {
         census=_EFFECTS_CENSUS,
     ),
 }
+# Unchanged shader bytes, with the new key in every source span.
+PROFILES["filter/refract:refract"] = dataclasses.replace(
+    PROFILES[REFRACT_KEY],
+    canonical_factory_sha256="99bdd8be506a5631384b755f0ae6bd746ff8145bcf336abcca720e49bbf965b9",
+    interface_sha256="efd4444033f55fb46f04788beb9d68d90820654dcb73991f941b6fff4dab79fe",
+    typed_ir_sha256="fda18954f86c0ed51e3f73cf719e1fb3e9a6729414ff521c60c639c0075e1a36",
+    whole_program_sha256="2976f5a20f8d357eb333734ea9c61d710e8b18fc30691cb3e590e008eced18e0")
 KEYS = tuple(PROFILES)
 
 
@@ -638,9 +671,9 @@ def _compatibility_sites(program: TypedProgram,
                 source_symbol_id=source_id, equality_constant=constant,
                 false_builtin=builtin,
                 original_condition_span=span_at(
-                    REFRACT_KEY, program.source, *condition_offsets),
+                    program.key, program.source, *condition_offsets),
                 original_false_span=span_at(
-                    REFRACT_KEY, program.source, *false_offsets),
+                    program.key, program.source, *false_offsets),
                 transformed_rhs_span=assignment.children[1].span,
             ))
         if len(statement.children) == 1:
@@ -1623,7 +1656,9 @@ def prove_fixed_array_in_parameter(
     from . import dynamic_kernel9_profile
     if dynamic_kernel9_profile.is_dynamic(program):
         return dynamic_kernel9_profile.prove(program)
-    if program.key == REFRACT_KEY:
+    if profile.source_profile == "dynamic-kernel9-live-v1":
+        return None
+    if program.key in (REFRACT_KEY, "filter/refract:refract"):
         return _prove_refract(program, profile)
     if program.key == CELLREFRACT_KEY:
         return _prove_cellrefract(program, profile)

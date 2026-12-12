@@ -28,7 +28,7 @@ import types
 import unittest
 from unittest import mock
 
-from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tests.corpus_census import RETAINED_REVISION as CORPUS_REVISION, retained_defaults
 from tools.glslcpp import generate_typed_slice
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
@@ -93,7 +93,7 @@ def _hash(text: str) -> str:
 def _analyzed(raw: str | None = None, key: str = KEY,
               defines: dict | None = None, parse_key: str | None = None):
     raw = SOURCE.read_text(encoding="utf-8") if raw is None else raw
-    defines = (generate_typed_slice._defaults(ROOT, KEY)
+    defines = (retained_defaults(KEY)
                if defines is None else defines)
     parse_key = key if parse_key is None else parse_key
     return analyze_program(parse_program(raw, parse_key, defines), key)

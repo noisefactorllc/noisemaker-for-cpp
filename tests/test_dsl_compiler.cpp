@@ -217,7 +217,7 @@ TEST(dsl_compiler_rejects_invalid_id_expressions_and_enforces_io_argument_forms)
     REQUIRE(param_value(effect_step(id_first.chains[0], 0), "type").number == 1.0);
   }
   auto plan = catalog_plan("search synth,mixer; noise().blendMode(tex:read(_id:'r',tex:o1,_skip:true)).write(o0)");
-  REQUIRE(param_value(effect_step(plan.chains[0],1),"tex").surface.name == "o1");
+  REQUIRE(param_value(effect_step(plan.chains[0],1),"blendTex").surface.name == "o1");
 }
 
 TEST(dsl_compiler_binds_let_variables_named_like_object_prototype_properties) {
@@ -279,7 +279,7 @@ TEST(dsl_compiler_reports_invalid_inline_chains_at_the_stored_first_call) {
     catch (const noisemaker::dsl::DslError& error) {
       REQUIRE(error.code == "S001");
       REQUIRE(error.line == 2 && error.column == prefix.size() + 1);
-      REQUIRE(error.detail() == "Chain for argument 'tex' in blendMode() may contain only effect calls");
+      REQUIRE(error.detail() == "Chain for argument 'blendTex' in blendMode() may contain only effect calls");
       continue;
     }
     REQUIRE(false);
@@ -466,12 +466,12 @@ TEST(dsl_compiler_compiles_a_chain_argument_to_a_hidden_surface) {
   const auto plan = catalog_plan("search synth, mixer\nnoise(seed: 1).blendMode(tex: solid(color: #ff0000), mode: screen).write(o0)\nrender(o0)\n");
   const auto& blend = effect_step(plan.chains[0], 1);
   REQUIRE(blend.effect.id == "mixer/blendMode");
-  const auto& tex = param_value(blend, "tex");
+  const auto& tex = param_value(blend, "blendTex");
   REQUIRE(tex.kind == noisemaker::graph::PlanValue::Kind::surface);
   REQUIRE(tex.surface.kind == noisemaker::graph::SurfaceReference::Kind::named);
   REQUIRE(tex.surface.name == "inline:0");
   REQUIRE(param_value(blend, "mode").number == 13.0);
-  REQUIRE(blend.explicit_params == std::vector<std::string>({"tex", "mode"}));
+  REQUIRE(blend.explicit_params == std::vector<std::string>({"blendTex", "mode"}));
   REQUIRE(blend.inline_chains.size() == 1);
   REQUIRE(blend.inline_chains[0].surface == "inline:0");
   REQUIRE(blend.inline_chains[0].chain.steps.size() == 1);
@@ -490,7 +490,7 @@ TEST(dsl_compiler_accepts_math_pi_triple_quoted_strings_aliases_and_from) {
   REQUIRE(param_value(effect_step(alias.chains[0], 0), "seed").number == 3.0);
   REQUIRE_THROWS_AS(catalog_plan("search synth\nlet pattern = wobble\npattern().write(o0)\nrender(o0)\n"),
                     noisemaker::dsl::DslError);
-  const auto from = catalog_plan("search synth, filter\nfrom(classicNoisedeck, noise(seed: 3)).write(o0)\nrender(o0)\n");
+  const auto from = catalog_plan("search synth, filter\nshaders 1\nfrom(classicNoisedeck, noise(seed: 3)).write(o0)\nrender(o0)\n");
   REQUIRE(effect_step(from.chains[0], 0).effect.id == "classicNoisedeck/noise");
 }
 
@@ -505,6 +505,19 @@ TEST(dsl_compiler_compiles_write3d_and_read3d_volume_steps) {
   REQUIRE(read.volume == "vol0");
   REQUIRE(read.geometry == "geo0");
   REQUIRE(effect_step(plan.chains[1], 1).effect.id == "render/render3d");
+}
+
+TEST(dsl_compiler_defaults_nonfinite_float_arguments_before_clamping) {
+  for (const char* expression : {"1e", "1 / 0", "-1 / 0", "0 / 0"}) {
+    for (const bool bound : {false, true}) {
+      const auto binding = bound ? std::string("let x = ") + expression + "\n" : std::string{};
+      const auto plan = catalog_plan("search synth\n" + binding + "noise(scaleX: " +
+                                     (bound ? "x" : expression) + ").write(o0)\nrender(o0)\n");
+      const auto& scale = param_value(effect_step(plan.chains[0], 0), "scaleX");
+      REQUIRE(scale.kind == noisemaker::graph::PlanValue::Kind::number);
+      REQUIRE(scale.number == 75.0);
+    }
+  }
 }
 
 TEST(dsl_compiler_resolves_float_parameter_choice_names) {
@@ -533,7 +546,7 @@ TEST(dsl_compiler_rejects_quoted_non_string_parameter_source_forms) {
   for (const QuotedCase& item : {
            QuotedCase{"search synth, filter", "noise().palette(rotation: @).write(o0)\nrender(o0)\n", "fwd"},
            QuotedCase{"search synth, filter", "noise().channel(channel: @).write(o0)\nrender(o0)\n", "r"},
-           QuotedCase{"search classicNoisedeck", "cellNoise(palette: @).write(o0)\nrender(o0)\n", "none"},
+           QuotedCase{"search classicNoisedeck\nshaders 1", "cellNoise(palette: @).write(o0)\nrender(o0)\n", "none"},
            QuotedCase{"search synth", "solid(color: @).write(o0)\nrender(o0)\n", "#ff0000"},
            QuotedCase{"search synth, mixer", "noise().blendMode(tex: @).write(o0)\nrender(o0)\n", "none"},
            QuotedCase{"search synth3d, render", "cellularAutomata3d(source: @).write3d(vol0, geo0)\nread3d(vol0, geo0).render3d().write(o0)\nrender(o0)\n", "vol0"},

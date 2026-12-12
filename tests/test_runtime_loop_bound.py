@@ -419,7 +419,7 @@ class RuntimeLoopBoundBlurTests(unittest.TestCase):
         metadata = json.loads((CORPUS / "metadata.json").read_text(encoding="utf-8"))
         effect = metadata["effects"]["filter/blur"]
         validate_blur_metadata(effect)
-        for axis, field, value in (("radiusX", "type", "int"),
+        for axis, field, value in (("radiusX", "type", "float"),
                                    ("radiusY", "min", -1),
                                    ("radiusX", "default", 4),
                                    ("radiusY", "max", 51),
@@ -838,7 +838,7 @@ class RuntimeLoopBoundLeniaTests(unittest.TestCase):
         bad["params"]["searchRadius"]["max"] = 41
         with self.assertRaisesRegex(ValueError, "metadata contract mismatch"):
             validate_lenia_metadata(bad)
-        for axis, field, value in (("searchRadius", "type", "int"),
+        for axis, field, value in (("searchRadius", "type", "float"),
                                    ("searchRadius", "min", 4),
                                    ("searchRadius", "default", 24),
                                    ("searchRadius", "max", 39)):

@@ -18,8 +18,8 @@ from tools.glslcpp.frontend.typed_ir import TypedStatement
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = profile.KEY
-HISTORICAL_REVISION = "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3"
-HISTORICAL_CORPUS = ROOT / "tools/glslcpp/corpus" / HISTORICAL_REVISION
+HISTORICAL_CORPUS = corpus_census.PREPARED_CORPUS
+HISTORICAL_REVISION = HISTORICAL_CORPUS.name
 
 
 def analyzed():
@@ -27,7 +27,7 @@ def analyzed():
     manifest = json.loads((corpus / "manifest.json").read_text())
     entry = next(item for item in manifest["programs"] if item["program_key"] == KEY)
     raw = (corpus / entry["source"]).read_text()
-    return analyze_program(parse_program(raw, KEY, generate_typed_slice._defaults(ROOT, KEY)), KEY)
+    return analyze_program(parse_program(raw, KEY, corpus_census.prepared_defaults(KEY)), KEY)
 
 
 class MoodscapePreparedFrontendTests(unittest.TestCase):
@@ -61,7 +61,8 @@ class MoodscapePreparedFrontendTests(unittest.TestCase):
                 mock.patch.object(check_corpus, "_corpus_root", return_value=HISTORICAL_CORPUS), \
                 mock.patch.object(
                     generate_typed_slice.check_semantics, "semantic_report",
-                    return_value={"body_success": corpus_census.vendored_count()}), \
+                    return_value={"body_success": len(json.loads(
+                        (HISTORICAL_CORPUS / "manifest.json").read_bytes())["programs"])}), \
                 mock.patch.object(generate_typed_slice, "_source_entries",
                                   return_value=[entry]):
             return generate_typed_slice.generate_outputs(ROOT)

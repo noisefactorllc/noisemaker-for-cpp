@@ -121,6 +121,39 @@ def _fail(message: str) -> ValueError:
     return ValueError(f"{PROFILE}: {message}")
 
 
+_TILED_SHA256 = "50e99c4edb5f3668154ddb507e8421d91975fe3a51741e0411c14f0ab3c9ff6d"
+
+
+def _authenticate_tiled(program: TypedProgram) -> GlyphMapBitExtractionProof:
+    # Integer texel addressing introduces sampleInputAt and changes the
+    # symbol IDs in the glyph and tile expressions.
+    if (hashlib.sha256(program.raw_source.encode()).hexdigest() != _TILED_SHA256
+            or _whole(program) != "912c3aed2c25990302831d343e90f18a0382b792aa4dbf83ffb88469b510682f"
+            or any(getattr(program, field, None) is not None for field in _OPTIONAL_PROOF_FIELDS)):
+        raise _fail("tiled glyph program identity mismatch")
+    glyph = [x for fn, x, _, _ in _nodes(program) if fn.name == "glyphPixel"]
+    main = [x for fn, x, _, _ in _nodes(program) if fn.name == "main"]
+    row, bit = [x for x in glyph if x.kind == "declaration"]
+    mask, shift = [x for x in glyph if x.kind == "binary" and x.operator in {"&", ">>"}]
+    writes = [x.children[1] for x in glyph if x.kind == "assign" and x.operator == "="
+              and x.children[0].symbol_id == row.symbol_id]
+    if (row.children[0].literal_value != 0
+            or {x.literal_value for x in writes} != {4, 9, 10, 11, 14, 16, 17, 19, 21, 22, 23, 25, 26, 27, 31}
+            or bit.children[0] is not mask or mask.children[0] is not shift
+            or mask.children[1].literal_value != 1 or shift.children[0].symbol_id != row.symbol_id):
+        raise _fail("tiled glyph row or shift closure mismatch")
+    conversion, = [x for x in glyph if x.kind == "construct" and x.type.display() == "float"
+                   and x.children[0].symbol_id == bit.symbol_id]
+    noop, = [x for x in main if x.kind == "assign" and x.operator == "="
+             and x.children[0].kind == x.children[1].kind == "id"
+             and x.children[0].symbol_id == x.children[1].symbol_id]
+    tile_any, tile_ne = [x for x in main if x.kind == "builtin" and x.callee in {"any", "notEqual"}]
+    if tile_any.children[0] is not tile_ne or tile_ne.type.display() != "bvec2":
+        raise _fail("tiled glyph relational identity mismatch")
+    return GlyphMapBitExtractionProof(mask, shift, bit, row, conversion, noop,
+                                     tile_any, tile_ne, program)
+
+
 def authenticate_glyph_map_nonnegative_int_shift(
         program: TypedProgram, source_hash: str | None,
         profile: str | None) -> GlyphMapBitExtractionProof:
@@ -128,6 +161,8 @@ def authenticate_glyph_map_nonnegative_int_shift(
         raise _fail("exact profile carrier required")
     if program.key != GLYPH_MAP_KEY:
         raise _fail("profile on foreign key")
+    if source_hash == _TILED_SHA256:
+        return _authenticate_tiled(program)
     if source_hash not in {_RAW_SHA256, _ORIGIN_RAW_SHA256}:
         raise _fail("exact caller source hash required")
     origin = source_hash == _ORIGIN_RAW_SHA256

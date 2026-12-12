@@ -708,7 +708,7 @@ class SemanticTests(unittest.TestCase):
         )
         from tools.glslcpp.frontend.semantic import analyze_program
 
-        root = _corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = json.loads((root / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == "classicNoisedeck/refract:refract")
@@ -819,7 +819,7 @@ class SemanticTests(unittest.TestCase):
             return (f"{value.start_line}:{value.start_column}"
                     f"-{value.end_line}:{value.end_column}")
 
-        root = _corpus_root(REPOSITORY)
+        root = corpus_census.RETAINED_CORPUS
         manifest = json.loads((root / "manifest.json").read_text())
         entry = next(item for item in manifest["programs"]
                      if item["program_key"] == "classicNoisedeck/cellRefract:cellRefract")

@@ -3,12 +3,12 @@
 Since noisemaker-for-cpu 7f47340 the authority dispatches its hand-written
 CPU adapter for ``filter/crt:crt`` (``src/effects/adapters/crt.js``), a
 direct float32 translation of ``crt.glsl`` in the Metal evaluation order,
-instead of the transpiled kernel. ``bind_crt`` (``src/effects/crt.cpp``)
+instead of the transpiled kernel. ``bind_current_crt`` (``src/effects/crt.cpp``)
 ports that adapter. As for ``filter/snow:snow``, the typed body of
 ``crt.glsl`` is still generated (it anchors the declared interface and the
 ``emitted_factory`` provenance) and only the canonical factory changes.
 
-``bind_crt`` reads the nine bindings that ``crtFactory`` reads, in the same
+``bind_current_crt`` reads the nine bindings that ``crtFactory`` reads, in the same
 order. ``verify_custom_adapter_binding_abi`` fails closed if this declaration
 drifts from ``include/noisemaker/effects/crt.hpp``'s exported
 ``kCrtBindingAbi`` table.
@@ -23,11 +23,11 @@ CRT_ADAPTER_KEY = KEY
 
 CUSTOM_ADAPTER_SOURCE = "src/effects/crt.cpp"
 CUSTOM_ADAPTER_HEADER = "include/noisemaker/effects/crt.hpp"
-CUSTOM_ADAPTER_FACTORY = "noisemaker::effects::bind_crt"
+CUSTOM_ADAPTER_FACTORY = "noisemaker::effects::bind_current_crt"
 
 
 def custom_adapter_binding_abi() -> tuple[dict[str, str], ...]:
-    """The hand-declared ABI of ``bind_crt``, in the order it reads the bindings."""
+    """The hand-declared ABI of ``bind_current_crt``, in the order it reads the bindings."""
     names = (
         ("inputTex", "sampler2D"),
         ("resolution", "glsl::Vec2"),

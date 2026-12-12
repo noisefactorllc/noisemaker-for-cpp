@@ -220,6 +220,91 @@ _RECORD_SHA256 = {
 
 # Only a camera-range comment changed in renderLit3d. All measured
 # relational nodes, call chains, resources and loop charges are identical.
+_LIT_VIEW = replace(
+    _RENDERLIT,
+    raw_bytes=14855,
+    raw_sha256='d828f2e4d40ebbf9bcbc8acf3b1492e4748aeb125ddf37a7fb18d89d36be8110',
+    normalized_bytes=11869,
+    normalized_sha256='5ae2904905516179ba6ea543af8a9b338fd4ac0b3c83fcb39a885762946ba2ac',
+    functions_sha256='191e68c3c01175550e765f876bac30433cd91799171196f55b2ed51d1b63eee7',
+    whole_sha256='ed368c281b14dde42e8e08b4fb9e719194856294f08e00f90694147df13e78ea',
+    interface_sha256='f7bcac450ef60cde8effc9e2ee3d8b87acc986bdea3b61cd14054d0099d98018',
+    main_id=78,
+    main_span='389:1-450:2',
+    main_body_len=26,
+    function_count=18,
+    resources=(('resolution',
+          'tileOffset',
+          'fullResolution',
+          'time',
+          'threshold',
+          'invert',
+          'volumeSize',
+          'shape',
+          'orbitSpeed',
+          'rotation',
+          'translation',
+          'zoom',
+          'viewMatrix',
+          'viewPosition',
+          'viewTanHalfFov',
+          'bgColor',
+          'bgAlpha',
+          'volumeCache',
+          'lightDirection',
+          'diffuseColor',
+          'diffuseIntensity',
+          'specularColor',
+          'specularIntensity',
+          'shininess',
+          'ambientColor',
+          'rimIntensity',
+          'rimPower'),
+         ('volumeCache',),
+         ('fragColor', 'geoOut'),
+         True,
+         False),
+    nodes=(('any',
+          (13, 's1', 's3', 's0', 's0', 'e0', 0),
+          '242:17-242:45',
+          'bool',
+          'b8682e4e16cbae36fc3d6a02653c3a22fb5d139cd82d4419e3204c95cbc997d2',
+          'binary',
+          ('bvec3',),
+          ('5d1910eb89bd4894dd1d803c9d9bc2155f195bf3b3f65c447169c9112b0573ae',)),
+         ('lessThan',
+          (13, 's1', 's3', 's0', 's0', 'e0', 0, 0),
+          '242:21-242:44',
+          'bvec3',
+          '5d1910eb89bd4894dd1d803c9d9bc2155f195bf3b3f65c447169c9112b0573ae',
+          'builtin',
+          ('vec3', 'vec3'),
+          ('442e684edcca38fb5675fa06d6757cdca6bf2cd4ebbaf5ea91ef643548ffc6fe',
+           '6366dd2ae4ce7ca2f9945c6faba9d23646973c88ad6b56545e2c9c02ff618f48')),
+         ('any',
+          (13, 's1', 's3', 's0', 's0', 'e0', 1),
+          '242:49-242:79',
+          'bool',
+          'c335cd8366f3a3847f81a12fdc8e488a506a02011c7bb4935e9db9aea70bc2a1',
+          'binary',
+          ('bvec3',),
+          ('c295cd44983797b06ac939cae1d7988a0abb4356a6ee6245113b992bdff61413',)),
+         ('greaterThan',
+          (13, 's1', 's3', 's0', 's0', 'e0', 1, 0),
+          '242:53-242:78',
+          'bvec3',
+          'c295cd44983797b06ac939cae1d7988a0abb4356a6ee6245113b992bdff61413',
+          'builtin',
+          ('vec3', 'vec3'),
+          ('ebe99dfc718e90f394ff4581a468f3908319082e460d83d269d94914c0c1eb8a',
+           'b5b95e96698dca5a1c0165f58d24bb8ad8ae1e766987bbb642adcfff14fee2c2'))),
+    chains=((('for', 'block', 'if', 'block', 'if'),
+          ('233:5-280:6', '233:41-280:6', '240:9-250:10', '240:25-245:10', '242:13-244:14')),
+         (('for', 'block', 'if', 'block', 'if'),
+          ('233:5-280:6', '233:41-280:6', '240:9-250:10', '240:25-245:10', '242:13-244:14'))),
+)
+_LIT_VIEW_SHA256 = "2ce4c15e39806b6e1242f1646f2b18333516a5cdd3ce57102d28112e1164dfda"
+
 _PRE_MARCHER_RENDERLIT = _RENDERLIT
 _PRE_MARCHER_RENDERLIT_SHA256 = _RECORD_SHA256[RENDERLIT_KEY]
 _RECORDS[RENDERLIT_KEY] = replace(
@@ -338,7 +423,10 @@ def authenticate_any_relational_admission(
     if record is None:
         raise _fail(f"no frozen record for {program.key}")
     integrity = _RECORD_SHA256[record.key]
-    if program.key == RENDERLIT_KEY and source_hash == _PRE_MARCHER_RENDERLIT.raw_sha256:
+    if program.key == RENDERLIT_KEY and source_hash == _LIT_VIEW.raw_sha256:
+        record = _LIT_VIEW
+        integrity = _LIT_VIEW_SHA256
+    elif program.key == RENDERLIT_KEY and source_hash == _PRE_MARCHER_RENDERLIT.raw_sha256:
         record = _PRE_MARCHER_RENDERLIT
         integrity = _PRE_MARCHER_RENDERLIT_SHA256
     if _record_sha(record) != integrity:

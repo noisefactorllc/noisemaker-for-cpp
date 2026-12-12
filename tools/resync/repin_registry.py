@@ -43,8 +43,9 @@ s("upstream_package_lock_sha256", a["upstream_package_lock_sha256"])
 s("first_effect_id", prov["first_effect_id"])
 s("last_effect_id", prov["last_effect_id"])
 sub(r"provenance_\.cpu_behavioral_file_count != \d+", f"provenance_.cpu_behavioral_file_count != {a['cpu_behavioral_file_count']}")
-sub(r"canonical_programs_\.size\(\) != \d+ \|\| reference_passes_\.size\(\) != \d+",
-    f"canonical_programs_.size() != {len(compat['canonical_programs'])} || reference_passes_.size() != {len(compat['reference_passes'])}")
+if (len(compat["canonical_programs"]) != c["compatible_programs"]
+        or len(compat["reference_passes"]) != c["passes"]):
+    raise SystemExit("generated compatibility and catalog counts disagree")
 for field, key in (("definitions", "definitions"), ("passes", "passes"), ("reference_program_keys", "reference_program_keys"),
                    ("backend_programs", "backend_programs"), ("compatible_programs", "compatible_programs"),
                    ("incompatible_programs", "incompatible_programs"), ("missing_passes", "missing_passes"),
@@ -54,7 +55,6 @@ for field, key in (("definitions", "definitions"), ("passes", "passes"), ("refer
 for field, key in (("backend_fragment_rows", "fragment_rows"), ("backend_unique_fragment_keys", "unique_fragment_keys"),
                    ("backend_raw_exact", "raw_exact"), ("backend_semantic_exact", "semantic_exact")):
     sub(rf"provenance_\.{field} != \d+", f"provenance_.{field} != {bc[key]}")
-sub(r"strict_manifest && expected_reference != \d+\)", f"strict_manifest && expected_reference != {len(compat['reference_passes'])})")
 path.write_text(text, encoding="utf-8", newline="")
 print("registry.cpp re-pinned from generated provenance")
 

@@ -12,14 +12,14 @@ import { pathToFileURL } from 'node:url'
 export const AUTHORITY_LEDGER_ENV = 'NOISEMAKER_CPU_AUTHORITY_LEDGER'
 
 export const EXPECTED = Object.freeze({
-  ledgerEntries: 1008,
+  ledgerEntries: 1057,
   packageSha256: 'f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807',
   packageLockSha256: '724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d',
-  sourceLockSha256: '3f403461ff28b5bebbf48a5cf1e29fc5986b66196b7ae6bafb14dbd813dcdfe4',
-  behavioralLockSha256: '82a9794330d7e60feeefa53049a218921a8b4151ae2d970687135cafb94f0669',
-  behavioralFileCount: 118,
-  upstreamRevision: '15e79dca902a194f26ce4fd2f2fc78da602f5c1b',
-  upstreamSourceDigest: 'e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db',
+  sourceLockSha256: '1937895987932c1858dc1ebd15523399acbc35c6617477af431e41050b50aded',
+  behavioralLockSha256: '00555b0c47d338674c6ac65f92f9d0fbb416387f3a89e200ba5592e240183e54',
+  behavioralFileCount: 119,
+  upstreamRevision: '74aae7c5dd3a641a74131651a82104897d57e2dc',
+  upstreamSourceDigest: '8131809b9d2f54b4b4b3f7a41b59702c9b744dd4adf9650c741ee8da1cfb1d42',
 })
 
 const EXPECTED_9B729482 = Object.freeze({

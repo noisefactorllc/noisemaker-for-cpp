@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 
+from .particle_stage_pins import stage_profile
+
 from .typed_ir import TypedExpression, TypedProgram, TypedStatement
 
 
@@ -92,7 +94,7 @@ def authenticate_points_post(
     if profile != PROFILE:
         raise _fail("exact profile carrier required")
 
-    expected = _PROFILES[program.key]
+    expected = stage_profile(program.key, source_hash, _PROFILES[program.key])
     raw = program.raw_source.encode("utf-8")
     normalized = program.source.encode("utf-8")
 

@@ -30,9 +30,11 @@ else:
 
 
 SCHEMA = 1
-REVISION = "15e79dca902a194f26ce4fd2f2fc78da602f5c1b"
+REVISION = "74aae7c5dd3a641a74131651a82104897d57e2dc"
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _CORPUS_RELATIVE = pathlib.PurePosixPath("tools/glslcpp/corpus") / REVISION
+# This is the CPU coverage classification. The runtime catalog can prefer
+# an adapter over a generated factory, as it does for synth/remap.
 _ADAPTERS = frozenset({
     "classicNoisedeck/fractal:fractal",
     "filter/historicPalette:historicPalette",
@@ -44,7 +46,6 @@ _ADAPTERS = frozenset({
     "render/pointsBillboardRender:deposit",
     "render/pointsRender:deposit",
     "synth/julia:julia",
-    "synth/remap:remap",
 })
 _WINDOWS_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", "CLOCK$",
     *(f"COM{number}" for number in range(1, 10)),

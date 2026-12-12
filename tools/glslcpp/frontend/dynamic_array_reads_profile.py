@@ -7,6 +7,25 @@ from tools.glslcpp.frontend import mutable_global_array_profile as array
 # writer/read call order and the exact whole-array argument census independent
 # of the frozen KERNEL=0/EFFECT=0 array-store proof.
 ROWS = {
+    'filter/cellRefract:cellRefract': ('4e88b245fa7de60ebe5a2731d3c739ec21e127b0f67fb1b67e6f24c4a2e76b2f',
+ '831aa7245d49f7e3763a29b129e8049b669f1b1ef21daf084b1f476b0d134f1d',
+ (('KERNEL', 'str', 'int'), ('SHAPE', 'str', 'int')),
+ 45,
+ 5,
+ 'b3f6a898e5a115acbda10136490dfeb9d5a5e4dda4fca8212582f5a275ef1f4e',
+ 'convolutionKernel',
+ 3,
+ 15),
+    'filter/kaleido:kaleido': ('36479ec59c6869fcdfeb7284fde57988e4b1e111866b3108c410ee96af5bf547',
+ '9356155a1a9470a396b536aba64ef1db5d944e5025b15b5740cf5e8321feb538',
+ (('DIRECTION', 'str', 'int'), ('KERNEL', 'str', 'int'), ('LOOP_OFFSET', 'str', 'int'), ('METRIC', 'str', 'int')),
+ 45,
+ 4,
+ 'ae64c3a517fdab87701b065051b87a28fb730a5ab04291c71451c00e8e177606',
+ 'convolutionKernel',
+ 3,
+ 10),
+
     'classicNoisedeck/kaleido:kaleido': ('2cf9e5528e3b19debec7e9761afbcf0f47452a124dd4bef74b907b2ee67f9642', 'a8eee87d4b2b780a400425618bbc4e8e08006e91a0dcb71d2adceba6ad9d134b', (('DIRECTION', 'str', 'int'), ('KERNEL', 'str', 'int'), ('LOOP_OFFSET', 'str', 'int'), ('METRIC', 'str', 'int')), 45, 4, 'f0bc2b4256ba48e82e9012ba6c2e43cb4b73132b928b7cfcdaa0f588e56c107e', 'convolutionKernel', 3, 10,),
     'classicNoisedeck/effects:effects': ('ed942954001dc94c191bd617c462e63d68bd68e3e3d4545c8863b7228f64879d', 'b7f653b09c80845559b8528519e51b347fd69441965681f0b5be74eefc8ae218', (('EFFECT', 'str', 'int'), ('FLIP', 'str', 'int')), 63, 7, '7b100d0cc31a4808f7374801f91bd0f83855304b25ca339790a14b40a2f31448', 'convolutionEffect', 20, 25,),
     'classicNoisedeck/cellRefract:cellRefract': ('ada20a78762ccfa36b83995b7020f37e434e23da20650027ffa1784a8344430b', 'c6af551b60bffcaadcd18ec21323b06b263382b0b0721b02747cfc75ad12b801', (('KERNEL', 'str', 'int'), ('SHAPE', 'str', 'int')), 45, 5, '95322e0029a70c14b9805461ffa2dd5cf06d871fb59301e173241ea61d81cad9', 'convolutionKernel', 3, 15,),

@@ -61,13 +61,13 @@ from tools.glslcpp.frontend.semantic import analyze_program
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "src/effects/generated/backend_compatibility.json"
-UPSTREAM_REVISION = "15e79dca902a194f26ce4fd2f2fc78da602f5c1b"
-UPSTREAM_TREE = "153e17305ed7596acd7e464d3602f0d6620b495c"
-SOURCE_LOCK_SHA256 = "e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db"
+UPSTREAM_REVISION = "74aae7c5dd3a641a74131651a82104897d57e2dc"
+UPSTREAM_TREE = "f177cda01da321ac88bcea718cbf3d04f36b670a"
+SOURCE_LOCK_SHA256 = "8131809b9d2f54b4b4b3f7a41b59702c9b744dd4adf9650c741ee8da1cfb1d42"
 CPU_PACKAGE_SHA256 = "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807"
 CPU_LOCK_SHA256 = "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d"
-UPSTREAM_PACKAGE_SHA256 = "8bf0d97ca7976949faef2e8eefd7c42319489959aa27aa8b66e088d57d50cfff"
-UPSTREAM_LOCK_SHA256 = "4388ab96735b6819775d16ad05a91367e262b53faff8a7f6a1378e2a0a119a31"
+UPSTREAM_PACKAGE_SHA256 = "ba8dfb0a24172f5e93d970e8f277b5c7d0f93ef61e7b032a686d72f37d028cd5"
+UPSTREAM_LOCK_SHA256 = "9fef66fe26b1aa35c02a024d095c06ffaf76090c29d77b7524bf920737e57274"
 CORPUS_REVISION = check_corpus.REVISION
 SCATTER_KEY = "filter/wormhole:deposit"
 # Particle-family deposit programs executed through registered C++ scatter
@@ -153,6 +153,9 @@ for _key, _contract in _SCATTER_CONTRACTS.items():
         for name in _contract["uniforms"]
     ]
 VIEW_UNIFORMS = {
+    "render/renderLit3d:renderLit3d": {
+        "viewMatrix": "mat4", "viewPosition": "vec3", "viewTanHalfFov": "float",
+    },
     "render/renderLandscape3d:landscape": {
         "viewMatrix": "mat4", "viewPosition": "vec3", "viewTanHalfFov": "float", "viewOrthoHeight": "float",
     },
@@ -925,22 +928,23 @@ _REMAP_GLSL_TYPE_BY_CPP_TYPE = {
 }
 
 
-def _remap_top_level_binding_abi() -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+def _remap_top_level_binding_abi(
+        effect: dict[str, Any], current_pass: dict[str, Any],
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """The real dispatch-time ABI for synth/remap:remap's custom_adapter route.
 
-    Every name in remap_custom_adapter_binding_abi(), classified by its real
-    executor source: tileOffset/fullResolution/resolution are
-    reserved_runtime_state (exactly as the authority binds them -- see
-    src/csl/glsl-kernel.js createCanonicalBindings); zone{N}_tex is a
-    resource (sampler), matching the effect's own declared `zone{N}_tex`
-    surface parameter and its `pass.inputs` route; every other name is an
-    effect_parameter, matching a declared DSL parameter of the same name
-    (zone{N}_active is the one exception: it is never an authored
-    parameter, only the color-mode flag `zone{N}_tex` publishes when bound --
-    source_name points at zone{N}_tex, exactly as
-    src/graph/executor.cpp's bound_uniform_value() resolves any surface
-    parameter's colorModeUniform).
+    The sampler name stays in the shader ABI. Its surface and the color
+    mode flag both read the parameter named by the pass input.
     """
+    def surface_for(sampler: str) -> str:
+        target = current_pass.get("inputs", {}).get(sampler)
+        if isinstance(target, str):
+            param = effect.get("params", {}).get(target)
+            if (isinstance(param, dict) and param.get("type") == "surface"
+                    and param.get("colorModeUniform") == sampler.removesuffix("_tex") + "_active"):
+                return target
+        raise CompatibilityError(f"{REMAP_KEY}: invalid surface route for {sampler}")
+
     reserved = {"tileOffset", "fullResolution", "resolution"}
     uniforms: list[dict[str, Any]] = []
     samplers: list[dict[str, Any]] = []
@@ -948,14 +952,14 @@ def _remap_top_level_binding_abi() -> tuple[dict[str, Any], list[dict[str, Any]]
         name, cpp_type = item["name"], item["cpp_type"]
         if cpp_type == "sampler2D":
             samplers.append({"name": name, "type": "sampler2D", "cpp_type": "const Surface&",
-                             "source": "resource", "resource": name})
+                             "source": "resource", "resource": surface_for(name)})
             continue
         glsl_type = _REMAP_GLSL_TYPE_BY_CPP_TYPE[cpp_type]
         if name in reserved:
             uniforms.append({"name": name, "type": glsl_type, "cpp_type": cpp_type,
                              "source": "reserved_runtime_state", "source_name": name})
             continue
-        source_name = name[: -len("active")] + "tex" if name.endswith("_active") else name
+        source_name = surface_for(name.removesuffix("_active") + "_tex") if name.endswith("_active") else name
         uniforms.append({"name": name, "type": glsl_type, "cpp_type": cpp_type,
                          "source": "effect_parameter", "source_name": source_name})
     return {"unresolved": []}, uniforms, samplers
@@ -1052,7 +1056,7 @@ def _program_entry(repository: pathlib.Path, typed_rows: dict[str, dict[str, Any
         # that array; it reads the semantic names declared in
         # remap_custom_adapter_binding_abi() directly. This is the actual
         # dispatch-time ABI PassAdmission/resolve_uniform materializes.
-        abi, uniforms, samplers = _remap_top_level_binding_abi()
+        abi, uniforms, samplers = _remap_top_level_binding_abi(effect, current_pass)
     elif key == SNOW_KEY:
         abi, uniforms, samplers = _snow_top_level_binding_abi()
     else:
@@ -1514,7 +1518,7 @@ def _crt_custom_factory_route(repository: pathlib.Path, key: str) -> dict[str, A
     if source_path.is_symlink() or not source_path.is_file():
         raise CompatibilityError("custom factory source missing")
     source = source_path.read_text(encoding="utf-8")
-    if not re.search(r"BoundKernel\s+bind_crt\s*\([^)]*\)", source):
+    if not re.search(r"BoundKernel\s+bind_current_crt\s*\([^)]*\)", source):
         raise CompatibilityError(f"{key}: custom factory identity missing")
     try:
         crt_verify_custom_adapter_binding_abi(repository)

@@ -40,6 +40,20 @@ RenderOptions small_opts() {
 
 }  // namespace
 
+TEST(channel_combine_honors_the_explicit_nonstarter_even_with_no_pipeline_sampler) {
+  const auto plan = Renderer{}.compile(
+      "search synth, mixer\n"
+      "solid().channelCombine().write(o0)\nrender(o0)\n");
+  const auto& step = std::get<EffectStep>(plan.chains.at(0).steps.at(1));
+  const auto& definition = plan.effects.at(step.snapshot_index).definition;
+  REQUIRE(definition.id == "mixer/channelCombine");
+  REQUIRE(!step.inline_starter);
+  REQUIRE(!noisemaker::graph::is_starter_definition(definition));
+  auto inferred = definition;
+  std::erase_if(inferred.raw, [](const auto& item) { return item.first == "starter"; });
+  REQUIRE(noisemaker::graph::is_starter_definition(inferred));
+}
+
 TEST(inline_starter_without_unset_matching_input_replaces_chain_image) {
   const Renderer renderer;
   const auto opts = small_opts();
@@ -74,8 +88,8 @@ TEST(shaders_1x_pragma_still_rejects_inline_starters_with_s005) {
 TEST(inline_starter_binds_first_unset_surface_input_and_preserves_authored_inputs) {
   const Renderer renderer;
   const auto opts = small_opts();
-  // cellularAutomata has a `tex` surface input (default none).
-  // Inline after solid(#ff0000) binds `tex` to the received chain image.
+  // cellularAutomata has a `seedTex` surface input (default none).
+  // Inline after solid(#ff0000) binds `seedTex` to the received chain image.
   const auto plan = renderer.compile(
       "search synth\n"
       "solid(color: #ff0000).cellularAutomata(zoom: x8).write(o0)\n");
@@ -83,7 +97,7 @@ TEST(inline_starter_binds_first_unset_surface_input_and_preserves_authored_input
   const auto& step = std::get<EffectStep>(plan.chains[0].steps[1]);
   REQUIRE(step.inline_starter);
   REQUIRE(step.authored_inputs.empty());
-  const auto& tex = param_of(step, "tex");
+  const auto& tex = param_of(step, "seedTex");
   REQUIRE(tex.kind == PlanValue::Kind::surface && tex.surface.kind == SurfaceReference::Kind::input);
 
   const auto inline_bytes = renderer.render(

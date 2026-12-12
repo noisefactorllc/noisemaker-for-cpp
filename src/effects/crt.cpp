@@ -10,6 +10,7 @@
 
 #include "noisemaker/fdlibm.hpp"
 #include "noisemaker/glsl_runtime.hpp"
+#include "noisemaker/metal_trig.hpp"
 #include "noisemaker/numeric.hpp"
 #include "noisemaker/sampler.hpp"
 #include "noisemaker/surface.hpp"
@@ -58,6 +59,7 @@ using glsl::Vec4;
 }
 
 const double kPiDouble = 3.141592653589793;
+const double kTau = F(2.0 * kPiDouble);
 const double kInvTau = F(1.0 / (2.0 * kPiDouble));
 const double kInvThree = F(0.3333333333333333);
 const double kHash = F(43758.5453123);
@@ -79,14 +81,18 @@ const double kHash3 = F(43758.5453);
 }
 [[nodiscard]] double quadrant_of_turns(double turns) noexcept { return F(4.0 * (turns - std::floor(turns))); }
 [[nodiscard]] double sine(double x) noexcept { return quadrant_sine(quadrant_of_turns(F(x * kInvTau))); }
-[[nodiscard]] double sin_turns(double turns) noexcept { return quadrant_sine(quadrant_of_turns(turns)); }
-[[nodiscard]] double cos_turns(double turns) noexcept { return quadrant_sine(quadrant_of_turns(add(turns, 0.25))); }
+[[nodiscard]] double sin_turns(double turns, bool legacy) noexcept {
+  return legacy ? quadrant_sine(quadrant_of_turns(turns)) : metal::metal_quarter_turn_sin(mul(turns, kTau));
+}
+[[nodiscard]] double cos_turns(double turns, bool legacy) noexcept {
+  return legacy ? quadrant_sine(quadrant_of_turns(add(turns, 0.25))) : metal::metal_quarter_turn_cos(mul(turns, kTau));
+}
 [[nodiscard]] double cos_half_turns(double half_turns) noexcept {
   return quadrant_sine(quadrant_of_turns(fma32(half_turns, 0.5, 0.25)));
 }
 
-[[nodiscard]] double periodic_value(double time, double value) noexcept {
-  return fma32(sin_turns(sub(time, value)), 0.5, 0.5);
+[[nodiscard]] double periodic_value(double time, double value, bool legacy) noexcept {
+  return fma32(sin_turns(sub(time, value), legacy), 0.5, 0.5);
 }
 const double kC289 = F(1.0 / 289.0);
 [[nodiscard]] double mod289(double x) noexcept { return sub(x, mul(std::floor(mul(x, kC289)), 289.0)); }
@@ -191,17 +197,17 @@ const double kM0 = F(0.6);
   return {js_max(std::floor(div(mul(freq, height_safe), width_safe)), 1.0), freq};
 }
 
-[[nodiscard]] double value_noise_hash(double cx, double cy, double cz, double seed) noexcept {
+[[nodiscard]] double value_noise_hash(double cx, double cy, double cz, double seed, bool legacy) noexcept {
   const double dot_value = fma32(seed, F(0.001), dot3(cx, cy, cz, F(12.9898), F(78.233), F(37.719)));
-  return fract(mul(sine(dot_value), kHash3));
+  return fract(mul(legacy ? sine(dot_value) : metal::metal_quarter_turn_sin(dot_value), kHash3));
 }
 [[nodiscard]] double fade(double value) noexcept { return mul(mul(value, value), fma32(-2.0, value, 3.0)); }
 [[nodiscard]] double lerp(double a, double b, double t) noexcept { return fma32(sub(b, a), t, a); }
 
-[[nodiscard]] double value_noise_3d(double x, double y, double z, double seed) noexcept {
+[[nodiscard]] double value_noise_3d(double x, double y, double z, double seed, bool legacy) noexcept {
   const double cx = std::floor(x), cy = std::floor(y), cz = std::floor(z);
   const double tx = fade(sub(x, cx)), ty = fade(sub(y, cy)), tz = fade(sub(z, cz));
-  const auto h = [&](double dx, double dy, double dz) { return value_noise_hash(cx + dx, cy + dy, cz + dz, seed); };
+  const auto h = [&](double dx, double dy, double dz) { return value_noise_hash(cx + dx, cy + dy, cz + dz, seed, legacy); };
   const double x00 = lerp(h(0, 0, 0), h(1, 0, 0), tx);
   const double x10 = lerp(h(0, 1, 0), h(1, 1, 0), tx);
   const double x01 = lerp(h(0, 0, 1), h(1, 0, 1), tx);
@@ -260,6 +266,7 @@ void adjust_saturation(double r, double g, double b, double amount, std::array<d
 }
 
 struct State final : KernelState {
+  bool legacy = false;
   const Surface* input = nullptr;
   double tile_offset_x = 0.0;
   double tile_offset_y = 0.0;
@@ -301,7 +308,7 @@ constexpr double kPixelsPerBar = 2.5;
   if (s.animated) {
     const double time_noise = simplex_noise(add(u, s.time_seed_x), add(v, s.time_seed_y), s.time_seed_z);
     const double time_value = clamp01(fma32(time_noise, 0.5, 0.5));
-    value = clamp01(periodic_value(mul(periodic_value(s.time, time_value), s.speed), value));
+    value = clamp01(periodic_value(mul(periodic_value(s.time, time_value, s.legacy), s.speed), value, s.legacy));
   }
   return clamp01(value);
 }
@@ -321,8 +328,8 @@ void lens_offsets(const State& s, double sample_x, double sample_y, std::array<d
     mask = mul(mul(squared, squared), masked);
   }
   const double distortion = mul(fma32(noise, 2.0, -1.0), mask);
-  out[0] = F(mul(mul(cos_turns(distortion), kDisplacement), s.width_safe));
-  out[1] = F(mul(mul(sin_turns(distortion), kDisplacement), s.height_safe));
+  out[0] = F(mul(mul(cos_turns(distortion, s.legacy), kDisplacement), s.width_safe));
+  out[1] = F(mul(mul(sin_turns(distortion, s.legacy), kDisplacement), s.height_safe));
 }
 
 [[nodiscard]] double scan_row(const State& s, double row) noexcept {
@@ -345,16 +352,19 @@ void lens_offsets(const State& s, double sample_x, double sample_y, std::array<d
   return mix(mix(top, top, x_fract), mix(bottom, bottom, x_fract), y_fract);
 }
 
-// The four seed hashes reduce fma(seed, 73/tau, (17 + c)/tau).
-[[nodiscard]] double sin_turns_from_seed(double seed, double offset) noexcept {
-  return quadrant_sine(quadrant_of_turns(fma32(seed, F(73.0 * kInvTau), F(F(17.0 + F(offset)) * kInvTau))));
-}
-[[nodiscard]] double seed_hash(double seed, double offset) noexcept {
-  return fract(mul(sin_turns_from_seed(seed, offset), kHash));
+[[nodiscard]] double seed_hash(double seed, double offset, bool legacy) noexcept {
+  const double base = add(17.0, F(offset));
+  const double value = legacy
+      ? quadrant_sine(quadrant_of_turns(fma32(seed, F(73.0 * kInvTau), mul(base, kInvTau))))
+      : metal::metal_quarter_turn_sin(add(mul(seed, 73.0), base));
+  return fract(mul(value, kHash));
 }
 
-// blend_cosine: the b*w product fuses into the final add.
-[[nodiscard]] double blend_cosine(double a, double b, double value) noexcept {
+[[nodiscard]] double blend_cosine(double a, double b, double value, bool legacy) noexcept {
+  if (!legacy) {
+    const double weight = metal::metal_cosine_weight(mul(clamp01(value), F(kPiDouble)));
+    return fma32(b, weight, fma32(-a, weight, a));
+  }
   const double c = cos_half_turns(clamp01(value));
   const double weight = mul(sub(1.0, c), 0.5);
   return fma32(b, weight, mul(a, fma32(0.5, c, 0.5)));
@@ -394,13 +404,13 @@ void pixel(const KernelState& base, const glsl::PixelContext& ctx, Vec4& out) no
   const double gradient_x = clamp01(div(x, sub(s.width, 1.0)));
 
   const double red_x = mix(js_min(add(x, s.displacement_pixels), sub(s.width, 1.0)), x, gradient_x);
-  const double red_sample_x = blend_cosine(x, red_x, aber_mask);
+  const double red_sample_x = blend_cosine(x, red_x, aber_mask, s.legacy);
   const Rgba red_fetch = fetch(s, std::trunc(sub(mul(red_sample_x, s.render_scale), s.tile_offset_x)), gy);
   lens_offsets(s, red_sample_x, y, offsets);
   const double red_scan = sample_scanline(s, add(red_sample_x, offsets[0]), add(y, offsets[1]));
 
   const double blue_x = mix(x, js_max(sub(x, s.displacement_pixels), 0.0), gradient_x);
-  const double blue_sample_x = blend_cosine(x, blue_x, aber_mask);
+  const double blue_sample_x = blend_cosine(x, blue_x, aber_mask, s.legacy);
   const Rgba blue_fetch = fetch(s, std::trunc(sub(mul(blue_sample_x, s.render_scale), s.tile_offset_x)), gy);
   lens_offsets(s, blue_sample_x, y, offsets);
   const double blue_scan = sample_scanline(s, add(blue_sample_x, offsets[0]), add(y, offsets[1]));
@@ -428,11 +438,10 @@ void pixel(const KernelState& base, const glsl::PixelContext& ctx, Vec4& out) no
   out = Vec4(result[0], result[1], result[2], base_sample[3]);
 }
 
-}  // namespace
-
-BoundKernel bind_crt(const glsl::Bindings& b) {
+BoundKernel create_crt_kernel(const glsl::Bindings& b, bool legacy) {
   auto state = std::make_shared<State>();
   State& s = *state;
+  s.legacy = legacy;
   s.input = &b.texture_or_black("inputTex");
   const glsl::Vec2 resolution = b.get<glsl::Vec2>("resolution");
   const glsl::Vec2 tile_offset = b.get<glsl::Vec2>("tileOffset");
@@ -455,7 +464,7 @@ BoundKernel bind_crt(const glsl::Bindings& b) {
   s.height_safe = js_max(s.height, 1.0);
 
   // animated_simplex_value's per-render terms.
-  s.z_base = mul(cos_turns(s.time), s.speed);
+  s.z_base = mul(cos_turns(s.time, legacy), s.speed);
   const double seed_term = mul(s.seed, 73.0);
   s.base_seed_x = add(17.0, seed_term);
   s.base_seed_y = fma32(seed_term, F(1.1), 29.0);
@@ -470,15 +479,25 @@ BoundKernel bind_crt(const glsl::Bindings& b) {
   // get_scanline_base_values.
   const double time_scaled = mul(mul(s.time, s.speed), F(0.1));
   const double noise_seed = fma32(s.seed, 31.0, F(19.37));
-  s.scan_base0 = value_noise_3d(0.0, 0.0, time_scaled, noise_seed);
-  s.scan_base1 = value_noise_3d(1.0, 0.0, time_scaled, noise_seed);
+  s.scan_base0 = value_noise_3d(0.0, 0.0, time_scaled, noise_seed, legacy);
+  s.scan_base1 = value_noise_3d(1.0, 0.0, time_scaled, noise_seed, legacy);
 
-  const double displacement_base = fma32(seed_hash(s.seed, 0.37), F(0.00625), F(0.0125));
-  const double simplex_value = seed_hash(s.seed, 0.73);
+  const double displacement_base = fma32(seed_hash(s.seed, 0.37, legacy), F(0.00625), F(0.0125));
+  const double simplex_value = seed_hash(s.seed, 0.73, legacy);
   s.displacement_pixels = mul(mul(displacement_base, s.width), simplex_value);
-  s.hue_shift = fma32(seed_hash(s.seed, 1.91), 0.25, -0.125);
-  s.vignette_alpha = mul(seed_hash(s.seed, 3.17), F(0.175));
+  s.hue_shift = fma32(seed_hash(s.seed, 1.91, legacy), 0.25, -0.125);
+  s.vignette_alpha = mul(seed_hash(s.seed, 3.17, legacy), F(0.175));
   return BoundKernel(state, &pixel);
+}
+
+}  // namespace
+
+BoundKernel bind_crt(const glsl::Bindings& bindings) {
+  return create_crt_kernel(bindings, true);
+}
+
+BoundKernel bind_current_crt(const glsl::Bindings& bindings) {
+  return create_crt_kernel(bindings, false);
 }
 
 }  // namespace noisemaker::effects

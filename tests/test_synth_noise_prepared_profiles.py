@@ -78,7 +78,7 @@ def _span(value: object) -> str:
 
 
 def _manifest():
-    corpus = REPOSITORY / "tools/glslcpp/corpus/32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3"
+    corpus = corpus_census.PREPARED_CORPUS
     return corpus, json.loads((corpus / "manifest.json").read_text())
 
 
@@ -95,7 +95,7 @@ def _raw() -> str:
 
 def _program():
     raw = _raw()
-    defines = generate_typed_slice._defaults(REPOSITORY, KEY)
+    defines = corpus_census.prepared_defaults(KEY)
     return (hashlib.sha256(raw.encode("utf-8")).hexdigest(),
             analyze_program(parse_program(raw, KEY, defines), KEY))
 
@@ -153,16 +153,16 @@ def _function(program, name):
 
 
 def _foreign_proof():
-    """A non-None fixed-array proof borrowed from the live cellRefract (presence only)."""
+    """Borrow the fixed-array proof from the retained Cell Refract program."""
     from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
         attach_fixed_array_in_parameter_proof)
     key = "classicNoisedeck/cellRefract:cellRefract"
-    corpus = check_corpus._corpus_root(REPOSITORY)
+    corpus = corpus_census.RETAINED_CORPUS
     entry = next(item for item in json.loads(
         (corpus / "manifest.json").read_text())["programs"]
         if item["program_key"] == key)
     raw = (corpus / entry["source"]).read_text()
-    defines = generate_typed_slice._defaults(REPOSITORY, key)
+    defines = corpus_census.retained_defaults(key)
     program = analyze_program(parse_program(raw, key, defines), key)
     proof = attach_fixed_array_in_parameter_proof(
         program).fixed_array_in_parameter_proof
@@ -520,9 +520,8 @@ class NoiseLandedSliceTests(unittest.TestCase):
             corpus_census.typed_key_sha256(),
             hashlib.sha256(("\n".join(keys) + "\n").encode()).hexdigest())
         self.assertEqual(
-            {"defines": {"LOOP_OFFSET": 300, "NOISE_TYPE": 10},
+            {"defines": {"COLOR_MODE": 1, "LOOP_OFFSET": 300, "NOISE_TYPE": 10},
              "mutable_global_frame_profile": FRAME_PROFILE,
-             "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
              "program_key": KEY,
              "runtime_define_profile": "runtime-defines-noise-v1",
              "runtime_loop_bound_profile": "runtime-loop-bound-v1",

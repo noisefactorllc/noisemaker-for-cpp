@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import hashlib
 
+from .particle_stage_pins import current_stage
+
 from .typed_ir import TypedExpression, TypedProgram, TypedStatement
 
 
@@ -74,6 +76,23 @@ _MASKS = (
     ("|", "80:28-80:46", "fca6803937197cdca56ece918021618fa6530ce66bacaeba08fd9ca07a900f1b", "builtin", None, ("uint", "uint"), ("3dff387010cf04d3490d3ec54cae3b4440e7e0675c26764e1d2e4359320136b1", "f039946f8ccdb8d77107e2d73cc9af08f4c37beee1cf568efdf5c52488f2937d"), (("expr", "80:5-80:54"),)),
     ("|", "83:29-83:62", "8321687f8dedfa7618c8165ec8e82f1c816aeb72cb0468f2dc6a1671772bf1c3", "builtin", None, ("uint", "uint"), ("eaafa7f5c40cdd0520e7a57a36d5dcd61d502524b91f1aac75539a0b902e0f89", "bcbc60fc9cfd8e980d600db0a9a8c4ba9bd3446e25a8a3a3e63205944dcebcae"), (("expr", "83:5-83:70"),)),
     ("&", "83:29-83:47", "eaafa7f5c40cdd0520e7a57a36d5dcd61d502524b91f1aac75539a0b902e0f89", "binary", "|", ("uint", "uint"), ("e46f83d0ce2ea20f7f46ee001936e9e5cde7c6033b27245e559f04c4cb5bf234", "97cb5042d7fae52ed647a001c7ab866b8ab8626533da5daba59494186048c766"), (("expr", "83:5-83:70"),)),
+)
+
+
+_RESPAWN_NODES = (
+    ('floatBitsToUint', '132:48-132:69', 'uint', '2711cab53e8756550e99a8feecf29b7804636ab05c9237b677b706cee135a451', 'binary', '+', ('float',), ('e79db95fc08aa7f354a4cac4ceef9884e6461e351028c828f62c6c2be9dfac81',), (('decl', '132:5-132:71'),)),
+    ('uintBitsToFloat', '133:12-133:68', 'float', '9feb5f94c244f5c1b72f8314245d058bbbf57a6e4efb0b4d0a774caef2cedf32', 'binary', '-', ('uint',), ('37c774bb1aec9793581d119e57bfe9217f5715c6869f9c6ad48e4659f4a9355c',), (('expr', '133:5-133:75'),)),
+    ('floatBitsToUint', '71:17-71:38', 'uint', 'f8a6a902c6c984bc0cf70d2650a92f47c0a7a1bac89244fd2853945a304fc70b', 'declaration', None, ('float',), ('ef8b4bb807e3c6189a8fe6fb314430592092928d09d0a8e50a97f801e1320c0b',), (('decl', '71:5-71:39'),)),
+    ('uintBitsToFloat', '73:12-73:47', 'float', '62ce649de13782e77b70ba60eeda1b7308f4cf41571ce327fa41ec84152980d4', 'binary', '-', ('uint',), ('7460e2be461df714a95ea232a72f735aa886dcc0c623247abe223e19fe5e402d',), (('expr', '73:5-73:54'),)),
+    ('uintBitsToFloat', '76:12-76:63', 'float', 'e76736ac88b1fa0ebdca5d154a2edfaf68efe8ead223a86a98de1c1890ee3df9', 'binary', '-', ('uint',), ('c4dcbda8942c8dc9f4fa01b322bd103bb9a0542d08d8b7b430799c974b8e8880',), (('expr', '76:5-76:70'),)),
+)
+
+_RESPAWN_MASKS = (
+    ('|', '133:29-133:67', '37c774bb1aec9793581d119e57bfe9217f5715c6869f9c6ad48e4659f4a9355c', 'builtin', None, ('uint', 'uint'), ('e9e9e76382a315fc54b9bbfa405f76c8ff4f9f49c65b3bcb7d0610cb9a402a76', '6d5621d65a9e9b7d4e8fb9c2f77c28e7155df7946338bcd5b363524125ac69b6'), (('expr', '133:5-133:75'),)),
+    ('&', '133:29-133:52', 'e9e9e76382a315fc54b9bbfa405f76c8ff4f9f49c65b3bcb7d0610cb9a402a76', 'binary', '|', ('uint', 'uint'), ('7ef3fad92121dbd3b991361a3cb523783f94e0c6ff5bba80b6c8fd9856677428', 'f5acd6aa49120701c08ee2debcbd938b86f72eb57ad29f890634a30cc2dd6441'), (('expr', '133:5-133:75'),)),
+    ('|', '73:28-73:46', '7460e2be461df714a95ea232a72f735aa886dcc0c623247abe223e19fe5e402d', 'builtin', None, ('uint', 'uint'), ('c52b81d787965295e68e3e21b2adfbade998d3cac98fd605fd622a3085e415a4', '2e6c9ca540b96e2e5c7d9c041591c3726f8ccd598957647b1bd47f4a54fc8a34'), (('expr', '73:5-73:54'),)),
+    ('|', '76:29-76:62', 'c4dcbda8942c8dc9f4fa01b322bd103bb9a0542d08d8b7b430799c974b8e8880', 'builtin', None, ('uint', 'uint'), ('c9e80ed70a670ef824103b867bf0ac94860b01980f5138da1db8a7a2e6e99128', '229141a79af64643870ed3897b270be3e00a0dbfb666f0611416190f8294b7f9'), (('expr', '76:5-76:70'),)),
+    ('&', '76:29-76:47', 'c9e80ed70a670ef824103b867bf0ac94860b01980f5138da1db8a7a2e6e99128', 'binary', '|', ('uint', 'uint'), ('9ea64a853632f9f60206d9809c21e002096c172e555aae36626ff9a4075bb485', '4b5fedf6ed69019b00b3530577442b3a4d92cd822a0cbdef8e55a8eba8d3871c'), (('expr', '76:5-76:70'),)),
 )
 
 
@@ -127,23 +146,25 @@ def authenticate_dla_bit_ingress_sites(
         raise ValueError(f"{PROFILE}: exact profile carrier required")
     if program.key not in DLA_KEYS:
         raise ValueError(f"{PROFILE}: program key {program.key} not in {DLA_KEYS}")
-    if source_hash != _PIN["raw_sha256"]:
+    current = current_stage(program.key, source_hash)
+    pin = current or _PIN
+    if source_hash != pin["raw_sha256"]:
         raise ValueError(f"{PROFILE}: {program.key} caller source hash mismatch")
 
     raw = program.raw_source.encode("utf-8")
     normalized = program.source.encode("utf-8")
     defines = tuple((item.name, item.kind, item.canonical_value)
                     for item in program.preprocessor_defines)
-    if (len(raw) != _PIN["raw_bytes"]
-            or hashlib.sha256(raw).hexdigest() != _PIN["raw_sha256"]
-            or len(normalized) != _PIN["norm_bytes"]
-            or hashlib.sha256(normalized).hexdigest() != _PIN["norm_sha256"]
+    if (len(raw) != pin["raw_bytes"]
+            or hashlib.sha256(raw).hexdigest() != pin["raw_sha256"]
+            or len(normalized) != pin["norm_bytes"]
+            or hashlib.sha256(normalized).hexdigest() != pin["norm_sha256"]
             or defines != ()
             or program.body_status != "analyzed"
             or program.structs != () or program.uniform_blocks != ()
-            or _sha(program.functions) != _PIN["functions_sha256"]
-            or _whole(program) != _PIN["whole_sha256"]
-            or _interface(program) != _PIN["interface_sha256"]):
+            or _sha(program.functions) != pin["functions_sha256"]
+            or _whole(program) != pin["whole_sha256"]
+            or _interface(program) != pin["interface_sha256"]):
         raise ValueError(
             f"{PROFILE}: {program.key} source, function, whole-program, "
             "or interface mismatch")
@@ -174,8 +195,11 @@ def authenticate_dla_bit_ingress_sites(
             ("outXYZ", "outVel", "outRGBA", "outBaseColor"), True, False):
         raise ValueError(f"{PROFILE}: {program.key} resource or binding signature mismatch")
 
+    node_pins = _RESPAWN_NODES if current else _NODES
+    mask_pins = _RESPAWN_MASKS if current else _MASKS
     function_ids = tuple(item.id for item in program.functions)
-    if function_ids != (37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48):
+    expected_ids = tuple(range(36, 47)) if current else tuple(range(37, 49))
+    if function_ids != expected_ids:
         raise ValueError(f"{PROFILE}: {program.key} function cardinality mismatch")
 
     # Census the WHOLE program: any bit-ingress site outside the frozen table
@@ -193,9 +217,9 @@ def authenticate_dla_bit_ingress_sites(
                 raise ValueError(f"{PROFILE}: {program.key} malformed bit-ingress site")
             located.append((item, path, chain))
 
-    if len(located) != len(_NODES):
+    if len(located) != len(node_pins):
         raise ValueError(
-            f"{PROFILE}: {program.key} expected {len(_NODES)} bit-ingress sites, "
+            f"{PROFILE}: {program.key} expected {len(node_pins)} bit-ingress sites, "
             f"found {len(located)}")
 
     actual = tuple(
@@ -206,7 +230,7 @@ def authenticate_dla_bit_ingress_sites(
         for item, _, chain, (parent_kind, parent_operator) in _with_parents(program)
         if item.kind == "builtin" and item.callee in (
             "floatBitsToUint", "uintBitsToFloat"))
-    if actual != _NODES:
+    if actual != node_pins:
         raise ValueError(f"{PROFILE}: {program.key} closure node identity mismatch")
 
     # The scalar uint &/| mask sites of the same closure, censused over the
@@ -222,9 +246,9 @@ def authenticate_dla_bit_ingress_sites(
                         for child in item.children)):
             located_masks.append((item, path, chain))
 
-    if len(located_masks) != len(_MASKS):
+    if len(located_masks) != len(mask_pins):
         raise ValueError(
-            f"{PROFILE}: {program.key} expected {len(_MASKS)} scalar uint "
+            f"{PROFILE}: {program.key} expected {len(mask_pins)} scalar uint "
             f"mask sites, found {len(located_masks)}")
 
     actual_masks = tuple(
@@ -238,7 +262,7 @@ def authenticate_dla_bit_ingress_sites(
             and len(item.children) == 2
             and all(child.type.display() == "uint"
                     for child in item.children)))
-    if actual_masks != _MASKS:
+    if actual_masks != mask_pins:
         raise ValueError(f"{PROFILE}: {program.key} mask site identity mismatch")
 
     # One authorized tuple in whole-program walk order so the exact
@@ -267,10 +291,15 @@ def authenticate_dla_bit_ingress_parameter(
         raise ValueError(f"{PROFILE}: exact profile carrier required")
     if program.key not in DLA_KEYS:
         raise ValueError(f"{PROFILE}: program key {program.key} not in {DLA_KEYS}")
-    if source_hash != _PIN["raw_sha256"]:
+    current = current_stage(program.key, source_hash)
+    pin = current or _PIN
+    if source_hash != pin["raw_sha256"]:
         raise ValueError(f"{PROFILE}: {program.key} caller source hash mismatch")
 
     expected = (
+        ("seed", "float", "inout", "70:12-70:28"),
+        ("seed", "float", "inout", "80:22-80:38"),
+    ) if current else (
         ("seed", "float", "inout", "77:12-77:28"),
         ("seed", "float", "inout", "87:22-87:38"),
     )

@@ -1,6 +1,6 @@
 // Authority reference for eight tests/test_typed_slice.cpp runtime tests whose captures had no
 // checked-in script: typed_hydraulic_preserves_authority_signed_number_hash,
-// typed_physical_agent_reads_its_bound_input_texture, the three
+// typed_physical_agent_preserves_particle_color_without_diffuse, the three
 // typed_noise3d_* MRT tests, typed_flythrough3d_preserves_authority_mrt_outputs,
 // typed_landscape_matches_authority_volume_mrt and typed_halftone_runtime_modes_preserve_cpu_color_arity.
 // Each block mirrors its native test's bindings; MRT passes run through the authority's own
@@ -56,10 +56,10 @@ const result = {}
   result.hydraulic = mrt('points/hydraulic:agent', 17, 11, 4, { time: 0.25, uniforms, textures }, f(0.25)).map(hashes)
 }
 
-// typed_physical_agent_reads_its_bound_input_texture
+// typed_physical_agent_preserves_particle_color_without_diffuse
 result.physical = [0, 1].flatMap((alive) => {
   const textures = {
-    inputTex: constant(4, 3, [0.2, 0.3, 0.4, 1]), xyzTex: constant(4, 3, [0.25, 0.75, 0.125, alive]),
+    xyzTex: constant(4, 3, [0.25, 0.75, 0.125, alive]),
     velTex: constant(4, 3, [0.05, 0.025, 0.01, 0.375]), rgbaTex: constant(4, 3, [0.2, 0.4, 0.6, 1]),
     diffuseTex: new Surface(1, 1), baseColorTex: new Surface(4, 3),
   }

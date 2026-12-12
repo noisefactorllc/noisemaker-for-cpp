@@ -738,8 +738,7 @@ class PreparedDisciplineTests(unittest.TestCase):
             for path in CORPUS.rglob("*.glsl")
             if "log(" in path.read_text(encoding="utf-8"))
         self.assertEqual(
-            ["classicNoisedeck:noise3d:noise3d",
-             "classicNoisedeck:shapes3d:shapes3d",
+            ["classicNoisedeck:shapes3d:shapes3d",
              "synth3d:flythrough3d:precompute",
              "synth3d:fractal3d:precompute", "synth:julia:julia",
              "synth:mandelbrot:mandelbrot", "synth:newton:newton"],

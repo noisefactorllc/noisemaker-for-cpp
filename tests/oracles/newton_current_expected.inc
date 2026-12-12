@@ -1,5 +1,5 @@
-// Current CPU Newton authority 7716c01b087f53bbeb119b35036cad54cbbb181a.
-// Factory SHA-256 25bc96f741453c17eabd1202f4127ee39abcf89db1d9e65dc4d520b20ad6ef3b.
+// Current CPU Newton authority 38b5fe1070c2dac2f33094c434f36f75656838fc.
+// Factory SHA-256 1de8b72bad65951ed499f1ba2b40392c0ba647df84e8a4ca88fd979be532778f.
 #pragma once
 #include <array>
 #include <cstdint>

@@ -20,6 +20,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from tests.corpus_census import RETAINED_CORPUS, retained_defaults
 from tools.glslcpp import check_corpus
 from tools.glslcpp import generate_typed_slice
 from tools.glslcpp.frontend import parse_program
@@ -72,6 +73,8 @@ def _module():
 
 def _raw(key: str) -> str:
     root = HISTORICAL_CORPUS if key == "filter/colorspace:colorspace" else CORPUS
+    if key.startswith("classicNoisedeck/"):
+        root = RETAINED_CORPUS / "sources"
     return (root / SOURCES[key]).read_text(encoding="utf-8")
 
 
@@ -79,7 +82,9 @@ def _analyzed(key: str = SHAPES_KEY, raw: str | None = None,
               defines: dict | None = None,
               parse_key: str | None = None):
     raw = _raw(key) if raw is None else raw
-    defines = (({} if key == "filter/colorspace:colorspace" else generate_typed_slice._defaults(ROOT, key))
+    defines = (({} if key == "filter/colorspace:colorspace" else
+                retained_defaults(key) if key.startswith("classicNoisedeck/") else
+                generate_typed_slice._defaults(ROOT, key))
                if defines is None else defines)
     parse_key = key if parse_key is None else parse_key
     return analyze_program(parse_program(raw, parse_key, defines), key)
@@ -279,7 +284,7 @@ class LinearSrgbDefineLockTests(unittest.TestCase):
     def test_define_drift_fails_the_exact_define_lock_not_the_coarse_gate(self):
         module = _module()
         expected = "exact preprocessor define lock mismatch"
-        baseline = generate_typed_slice._defaults(ROOT, SHAPES_KEY)
+        baseline = retained_defaults(SHAPES_KEY)
         self.assertEqual({"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30}, baseline)
         cases = [
             ("value drift", _analyzed(defines={"LOOP_A_OFFSET": 41,
@@ -572,7 +577,9 @@ class ActiveLinearSrgbCensusTests(unittest.TestCase):
     def test_current_slice_requires_all_surviving_carriers(self):
         spec = generate_typed_slice.load_slice(ROOT)
         self.assertNotIn("filter/colorspace:colorspace", [row["program_key"] for row in spec["programs"]])
-        for key in ("classicNoisedeck/cellNoise:cellNoise", "classicNoisedeck/shapes:shapes", "filter/adjust:adjust"):
+        self.assertEqual(["filter/adjust:adjust"], [row["program_key"] for row in spec["programs"]
+                                                    if "linear_srgb_lane_index_profile" in row])
+        for key in ("filter/adjust:adjust",):
             with self.subTest(key=key), tempfile.TemporaryDirectory() as directory:
                 root = pathlib.Path(directory)
                 target = root / "tools/glslcpp/typed_slice.json"

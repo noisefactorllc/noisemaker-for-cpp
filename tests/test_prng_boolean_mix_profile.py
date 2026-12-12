@@ -5,6 +5,7 @@ import hashlib
 from pathlib import Path
 import unittest
 
+from tests.corpus_census import RETAINED_REVISION
 from tools.glslcpp.check_corpus import REVISION
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
@@ -25,7 +26,8 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
                 ('shape', ({'LOOP_A_OFFSET': 40, 'LOOP_B_OFFSET': 30},
                            {'LOOP_A_OFFSET': 'int', 'LOOP_B_OFFSET': 'int'}))):
             key = f'synth/{name}:{name}'
-            raw = (ROOT / f'tools/glslcpp/corpus/{REVISION}/sources/synth/{name}/{name}.glsl').read_text()
+            revision = RETAINED_REVISION if name == "noise" else REVISION
+            raw = (ROOT / f'tools/glslcpp/corpus/{revision}/sources/synth/{name}/{name}.glsl').read_text()
             for defines in variants:
                 source = transform_source(raw, key) if name == 'noise' and defines['NOISE_TYPE'] == 'int' else raw
                 parsed = parse_program(source, key, defines)
@@ -89,7 +91,7 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
     def test_source_closures_preserve_historical_and_current_proofs(self):
         from tools.glslcpp.frontend import caustic_word_hash_profile as caustic
         from tools.glslcpp.frontend import linear_srgb_lane_index_profile as linear
-        for revision in ('32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3', REVISION):
+        for revision in ('32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3', RETAINED_REVISION):
             for effect, name, defines, authenticate, carrier, expected in (
                     ('classicNoisedeck/caustic', 'caustic', {'NOISE_TYPE': 10},
                      caustic.authenticate_caustic_word_hash, caustic.PROFILE, 9),
@@ -111,7 +113,7 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
 
     def test_moodscape_runtime_projection_is_source_bound(self):
         from tools.glslcpp.frontend import moodscape_dynamic_profile as moodscape
-        for revision in ('32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3', REVISION):
+        for revision in ('32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3', RETAINED_REVISION):
             raw = (ROOT / f'tools/glslcpp/corpus/{revision}/sources/classicNoisedeck/moodscape/moodscape.glsl').read_text()
             program = analyze_program(parse_program(raw, moodscape.KEY,
                 {'COLOR_MODE': 'int', 'NOISE_TYPE': 'int'}), moodscape.KEY)
@@ -130,7 +132,7 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
     def test_classic_noise_runtime_projection_is_source_bound(self):
         from tools.glslcpp.frontend import noise_frontend_profile as noise
         from tools.glslcpp.frontend.dynamic_define_hoist import transform_source as hoist
-        for revision in ('32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3', REVISION):
+        for revision in ('32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3', RETAINED_REVISION):
             raw = (ROOT / f'tools/glslcpp/corpus/{revision}/sources/classicNoisedeck/noise/noise.glsl').read_text()
             parsed = parse_program(hoist(raw, noise.KEY), noise.KEY,
                 {name: 'int' for name, _, _ in noise._DYNAMIC_DEFINES})
@@ -151,14 +153,16 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
         from tools.glslcpp.frontend import moodscape_dynamic_profile as moodscape
         from tools.glslcpp.frontend import noise_frontend_profile as classic_noise
         from tools.glslcpp.frontend.dynamic_define_hoist import transform_source as hoist
-        from tools.glslcpp.frontend.noise_runtime_define_profile import DYNAMIC_DEFINES
         for key, canonical in profile._VARIANTS:
             effect, name = key.split(':')
-            raw = (ROOT / f'tools/glslcpp/corpus/{REVISION}/sources/{effect}/{name}.glsl').read_text()
+            revision = (RETAINED_REVISION if effect.startswith("classicNoisedeck/")
+                        or key == "synth/noise:noise" else REVISION)
+            raw = (ROOT / f'tools/glslcpp/corpus/{revision}/sources/{effect}/{name}.glsl').read_text()
             defines = {name: int(value) if kind == 'int' else value for name, kind, value in canonical}
             source = raw
             if key == 'synth/noise:noise' and defines.get('NOISE_TYPE') == 'int':
-                defines = DYNAMIC_DEFINES
+                # Preserve the declaration order of the retained runtime source.
+                defines = {name: defines[name] for name in ("NOISE_TYPE", "LOOP_OFFSET")}
                 source = transform_source(raw, key)
             elif key == classic_noise.KEY:
                 source = hoist(raw, key)
@@ -184,7 +188,7 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
         from unittest import mock
         from tools.glslcpp import corpus_ratchet, generate_typed_slice
         key = 'classicNoisedeck/noise3d:noise3d'
-        corpus = ROOT / f'tools/glslcpp/corpus/{REVISION}'
+        corpus = ROOT / f'tools/glslcpp/corpus/{RETAINED_REVISION}'
         raw = (corpus / 'sources/classicNoisedeck/noise3d/noise3d.glsl').read_bytes()
         effect = json.loads((corpus / 'metadata.json').read_text())['effects'][key.split(':')[0]]
         validator = generate_typed_slice.validate_capabilities
@@ -202,7 +206,7 @@ class PrngBooleanMixProfileTests(unittest.TestCase):
     def test_noise3d_omits_only_prng_sites_in_authenticated_dead_functions(self):
         from tools.glslcpp import emit_typed_cpp, generate_typed_slice
         key = 'classicNoisedeck/noise3d:noise3d'
-        raw = (ROOT / f'tools/glslcpp/corpus/{REVISION}/sources/classicNoisedeck/noise3d/noise3d.glsl').read_text()
+        raw = (ROOT / f'tools/glslcpp/corpus/{RETAINED_REVISION}/sources/classicNoisedeck/noise3d/noise3d.glsl').read_text()
         digest = hashlib.sha256(raw.encode()).hexdigest()
         for value, omitted in ((12, 2), ('int', 0)):
             program = analyze_program(parse_program(raw, key, {'NOISE_TYPE': value}), key)

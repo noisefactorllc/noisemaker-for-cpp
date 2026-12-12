@@ -47,7 +47,7 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stderr)
             document = json.loads(output.read_text())
             self.assertEqual("noisemaker-cpp.cpu-effect-catalog.v1", document["schema"])
-            self.assertEqual(210, len(document["records"]))
+            self.assertEqual(203, len(document["records"]))
             self.assertEqual("string", document["records"][0]["id"]["$type"])
             self.assertEqual("synth3d/shape3d", load_export(output)[-1]["id"])
             first = load_export(output)[0]
@@ -56,7 +56,7 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
             self.assertNotIn("outputTex3d", first)
             self.assertEqual(
                 ["id", "directoryName", "name", "namespace", "func", "kind", "domain", "tags",
-                 "description", "params", "passes", "textures", "externalTexture"],
+                 "description", "params", "passes", "textures", "externalTexture", "tiling", "loopLevel"],
                 list(document["records"][0]),
             )
 
@@ -80,6 +80,7 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
         )
 
         by_id = {effect["id"]: effect for effect in records}
+        self.assertIs(by_id["mixer/channelCombine"]["starter"], False)
         self.assertIs(by_id["render/meshRender"]["passes"][1]["blend"], False)
         self.assertEqual(
             {"width": "100%", "height": "100%", "format": "rgba16f"},
@@ -98,7 +99,7 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
             for dimension in (texture.get("width"), texture.get("height"))
         ))
         self.assertEqual(4, sum("format" not in texture for texture in textures))
-        self.assertEqual(118, sum("format" in texture for texture in textures))
+        self.assertEqual(116, sum("format" in texture for texture in textures))
         self.assertEqual(
             0,
             sum("outputTex" in effect for effect in records),
@@ -157,16 +158,16 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
             self.assertEqual(first_bytes, (out / "effect_catalog.cpp").read_bytes())
             self.assertEqual(first_provenance, (out / "effect_catalog.provenance.json").read_bytes())
             provenance = json.loads(first_provenance)
-            self.assertEqual(210, provenance["counts"]["definitions"])
-            self.assertEqual(348, provenance["counts"]["passes"])
-            self.assertEqual(308, provenance["counts"]["reference_program_keys"])
-            self.assertEqual(301, provenance["counts"]["compatible_programs"])
+            self.assertEqual(203, provenance["counts"]["definitions"])
+            self.assertEqual(342, provenance["counts"]["passes"])
+            self.assertEqual(302, provenance["counts"]["reference_program_keys"])
+            self.assertEqual(295, provenance["counts"]["compatible_programs"])
             self.assertEqual(0, provenance["counts"]["incompatible_programs"])
             self.assertEqual(0, provenance["counts"]["missing_passes"])
             self.assertEqual(16, provenance["counts"]["scatter_passes"])
-            self.assertEqual(210, provenance["counts"]["executable_definitions"])
+            self.assertEqual(203, provenance["counts"]["executable_definitions"])
             self.assertEqual(0, provenance["counts"]["incomplete_definitions"])
-            self.assertEqual("261bfca06b3489d0f79944c0ac3786ac349e075c20700cc75287f2b0b4e2d857", provenance["normalized_record_stream_sha256"])
+            self.assertEqual("482c4e60dcb8692df5f9e46fa3ad0d5a1b778f5565a47358e19592411fbed6e0", provenance["normalized_record_stream_sha256"])
             self.assertIn("generated_payload_sha256", provenance)
             payload_hash = provenance["generated_payload_sha256"]
             marker = f'c.provenance.generated_payload_sha256 = "{payload_hash}";'.encode()

@@ -29,7 +29,7 @@ JS_WHITESPACE = "\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + 
 CATALOG_SCHEMA = "noisemaker-cpp.cpu-effect-catalog.v1"
 GENERATOR_SCHEMA = "noisemaker-cpp.effect-catalog-generator.v1"
 BACKEND_SCHEMA = "noisemaker-cpp.backend-compatibility.v1"
-COMPATIBILITY_SHA256 = "a9dad7c6a6e5d90f2ff4b3b646919915e88f1d2d269d31b70d5232c2568fcf60"
+COMPATIBILITY_SHA256 = "0639b7bc2a35c1687e5fd4ed695a2d20aaf72245daba74ecc44649f30c91dc17"
 MAX_SUPPORTED_PORTABLE_VERSION = 2
 PORTABLE_FORMAT = "noisemaker-portable-effect"
 TILING_MODES = frozenset({"exact", "overlap", "none"})
@@ -42,7 +42,7 @@ COOPERATING_RESOURCE_ROLES = frozenset({"read", "write", "read-write", "host-fil
 EFFECT_KEYS = frozenset({
     "id", "directoryName", "name", "namespace", "func", "kind", "domain", "tags",
     "description", "paramAliases", "params", "passes", "textures", "externalTexture",
-    "outputTex", "outputTex3d", "outputGeo", "outputXyz", "outputVel", "outputRgba", "iterated", "loopRole",
+    "outputTex", "outputTex3d", "outputGeo", "outputXyz", "outputVel", "outputRgba", "iterated", "loopRole", "starter",
     "tiling", "tilingReason", "samplingRadius", "loopLevel", "cooperatingGroups",
     "includes", "format", "version", "formatVersion",
 })
@@ -396,10 +396,12 @@ def load_export(path: pathlib.Path) -> list[dict[str, Any]]:
     for index, record in enumerate(document["records"]):
         if not isinstance(record, dict): raise CatalogError(f"effect[{index}] must be an object")
         records.append({key: _decode(value, f"effect[{index}].{key}") for key, value in record.items()})
-    if len(records) != 210:
+    if len(records) != 203:
         raise CatalogError(f"CPU definition count drift: {len(records)}")
     for index, effect in enumerate(records):
         _check_keys(effect, EFFECT_KEYS, f"effect[{index}]")
+        if "starter" in effect and type(effect["starter"]) is not bool:
+            raise CatalogError(f"effect[{index}].starter must be boolean")
         for name, parameter in (effect.get("params") or {}).items():
             _check_keys(parameter, PARAM_KEYS, f"effect[{index}].params.{name}")
         for pass_index, current_pass in enumerate(effect.get("passes") or []):

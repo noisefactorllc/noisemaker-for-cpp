@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import hashlib
 
+from .particle_stage_pins import stage_profile
+
 from .typed_ir import TypedExpression, TypedProgram, TypedStatement
 
 
@@ -261,7 +263,7 @@ def authenticate_hash_scalar_uint_xor(
                 and defines == (("COLOR_MODE", "str", "int"),
                                 ("OCTAVES", "str", "int"),
                                 ("RIDGES", "str", "bool"))
-                else _PROFILES[program.key])
+                else stage_profile(program.key, source_hash, _PROFILES[program.key]))
     if source_hash != expected["raw_sha256"]:
         raise ValueError(f"{PROFILE}: {program.key} caller source hash mismatch")
 

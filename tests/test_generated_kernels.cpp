@@ -84,7 +84,7 @@ struct SamplerMetadataFixture {
 // retain their existing strict bind contract.
 constexpr std::array<SamplerMetadataFixture, 100> kSamplerMetadataFixtures{{
     {"classicNoisedeck/cellNoise:cellNoise", "tex"},
-    {"classicNoisedeck/cellRefract:cellRefract", "inputTex"},
+    {"filter/cellRefract:cellRefract", "inputTex"},
     {"classicNoisedeck/coalesce:coalesce", "inputTex"},
     {"classicNoisedeck/coalesce:coalesce", "tex"},
     {"classicNoisedeck/colorLab:colorLab", "inputTex"},
@@ -1165,7 +1165,7 @@ TEST(typed_task20_sacred_geometry_binding_abi_is_exact) {
 
 TEST(task11_typed_factories_are_declared_by_the_public_catalog_header) {
   const std::array factories{
-      &noisemaker::generated::bind_classicNoisedeck_splat_splat,
+      &noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_splat_splat,
       &noisemaker::generated::bind_filter_corrupt_corrupt,
       &noisemaker::generated::bind_filter_flipMirror_flipMirror,
       &noisemaker::generated::bind_filter_outline_outlineBlend,
@@ -1181,8 +1181,8 @@ TEST(task11_typed_factories_are_declared_by_the_public_catalog_header) {
 
 TEST(task12_current_and_historical_factories_remain_declared) {
   const std::array factories{
-      &noisemaker::generated::bind_classicNoisedeck_coalesce_coalesce,
-      &noisemaker::generated::bind_classicNoisedeck_composite_composite,
+      &noisemaker::generated::bind_mixer_coalesce_coalesce,
+      &noisemaker::generated::bind_mixer_composite_composite,
       &noisemaker::historical_generated::bind_filter_hs_hs,
       &noisemaker::generated::bind_filter_repeat_repeat,
       &noisemaker::generated::bind_filter_scale_scale,
@@ -1202,12 +1202,12 @@ TEST(task13_typed_factories_are_declared_by_the_public_catalog_header) {
   const std::array factories{
       &noisemaker::generated::bind_filter_bloom_brightPass,
       &noisemaker::generated::bind_filter_bloom_composite,
-      &noisemaker::generated::bind_filter_fibers_fibersBlend,
+      &noisemaker::generated::bind_filter_fibers_fibers,
       &noisemaker::generated::bind_filter_normalize_apply,
       &noisemaker::generated::bind_filter_pixelSort_luminance,
       &noisemaker::generated::bind_filter_reindex_nmReindexApply,
-      &noisemaker::generated::bind_filter_scratches_scratchesBlend,
-      &noisemaker::generated::bind_filter_strayHair_strayHairBlend,
+      &noisemaker::generated::bind_filter_scratches_scratches,
+      &noisemaker::generated::bind_filter_strayHair_strayHair,
   };
   REQUIRE(factories.size() == 8U);
 }
@@ -1418,7 +1418,7 @@ TEST(task18_factories_require_every_exact_binding_and_ignore_unrelated_entries) 
 
 TEST(task19_refract_factory_is_declared_by_the_public_catalog_header) {
   const auto factory =
-      &noisemaker::generated::bind_classicNoisedeck_refract_refract;
+      &noisemaker::generated::bind_filter_refract_refract;
   REQUIRE(factory != nullptr);
 }
 
@@ -1478,22 +1478,22 @@ TEST(task19_refract_requires_all_eleven_exact_bindings_and_ignores_unrelated_ent
     if (name == "inputTex") {
       require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind_classicNoisedeck_refract_refract( values);
+          return noisemaker::generated::bind_filter_refract_refract( values);
         },
         bindings(name, ""), name, "classicNoisedeck/refract:refract");
     } else {
       REQUIRE_THROWS_AS(
-        noisemaker::generated::bind_classicNoisedeck_refract_refract(
+        noisemaker::generated::bind_filter_refract_refract(
             bindings(name, "")),
         noisemaker::glsl::KernelBindingError);
     }
     REQUIRE_THROWS_AS(
-        noisemaker::generated::bind_classicNoisedeck_refract_refract(
+        noisemaker::generated::bind_filter_refract_refract(
             bindings("", name)),
         noisemaker::glsl::KernelBindingError);
   }
   require_bind_succeeds(
-      noisemaker::generated::bind_classicNoisedeck_refract_refract(
+      noisemaker::generated::bind_filter_refract_refract(
           bindings("", "")));
 }
 
@@ -17595,7 +17595,7 @@ void shapes183_require_alpha_and_finite(const noisemaker::Surface& surface,
     const shapes183_oracle::CaseView& fixture,
     const noisemaker::glsl::Bindings& bindings) {
   return noisemaker::run_pass(
-      noisemaker::generated::bind("classicNoisedeck/shapes:shapes", bindings),
+      noisemaker::historical_generated::bind_bundled("classicNoisedeck/shapes:shapes", bindings),
       fixture.width, fixture.height,
       shapes183_float(fixture.external_time_word),
       shapes183_float(fixture.external_seed_word));
@@ -17605,7 +17605,7 @@ void shapes183_require_alpha_and_finite(const noisemaker::Surface& surface,
     const shapes183_oracle::CaseView& fixture,
     const noisemaker::glsl::Bindings& bindings) {
   return noisemaker::run_pass(
-      noisemaker::generated::bind_classicNoisedeck_shapes_shapes(bindings),
+      noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_shapes_shapes(bindings),
       fixture.width, fixture.height,
       shapes183_float(fixture.external_time_word),
       shapes183_float(fixture.external_seed_word));
@@ -17915,7 +17915,7 @@ TEST(typed_shapes_tile_route_is_the_exact_top_down_crop_of_the_full_route) {
   const noisemaker::glsl::Bindings full_bindings =
       shapes183_bindings(tile, vectors, overrides);
   const noisemaker::Surface full = noisemaker::run_pass(
-      noisemaker::generated::bind("classicNoisedeck/shapes:shapes",
+      noisemaker::historical_generated::bind_bundled("classicNoisedeck/shapes:shapes",
                                   full_bindings),
       proof.full_width, proof.full_height,
       shapes183_float(tile.external_time_word),
@@ -18001,7 +18001,7 @@ TEST(typed_shapes_is_seed_invariant_and_time_live_at_defines_forty_thirty) {
 
   // External runPass time/seed are not consumed either.
   const noisemaker::Surface external = noisemaker::run_pass(
-      noisemaker::generated::bind("classicNoisedeck/shapes:shapes",
+      noisemaker::historical_generated::bind_bundled("classicNoisedeck/shapes:shapes",
                                   shapes183_bindings(fixture, vectors)),
       fixture.width, fixture.height, shapes183_float(0x4f000000U),
       shapes183_float(0xcf000000U));
@@ -18092,26 +18092,26 @@ TEST(typed_shapes_binding_abi_and_catalog_are_exact) {
     shapes183_require_binding_error(
         [&] {
           static_cast<void>(
-              noisemaker::generated::bind_classicNoisedeck_shapes_shapes(
+              noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_shapes_shapes(
                   missing));
         },
         name);
     shapes183_require_binding_error(
         [&] {
           static_cast<void>(
-              noisemaker::generated::bind_classicNoisedeck_shapes_shapes(
+              noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_shapes_shapes(
                   wrong));
         },
         name);
     shapes183_require_binding_error(
         [&] {
-          static_cast<void>(noisemaker::generated::bind(
+          static_cast<void>(noisemaker::historical_generated::bind_bundled(
               "classicNoisedeck/shapes:shapes", missing));
         },
         name);
     shapes183_require_binding_error(
         [&] {
-          static_cast<void>(noisemaker::generated::bind(
+          static_cast<void>(noisemaker::historical_generated::bind_bundled(
               "classicNoisedeck/shapes:shapes", wrong));
         },
         name);
@@ -18144,27 +18144,27 @@ TEST(typed_shapes_binding_abi_and_catalog_are_exact) {
         expected, std::string("shapes ABI ") + variant.second + "/public");
   }
 
-  const auto factories = noisemaker::generated::catalog();
+  const auto factories = noisemaker::historical_generated::bundled_routes();
   REQUIRE(std::count_if(
               factories.begin(), factories.end(),
-              [](const noisemaker::generated::KernelFactory& item) {
+              [](const noisemaker::generated::FactoryRoute& item) {
                 return item.key == "classicNoisedeck/shapes:shapes";
               }) == 1);
   const auto entry = std::find_if(
       factories.begin(), factories.end(),
-      [](const noisemaker::generated::KernelFactory& item) {
+      [](const noisemaker::generated::FactoryRoute& item) {
         return item.key == "classicNoisedeck/shapes:shapes";
       });
   REQUIRE(entry != factories.end());
   REQUIRE(entry->bind ==
-          &noisemaker::generated::bind_classicNoisedeck_shapes_shapes);
+          &noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_shapes_shapes);
   REQUIRE(entry != factories.begin());
   REQUIRE((entry - 1)->key == "classicNoisedeck/shapes3d:shapes3d");
   REQUIRE((entry + 1) != factories.end());
   REQUIRE((entry + 1)->key == "classicNoisedeck/splat:splat");
   REQUIRE(std::count_if(
               factories.begin(), factories.end(),
-              [](const noisemaker::generated::KernelFactory& item) {
+              [](const noisemaker::generated::FactoryRoute& item) {
                 return item.key.find("shapes:") != std::string_view::npos;
               }) == 1);
 }
@@ -19496,11 +19496,14 @@ TEST(typed_shape184_binding_abi_and_catalog_are_exact) {
   REQUIRE((entry + 1) != factories.end());
   REQUIRE((entry + 1)->key == "synth/solid:solid");
   // synth/polygon:shape is a different program that also ends in ":shape".
-  REQUIRE(std::count_if(
-              factories.begin(), factories.end(),
-              [](const noisemaker::generated::KernelFactory& item) {
-                return item.key.find("shape") != std::string_view::npos;
-              }) == 6);
+  std::vector<std::string_view> shape_keys;
+  for (const auto& item : factories) {
+    if (item.key.find("shape") != std::string_view::npos) shape_keys.push_back(item.key);
+  }
+  const std::vector<std::string_view> expected_shapes{
+      "classicNoisedeck/shapeMixer:shapeMixer", "classicNoisedeck/shapes3d:shapes3d",
+      "mixer/shapeMask:shapeMask", "synth/polygon:shape", "synth/shape:shape"};
+  REQUIRE(shape_keys == expected_shapes);
 }
 
 // The two contracts, and what the native side can and cannot say about them.
@@ -21018,7 +21021,7 @@ void cellrefract186_require_alpha_and_finite(const noisemaker::Surface& surface,
     const noisemaker::glsl::Bindings& bindings, std::size_t width,
     std::size_t height) {
   return noisemaker::run_pass(
-      noisemaker::generated::bind("classicNoisedeck/cellRefract:cellRefract",
+      noisemaker::generated::bind("filter/cellRefract:cellRefract",
                                   bindings),
       width, height, cellrefract186_float(fixture.external_time_word),
       cellrefract186_float(fixture.external_seed_word));
@@ -21035,7 +21038,7 @@ void cellrefract186_require_alpha_and_finite(const noisemaker::Surface& surface,
     const cellrefract186_oracle::CaseView& fixture,
     const noisemaker::glsl::Bindings& bindings) {
   return noisemaker::run_pass(
-      noisemaker::generated::bind_classicNoisedeck_cellRefract_cellRefract(
+      noisemaker::generated::bind_filter_cellRefract_cellRefract(
           bindings),
       fixture.width, fixture.height,
       cellrefract186_float(fixture.external_time_word),
@@ -21330,12 +21333,28 @@ TEST(typed_cellrefract186_matches_all_four_independent_js_oracles) {
     const noisemaker::Surface repeat_output =
         cellrefract186_render_public(fixture, repeat_bindings);
 
-    cellrefract186_require_exact(public_output, expected,
-                                 label + " expected/public");
-    cellrefract186_require_exact(direct_output, expected,
-                                 label + " expected/direct");
-    cellrefract186_require_exact(repeat_output, expected,
-                                 label + " expected/repeat-public");
+    const auto archived = noisemaker::run_pass(
+        noisemaker::historical_generated::bind_bundled(cellrefract186_oracle::kProgramKey, public_bindings),
+        fixture.width, fixture.height, cellrefract186_float(fixture.external_time_word),
+        cellrefract186_float(fixture.external_seed_word));
+    cellrefract186_require_exact(archived, expected, label + " expected/archived");
+    // CPU 38b5fe10 copies the prng argument through float32. Only the
+    // extreme variation fixture samples a cell affected by that conversion.
+    const auto require_current = [&](const noisemaker::Surface& image, const std::string& route) {
+      if (fixture.name == "cells-extreme-variation") {
+        REQUIRE(image.width() == fixture.width);
+        REQUIRE(image.height() == fixture.height);
+        REQUIRE(task23_hex(task23_sha256(task23_float_bytes(image))) ==
+                "02064132dbbc4db9e96d79d5573f5a023e71cc8893215e1dcd2d5cf67150a496");
+        REQUIRE(task23_hex(task23_sha256(image.to_rgba8())) ==
+                "a8649593a1cadbcdca698a4037f44309af828ba540cdfc6685757941d969e11e");
+      } else {
+        cellrefract186_require_exact(image, expected, label + " expected/" + route);
+      }
+    };
+    require_current(public_output, "public");
+    require_current(direct_output, "direct");
+    require_current(repeat_output, "repeat-public");
     cellrefract186_require_same_surface(public_output, direct_output,
                                         label + " public/direct");
     cellrefract186_require_same_surface(public_output, repeat_output,
@@ -21581,7 +21600,7 @@ TEST(typed_cellrefract186_inert_bindings_and_phase_axes_are_exact) {
   // External runPass time/seed are not consumed (control row
   // external-pass-extreme, measured with exactly these words).
   const noisemaker::Surface external = noisemaker::run_pass(
-      noisemaker::generated::bind("classicNoisedeck/cellRefract:cellRefract",
+      noisemaker::generated::bind("filter/cellRefract:cellRefract",
                                   cellrefract186_bindings(fixture, input,
                                                           vectors)),
       fixture.width, fixture.height, cellrefract186_float(0x4f000000U),
@@ -21714,15 +21733,15 @@ TEST(typed_cellrefract186_binding_abi_and_catalog_are_exact) {
     if (name == "inputTex") {
       require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind_classicNoisedeck_cellRefract_cellRefract(values);
+          return noisemaker::generated::bind_filter_cellRefract_cellRefract(values);
         },
-        missing, name, "classicNoisedeck/cellRefract:cellRefract");
+        missing, name, "filter/cellRefract:cellRefract");
     } else {
       cellrefract186_require_binding_error(
         [&] {
           static_cast<void>(
               noisemaker::generated::
-                  bind_classicNoisedeck_cellRefract_cellRefract(missing));
+                  bind_filter_cellRefract_cellRefract(missing));
         },
         name);
     }
@@ -21730,27 +21749,27 @@ TEST(typed_cellrefract186_binding_abi_and_catalog_are_exact) {
         [&] {
           static_cast<void>(
               noisemaker::generated::
-                  bind_classicNoisedeck_cellRefract_cellRefract(wrong));
+                  bind_filter_cellRefract_cellRefract(wrong));
         },
         name);
     if (name == "inputTex") {
       require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind( "classicNoisedeck/cellRefract:cellRefract", values);
+          return noisemaker::generated::bind( "filter/cellRefract:cellRefract", values);
         },
-        missing, name, "classicNoisedeck/cellRefract:cellRefract");
+        missing, name, "filter/cellRefract:cellRefract");
     } else {
       cellrefract186_require_binding_error(
         [&] {
           static_cast<void>(noisemaker::generated::bind(
-              "classicNoisedeck/cellRefract:cellRefract", missing));
+              "filter/cellRefract:cellRefract", missing));
         },
         name);
     }
     cellrefract186_require_binding_error(
         [&] {
           static_cast<void>(noisemaker::generated::bind(
-              "classicNoisedeck/cellRefract:cellRefract", wrong));
+              "filter/cellRefract:cellRefract", wrong));
         },
         name);
   }
@@ -21763,13 +21782,13 @@ TEST(typed_cellrefract186_binding_abi_and_catalog_are_exact) {
     const auto missing = cellrefract186_bindings(fixture, input, vectors, omit);
     const auto wrong = cellrefract186_bindings(fixture, input, vectors, variant);
     cellrefract186_require_binding_error(
-        [&] { static_cast<void>(noisemaker::generated::bind_classicNoisedeck_cellRefract_cellRefract(missing)); }, name);
+        [&] { static_cast<void>(noisemaker::generated::bind_filter_cellRefract_cellRefract(missing)); }, name);
     cellrefract186_require_binding_error(
-        [&] { static_cast<void>(noisemaker::generated::bind_classicNoisedeck_cellRefract_cellRefract(wrong)); }, name);
+        [&] { static_cast<void>(noisemaker::generated::bind_filter_cellRefract_cellRefract(wrong)); }, name);
     cellrefract186_require_binding_error(
-        [&] { static_cast<void>(noisemaker::generated::bind("classicNoisedeck/cellRefract:cellRefract", missing)); }, name);
+        [&] { static_cast<void>(noisemaker::generated::bind("filter/cellRefract:cellRefract", missing)); }, name);
     cellrefract186_require_binding_error(
-        [&] { static_cast<void>(noisemaker::generated::bind("classicNoisedeck/cellRefract:cellRefract", wrong)); }, name);
+        [&] { static_cast<void>(noisemaker::generated::bind("filter/cellRefract:cellRefract", wrong)); }, name);
   }
 
   // Unrelated extra uniform/texture entries and the five kernel tables are inert.
@@ -21811,22 +21830,20 @@ TEST(typed_cellrefract186_binding_abi_and_catalog_are_exact) {
   REQUIRE(std::count_if(
               factories.begin(), factories.end(),
               [](const noisemaker::generated::KernelFactory& item) {
-                return item.key == "classicNoisedeck/cellRefract:cellRefract";
+                return item.key == "filter/cellRefract:cellRefract";
               }) == 1);
   const auto entry = std::find_if(
       factories.begin(), factories.end(),
       [](const noisemaker::generated::KernelFactory& item) {
-        return item.key == "classicNoisedeck/cellRefract:cellRefract";
+        return item.key == "filter/cellRefract:cellRefract";
       });
   REQUIRE(entry != factories.end());
   REQUIRE(entry->bind ==
-          &noisemaker::generated::bind_classicNoisedeck_cellRefract_cellRefract);
+          &noisemaker::generated::bind_filter_cellRefract_cellRefract);
   REQUIRE(entry != factories.begin());
-  REQUIRE((entry - 1)->key == "classicNoisedeck/cellNoise:cellNoise");
+  REQUIRE((entry - 1)->key == "filter/celShading:celShadingEdges");
   REQUIRE((entry + 1) != factories.end());
-  REQUIRE((entry + 1)->key == "classicNoisedeck/coalesce:coalesce");
-  // classicNoisedeck/cellNoise:cellNoise is a different program whose key also
-  // contains "cellRefract"'s family prefix; only one entry owns the exact key.
+  REQUIRE((entry + 1)->key == "filter/channel:channel");
   REQUIRE(std::count_if(
               factories.begin(), factories.end(),
               [](const noisemaker::generated::KernelFactory& item) {
@@ -23938,17 +23955,17 @@ void shared_native_integration_require_kaleido() {
     const noisemaker::BoundKernel public_kernel = [&]() {
       noisemaker::glsl::Bindings bindings =
           shared_native_kaleido_bindings(fixture, public_input);
-      return noisemaker::generated::bind(kaleido187_oracle::kProgramKey, bindings);
+      return noisemaker::generated::bind("filter/kaleido:kaleido", bindings);
     }();
     const noisemaker::BoundKernel direct_kernel = [&]() {
       noisemaker::glsl::Bindings bindings =
           shared_native_kaleido_bindings(fixture, direct_input);
-      return noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(bindings);
+      return noisemaker::generated::bind_filter_kaleido_kaleido(bindings);
     }();
     const noisemaker::BoundKernel repeat_kernel = [&]() {
       noisemaker::glsl::Bindings bindings =
           shared_native_kaleido_bindings(fixture, repeat_input);
-      return noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(bindings);
+      return noisemaker::generated::bind_filter_kaleido_kaleido(bindings);
     }();
     const noisemaker::Surface public_output =
         noisemaker::run_pass(public_kernel, fixture.width, fixture.height);
@@ -24083,46 +24100,46 @@ void shared_native_integration_require_abi() {
     if (row.binding_name == "inputTex") {
       require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido( values);
+          return noisemaker::generated::bind_filter_kaleido_kaleido( values);
         },
         missing, row.binding_name, "classicNoisedeck/kaleido:kaleido");
     } else {
-      REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(missing),
+      REQUIRE_THROWS_AS(noisemaker::generated::bind_filter_kaleido_kaleido(missing),
                       noisemaker::glsl::KernelBindingError);
     }
     if (row.binding_name == "inputTex") {
       require_sampler_omission_contract(
         [&](const noisemaker::glsl::Bindings& values) {
-          return noisemaker::generated::bind(kaleido187_oracle::kProgramKey, values);
+          return noisemaker::generated::bind("filter/kaleido:kaleido", values);
         },
         missing, row.binding_name, kaleido187_oracle::kProgramKey);
     } else {
-      REQUIRE_THROWS_AS(noisemaker::generated::bind(kaleido187_oracle::kProgramKey, missing),
+      REQUIRE_THROWS_AS(noisemaker::generated::bind("filter/kaleido:kaleido", missing),
                       noisemaker::glsl::KernelBindingError);
     }
-    REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(wrong),
+    REQUIRE_THROWS_AS(noisemaker::generated::bind_filter_kaleido_kaleido(wrong),
                       noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(kaleido187_oracle::kProgramKey, wrong),
+    REQUIRE_THROWS_AS(noisemaker::generated::bind("filter/kaleido:kaleido", wrong),
                       noisemaker::glsl::KernelBindingError);
-    require_bind_succeeds(noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(
+    require_bind_succeeds(noisemaker::generated::bind_filter_kaleido_kaleido(
         shared_native_kaleido_bindings(kaleido_fixture, kaleido_input)));
     noisemaker::glsl::Bindings extra = shared_native_kaleido_bindings(
         kaleido_fixture, kaleido_input);
     extra.set_uniform("unrelated", 3.0);
     extra.set_texture("unrelatedTex", kaleido_input);
-    require_bind_succeeds(noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(extra));
+    require_bind_succeeds(noisemaker::generated::bind_filter_kaleido_kaleido(extra));
   }
 
   for (const std::string_view name : {"DIRECTION", "KERNEL", "LOOP_OFFSET", "METRIC"}) {
     const auto missing = shared_native_kaleido_bindings(kaleido_fixture, kaleido_input, name);
     const auto wrong = shared_native_kaleido_bindings(kaleido_fixture, kaleido_input, {}, nullptr, name);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(missing),
+    REQUIRE_THROWS_AS(noisemaker::generated::bind_filter_kaleido_kaleido(missing),
                       noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(kaleido187_oracle::kProgramKey, missing),
+    REQUIRE_THROWS_AS(noisemaker::generated::bind("filter/kaleido:kaleido", missing),
                       noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(wrong),
+    REQUIRE_THROWS_AS(noisemaker::generated::bind_filter_kaleido_kaleido(wrong),
                       noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(kaleido187_oracle::kProgramKey, wrong),
+    REQUIRE_THROWS_AS(noisemaker::generated::bind("filter/kaleido:kaleido", wrong),
                       noisemaker::glsl::KernelBindingError);
   }
 
@@ -25467,6 +25484,7 @@ void noise_require_exact(const noisemaker::Surface& actual,
   const auto runtime_name = [](std::string_view source_name) {
     if (source_name == "noiseType") return std::string_view{"NOISE_TYPE"};
     if (source_name == "loopOffset") return std::string_view{"LOOP_OFFSET"};
+    if (source_name == "colorMode") return std::string_view{"COLOR_MODE"};
     return source_name;
   };
   const auto put_vec2 = [&](std::string_view name, noisemaker::glsl::Vec2 value) {
@@ -25481,6 +25499,13 @@ void noise_require_exact(const noisemaker::Surface& actual,
   put_vec2("fullResolution", noisemaker::glsl::Vec2(
                                   static_cast<float>(fixture.width),
                                   static_cast<float>(fixture.height)));
+  const auto hue_control = [&](std::string_view name, double value) {
+    if (skip(name)) return;
+    if (wrong_type(name)) bindings.set_uniform(std::string(name), noisemaker::glsl::Vec2(0, 0));
+    else bindings.set_uniform(std::string(name), value);
+  };
+  hue_control("hueRotation", 179);
+  hue_control("hueRange", 25);
   for (const auto& control : fixture.controls) {
     const std::string_view source_name = control.name;
     if (source_name == "name" || source_name == "width" ||
@@ -25661,7 +25686,7 @@ void noise_native_integration_require_parity() {
 }
 
 void noise_native_integration_require_binding_abi() {
-  REQUIRE(noisemaker_noise_oracle::kRuntimeBindings.size() == 15U);
+  REQUIRE(noisemaker_noise_oracle::kRuntimeBindings.size() == 17U);
   const auto& fixture = noisemaker_noise_oracle::kCases.front();
   for (std::size_t index = 0U;
        index < noisemaker_noise_oracle::kRuntimeBindings.size(); ++index) {
@@ -25694,21 +25719,21 @@ void noise_native_integration_require_oracle_metadata() {
   REQUIRE(std::string_view(noisemaker_noise_oracle::kProgramKey) ==
           "synth/noise:noise");
   REQUIRE(std::string_view(noisemaker_noise_oracle::kFactorySha256).size() == 64U);
-  constexpr std::array<std::string_view, 15> expected_names{
-      "NOISE_TYPE", "LOOP_OFFSET", "time", "seed", "resolution",
+  constexpr std::array<std::string_view, 17> expected_names{
+      "NOISE_TYPE", "LOOP_OFFSET", "COLOR_MODE", "time", "seed", "resolution",
       "tileOffset", "fullResolution", "scaleX", "scaleY", "octaves",
-      "ridges", "loopScale", "speed", "colorMode", "wrap"};
-  constexpr std::array<std::string_view, 15> expected_categories{
-      "int32", "int32", "number", "int32", "Vec2", "Vec2", "Vec2",
-      "number", "number", "int32", "bool", "number", "number", "int32",
-      "bool"};
+      "ridges", "loopScale", "speed", "wrap", "hueRotation", "hueRange"};
+  constexpr std::array<std::string_view, 17> expected_categories{
+      "int32", "int32", "int32", "number", "int32", "Vec2", "Vec2", "Vec2",
+      "number", "number", "int32", "bool", "number", "number", "bool",
+      "number", "number"};
   REQUIRE(noisemaker_noise_oracle::kRuntimeBindings.size() == expected_names.size());
   for (std::size_t index = 0U; index < expected_names.size(); ++index) {
     const auto& binding = noisemaker_noise_oracle::kRuntimeBindings[index];
     REQUIRE(binding.name == expected_names[index]);
     REQUIRE(binding.runtime_abi == expected_categories[index]);
   }
-  REQUIRE(noisemaker_noise_oracle::kSourceBindings.size() == 13U);
+  REQUIRE(noisemaker_noise_oracle::kSourceBindings.size() == 14U);
   constexpr std::array<std::string_view, 4> mutation_names{
       "mutable-global-frame", "runtime-loop-bound", "scalar-uint-xor",
       "owner-speed-control"};
@@ -29853,13 +29878,13 @@ void require_parity() {
           fixture.controls.time)) + 1.0);
       REQUIRE(snapshot_bindings(mutated) != unmutated);
     }
-    const auto public_kernel = noisemaker::generated::bind(
+    const auto public_kernel = noisemaker::historical_generated::bind_bundled(
         noisemaker_moodscape_oracle::kProgramKey, public_bindings);
     const auto direct_kernel =
-        noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(
+        noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(
             direct_bindings);
     const auto repeat_kernel =
-        noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(
+        noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(
             repeat_bindings);
     REQUIRE(snapshot_bindings(public_bindings) == public_before);
     REQUIRE(snapshot_bindings(direct_bindings) == direct_before);
@@ -29878,7 +29903,7 @@ void require_parity() {
       delayed_kernel.emplace(bind_after_scope(
           [&] { return bindings(fixture); },
           [](const noisemaker::glsl::Bindings& value) {
-            return noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(
+            return noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(
                 value);
           }));
     }
@@ -29916,18 +29941,18 @@ void require_binding_abi() {
     const auto missing = bindings(fixture, name);
     const auto wrong = bindings(fixture, {}, name);
     REQUIRE_THROWS_AS(
-        noisemaker::generated::bind(noisemaker_moodscape_oracle::kProgramKey,
+        noisemaker::historical_generated::bind_bundled(noisemaker_moodscape_oracle::kProgramKey,
                                     missing),
         noisemaker::glsl::KernelBindingError);
     REQUIRE_THROWS_AS(
-        noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(missing),
+        noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(missing),
         noisemaker::glsl::KernelBindingError);
     REQUIRE_THROWS_AS(
-        noisemaker::generated::bind(noisemaker_moodscape_oracle::kProgramKey,
+        noisemaker::historical_generated::bind_bundled(noisemaker_moodscape_oracle::kProgramKey,
                                     wrong),
         noisemaker::glsl::KernelBindingError);
     REQUIRE_THROWS_AS(
-        noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(wrong),
+        noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(wrong),
         noisemaker::glsl::KernelBindingError);
   }
   auto extra_direct = bindings(fixture);
@@ -29935,13 +29960,13 @@ void require_binding_abi() {
   extra_direct.set_texture("unrelatedTex", noisemaker::Surface(1U, 1U,
                                                                   std::vector<float>(4U, 0.0F)));
   require_bind_succeeds(
-      noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape(extra_direct));
+      noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape(extra_direct));
   auto extra_public = bindings(fixture);
   extra_public.set_uniform("unrelated", 3.0);
   extra_public.set_texture("unrelatedTex", noisemaker::Surface(1U, 1U,
                                                                  std::vector<float>(4U, 0.0F)));
   require_bind_succeeds(
-      noisemaker::generated::bind(noisemaker_moodscape_oracle::kProgramKey,
+      noisemaker::historical_generated::bind_bundled(noisemaker_moodscape_oracle::kProgramKey,
                                   extra_public));
 }
 
@@ -30124,7 +30149,7 @@ void require_oracle_metadata() {
       REQUIRE(listed == !actual.exact);
     }
   }
-  const auto factories = noisemaker::generated::catalog();
+  const auto factories = noisemaker::historical_generated::bundled_routes();
   std::size_t public_rows = 0U;
   for (const auto& entry : factories)
     public_rows += entry.key == noisemaker_moodscape_oracle::kProgramKey ? 1U : 0U;
@@ -30134,7 +30159,7 @@ void require_oracle_metadata() {
         return item.key == noisemaker_moodscape_oracle::kProgramKey;
       });
   REQUIRE(entry != factories.end());
-  REQUIRE(entry->bind == &noisemaker::generated::bind_classicNoisedeck_moodscape_moodscape);
+  REQUIRE(entry->bind == &noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_moodscape_moodscape);
 }
 
 }  // namespace moodscape_native
@@ -30459,11 +30484,11 @@ void require_parity() {
     const auto public_before = snapshot_bindings(public_bindings);
     const auto direct_before = snapshot_bindings(direct_bindings);
     const auto repeat_before = snapshot_bindings(repeat_bindings);
-    const auto public_kernel = noisemaker::generated::bind(
+    const auto public_kernel = noisemaker::historical_generated::bind_bundled(
         noisemaker_classic_noise_oracle::kProgramKey, public_bindings);
-    const auto direct_kernel = noisemaker::generated::bind_classicNoisedeck_noise_noise(
+    const auto direct_kernel = noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(
         direct_bindings);
-    const auto repeat_kernel = noisemaker::generated::bind_classicNoisedeck_noise_noise(
+    const auto repeat_kernel = noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(
         repeat_bindings);
     REQUIRE(snapshot_bindings(public_bindings) == public_before);
     REQUIRE(snapshot_bindings(direct_bindings) == direct_before);
@@ -30485,9 +30510,9 @@ void require_parity() {
     auto direct_extra_bindings = bindings(index);
     direct_extra_bindings.set_uniform("unrelated", 3.0);
     direct_extra_bindings.set_texture("unrelatedTex", unrelated_surface);
-    const auto public_extra_kernel = noisemaker::generated::bind(
+    const auto public_extra_kernel = noisemaker::historical_generated::bind_bundled(
         noisemaker_classic_noise_oracle::kProgramKey, public_extra_bindings);
-    const auto direct_extra_kernel = noisemaker::generated::bind_classicNoisedeck_noise_noise(
+    const auto direct_extra_kernel = noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(
         direct_extra_bindings);
     const auto public_extra_output = noisemaker::run_pass(
         public_extra_kernel, fixture.width, fixture.height, kControls[index].time,
@@ -30499,7 +30524,7 @@ void require_parity() {
     if (index == 0U)
       delayed_kernel.emplace(bind_after_scope(
           [&] { return bindings(index); }, [](const noisemaker::glsl::Bindings& value) {
-            return noisemaker::generated::bind_classicNoisedeck_noise_noise(value);
+            return noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(value);
           }));
     const std::string label(fixture.name);
     require_exact(public_output, expected_surface, label + " public");
@@ -30548,13 +30573,13 @@ void require_binding_abi() {
   for (const auto name : names) {
     const auto missing = bindings(0U, name);
     const auto wrong = bindings(0U, {}, name);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(noisemaker_classic_noise_oracle::kProgramKey,
+    REQUIRE_THROWS_AS(noisemaker::historical_generated::bind_bundled(noisemaker_classic_noise_oracle::kProgramKey,
                                                   missing), noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_noise_noise(missing),
+    REQUIRE_THROWS_AS(noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(missing),
                       noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind(noisemaker_classic_noise_oracle::kProgramKey,
+    REQUIRE_THROWS_AS(noisemaker::historical_generated::bind_bundled(noisemaker_classic_noise_oracle::kProgramKey,
                                                   wrong), noisemaker::glsl::KernelBindingError);
-    REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_noise_noise(wrong),
+    REQUIRE_THROWS_AS(noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(wrong),
                       noisemaker::glsl::KernelBindingError);
   }
   const noisemaker::Surface unrelated_surface(
@@ -30562,8 +30587,8 @@ void require_binding_abi() {
   auto extras = bindings(0U);
   extras.set_uniform("unrelated", 3.0);
   extras.set_texture("unrelatedTex", unrelated_surface);
-  static_cast<void>(noisemaker::generated::bind_classicNoisedeck_noise_noise(extras));
-  static_cast<void>(noisemaker::generated::bind(noisemaker_classic_noise_oracle::kProgramKey,
+  static_cast<void>(noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(extras));
+  static_cast<void>(noisemaker::historical_generated::bind_bundled(noisemaker_classic_noise_oracle::kProgramKey,
                                                 extras));
   auto define_only = noisemaker::glsl::Bindings{};
   define_only.set_uniform("NOISE_TYPE", std::int32_t(10));
@@ -30571,7 +30596,7 @@ void require_binding_abi() {
   define_only.set_uniform("LOOP_OFFSET", std::int32_t(300));
   define_only.set_uniform("METRIC", std::int32_t(0));
   define_only.set_uniform("COLOR_MODE", std::int32_t(6));
-  REQUIRE_THROWS_AS(noisemaker::generated::bind_classicNoisedeck_noise_noise(define_only),
+  REQUIRE_THROWS_AS(noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise(define_only),
                     noisemaker::glsl::KernelBindingError);
 }
 
@@ -30732,8 +30757,8 @@ void require_oracle_metadata() {
       REQUIRE(result.changed_rgba8_bytes == expected_result.changed_rgba8_bytes);
     }
   }
-  const auto catalog = noisemaker::generated::catalog();
-  REQUIRE(catalog.size() == corpus_census::expected_catalog_keys().size());
+  REQUIRE(noisemaker::generated::catalog().size() == corpus_census::expected_catalog_keys().size());
+  const auto catalog = noisemaker::historical_generated::bundled_routes();
   std::size_t public_rows = 0U;
   for (const auto& entry : catalog)
     public_rows += entry.key == noisemaker_classic_noise_oracle::kProgramKey ? 1U : 0U;
@@ -30742,7 +30767,7 @@ void require_oracle_metadata() {
     return item.key == noisemaker_classic_noise_oracle::kProgramKey;
   });
   REQUIRE(entry != catalog.end());
-  REQUIRE(entry->bind == &noisemaker::generated::bind_classicNoisedeck_noise_noise);
+  REQUIRE(entry->bind == &noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise_noise);
 }
 
 }  // namespace classic_noise_native
@@ -32003,7 +32028,7 @@ TEST(typed_classic_noise3d_all_runtime_modes_match_cpu9f3) {
     bindings.set_uniform("hueRotation", item.offset ? 30.0 : 0.0);
     bindings.set_uniform("hueRange", item.offset ? 15.0 : 10.0);
     const auto surface = noisemaker::run_pass(
-        noisemaker::generated::bind_classicNoisedeck_noise3d_noise3d(bindings),
+        noisemaker::legacy_1x::v1_5_46::bind_classicNoisedeck_noise3d_noise3d(bindings),
         12U, 8U, 0.0f, 1.0f);
     const auto actual_f32 = task23_hex(task23_sha256(task23_float_bytes(surface)));
     const auto actual_rgba = task23_hex(task23_sha256(surface.to_rgba8()));
@@ -32076,6 +32101,8 @@ TEST(typed_dynamic_cellrefract_kaleido_cpu9f3_enums_exact_repeatable_nonmutating
   std::size_t cell_count = 0U, kaleido_count = 0U;
   for (const auto& c : dynamic_kernel9_oracle::kCases) {
     const bool cell = c.key == "classicNoisedeck/cellRefract:cellRefract";
+    REQUIRE(cell || c.key == "classicNoisedeck/kaleido:kaleido");
+    const auto key = cell ? "filter/cellRefract:cellRefract" : "filter/kaleido:kaleido";
     if (cell) ++cell_count; else ++kaleido_count;
     noisemaker::Surface input = dynamic_kernel9_input(c.width, c.height, c.salt);
     noisemaker::Surface direct_input = dynamic_kernel9_input(c.width, c.height, c.salt);
@@ -32087,16 +32114,16 @@ TEST(typed_dynamic_cellrefract_kaleido_cpu9f3_enums_exact_repeatable_nonmutating
     };
     const float external_time = cell ? 0.3f : 0.375f;
     const auto first = noisemaker::run_pass(
-        noisemaker::generated::bind(c.key, bind(input)),
+        noisemaker::generated::bind(key, bind(input)),
         c.width, c.height, external_time, 7.0f);
     const auto direct = noisemaker::run_pass(
-        cell ? noisemaker::generated::bind_classicNoisedeck_cellRefract_cellRefract(
+        cell ? noisemaker::generated::bind_filter_cellRefract_cellRefract(
                    bind(direct_input))
-             : noisemaker::generated::bind_classicNoisedeck_kaleido_kaleido(
+             : noisemaker::generated::bind_filter_kaleido_kaleido(
                    bind(direct_input)),
         c.width, c.height, external_time, 7.0f);
     const auto repeat = noisemaker::run_pass(
-        noisemaker::generated::bind(c.key, bind(repeat_input)),
+        noisemaker::generated::bind(key, bind(repeat_input)),
         c.width, c.height, external_time, 7.0f);
     REQUIRE(task23_float_bytes(input) == original);
     REQUIRE(task23_float_bytes(direct_input) == original);
@@ -32235,10 +32262,10 @@ TEST(typed_dynamic_kaleido_unmatched_offset_cpu9f3_nan_exact) {
     return bindings;
   };
   const auto first = noisemaker::run_pass(
-      noisemaker::generated::bind(c.key, bind(input)),
+      noisemaker::generated::bind("filter/kaleido:kaleido", bind(input)),
       c.width, c.height, 0.375f, 7.0f);
   const auto repeat = noisemaker::run_pass(
-      noisemaker::generated::bind(c.key, bind(repeat_input)),
+      noisemaker::generated::bind("filter/kaleido:kaleido", bind(repeat_input)),
       c.width, c.height, 0.375f, 7.0f);
   REQUIRE(task23_float_bytes(input) == before);
   REQUIRE(task23_float_bytes(repeat_input) == before);

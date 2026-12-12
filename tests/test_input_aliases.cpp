@@ -118,6 +118,70 @@ TEST(deprecated_input_aliases_compile_identically_to_canonical_names) {
   REQUIRE(param_of(step_both, "blendTex").surface.name == "o2");
 }
 
+TEST(moved_composite_preserves_the_cpu_distance_width_for_rgba_input) {
+  const noisemaker::Renderer renderer;
+  noisemaker::RenderOptions opts;
+  opts.width = 9U;
+  opts.height = 7U;
+  opts.time = 0.375;
+  opts.seed = 13.0;
+  const auto digest = [&](const std::string& color) {
+    const auto bytes = renderer.render(
+        "search synth, mixer\nsolid(color: #0000ff).write(o1)\n"
+        "solid(color: #ff0000).composite(blendTex: read(o1), inputColor: " +
+        color + ", blendMode: 1).write(o0)\nrender(o0)\n", opts).to_rgba8();
+    return noisemaker::graph::detail::sha256(
+        std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+  };
+  REQUIRE(digest("#ff0000") == "17600fe5add7b4f9fcff029fd7c12cfbfb6494257494fd3f9a3c98a0b7684c83");
+  REQUIRE(digest("#ff0000ff") == "22cd3693908b523d591db753d0c9c20fd0d2c53725eeb9c7e38e3add6eca4cdd");
+}
+
+TEST(moved_effects_resolve_to_current_routes_and_preserve_archived_names) {
+  // Canonical CPU 38b5fe10, rendered with the current namespace and input.
+  struct Case {
+    std::string name;
+    std::string target;
+    std::string rgba8;
+  };
+  const Case cases[] = {
+      {"cellRefract", "filter", "6cc3be9f0d696c8d86234eea9e5299aed4637b8a886abe4d2fc33f15596faffe"},
+      {"kaleido", "filter", "1218bcd59c8198ff28024aa719e3a08d42e41e3a8835b72a1ef4e284fd5e18a4"},
+      {"refract", "filter", "e9e6446105eb74aca25fdc62f126e656b2c67ce0f38891aad9f2e24febfbaf78"},
+      {"coalesce", "mixer", "a75d80131283bd90755d37a8641817851004b5ad143f4e93d2a41af96b36be9b"},
+      {"composite", "mixer", "a75d80131283bd90755d37a8641817851004b5ad143f4e93d2a41af96b36be9b"},
+  };
+  noisemaker::Renderer renderer;
+  noisemaker::RenderOptions opts;
+  opts.width = 9U;
+  opts.height = 7U;
+  opts.time = 0.375;
+  opts.seed = 13.0;
+  for (const auto& item : cases) {
+    const bool mixer = item.target == "mixer";
+    const auto program = [&](bool old, bool legacy) {
+      std::string source = "search synth, ";
+      source += old ? "classicNoisedeck\n" : item.target + "\n";
+      if (legacy) source += "shaders 1\n";
+      if (mixer) source += "perlin(seed: 17).write(o1)\n";
+      source += "perlin(seed: 7)." + item.name + "(";
+      if (mixer) source += old ? "tex: read(o1)" : "blendTex: read(o1)";
+      return source + ").write(o0)\nrender(o0)\n";
+    };
+    const auto old = renderer.compile(program(true, false));
+    const auto& step = std::get<EffectStep>(old.chains.back().steps.at(1));
+    REQUIRE(step.effect.id == item.target + "/" + item.name);
+    const auto bytes = renderer.render(old, opts).to_rgba8();
+    REQUIRE(bytes == renderer.render(program(false, false), opts).to_rgba8());
+    REQUIRE(noisemaker::graph::detail::sha256(
+        std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) == item.rgba8);
+    const auto archived = renderer.compile(program(true, true));
+    REQUIRE(std::get<EffectStep>(archived.chains.back().steps.at(1)).effect.id ==
+            "classicNoisedeck/" + item.name);
+    REQUIRE(renderer.render(archived, opts).to_rgba8() == bytes);
+  }
+}
+
 TEST(catalog_alias_renders_byte_identically_to_canonical_input_name) {
   const noisemaker::Renderer renderer;
   noisemaker::RenderOptions opts;

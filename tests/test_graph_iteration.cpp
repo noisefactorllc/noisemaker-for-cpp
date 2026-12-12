@@ -511,6 +511,49 @@ TEST(compute_iteration_groups_repeats_only_animated_image_inputs_before_positive
   }
 }
 
+TEST(iteration_time_uses_the_last_due_tick_and_preserves_edition_one_phase) {
+  using noisemaker::graph::iteration::iteration_time;
+  // CPU iteration.js at 38b5fe10, including a negative time and the grid tolerance.
+  REQUIRE(iteration_time(0.1234, 0, false) == 0.12333333333333334);
+  REQUIRE(iteration_time(0.1234, 1, false) == 0.12166666666666667);
+  REQUIRE(iteration_time(0.0001, 1, false) == 0.9983333333333333);
+  REQUIRE(iteration_time(-0.001, 0, false) == 0.9983333333333333);
+  REQUIRE(iteration_time(1.0 / 600.0 - 1e-10, 0, false) == 1.0 / 600.0);
+  REQUIRE(iteration_time(0.1234, 0, true) == 0.12339999999999995);
+  REQUIRE(iteration_time(0.1234, 1, true) == 0.12173333333333325);
+}
+
+TEST(animated_image_feeds_each_live_feedback_or_loop_tick) {
+  for (const bool loop : {false, true}) {
+    for (const bool legacy : {false, true}) {
+      for (const double count : {0.0, 2.0}) {
+        ExecutionPlan plan;
+        if (legacy) plan.shaders_pragma = "1";
+        ExecutionChain chain;
+        auto input = make_definition("synth/perlin", false, std::nullopt, {}, {});
+        input.kind = "generator";
+        input.domain = "image";
+        const auto image = add_effect(plan, chain, std::move(input));
+        std::get<EffectStep>(chain.steps[image]).params.push_back({"speed", PlanValue::number_value(1.0)});
+        auto effect = make_definition(loop ? "render/loopBegin" : "filter/feedback", true, std::nullopt, {}, {});
+        effect.domain = "image";
+        if (loop) effect.loop_role = "begin";
+        const auto owner = add_effect(plan, chain, std::move(effect));
+        std::get<EffectStep>(chain.steps[owner]).params.push_back({"iterationCount", PlanValue::number_value(count)});
+        if (loop) add_effect(plan, chain, make_definition("render/loopEnd", false, std::string("end"), {}, {}));
+        const auto groups = noisemaker::graph::iteration::compute_iteration_groups(plan, chain);
+        const bool joined = !legacy && count > 0;
+        REQUIRE(groups.size() == (joined ? 1U : 2U));
+        REQUIRE(groups.back().iterated);
+        REQUIRE(groups.back().loop == loop);
+        REQUIRE(groups.back().step_indices.front() == (joined ? image : owner));
+        REQUIRE(groups.back().step_indices[joined ? 1U : 0U] == owner);
+        REQUIRE(groups.back().step_indices.back() == chain.steps.size() - 1);
+      }
+    }
+  }
+}
+
 TEST(compute_iteration_groups_never_rejoins_an_animated_image_across_surface_io) {
   ExecutionPlan plan;
   ExecutionChain chain;

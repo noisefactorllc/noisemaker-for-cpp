@@ -24,6 +24,13 @@
 namespace noisemaker::graph::detail {
 namespace {
 
+std::optional<bool> declared_starter(const effects::EffectDefinition& definition) noexcept {
+  for (const auto& [name, value] : definition.raw) {
+    if (name == "starter" && value.kind == effects::ValueKind::boolean) return value.boolean;
+  }
+  return std::nullopt;
+}
+
 class CanonicalWriter final {
  public:
   void token(std::string_view value) {
@@ -1256,6 +1263,20 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
         unassigned_variable(resolved.string, argument.value.loc);
       }
       if (parameter->type == "float" || parameter->type == "int" || parameter->type == "palette") {
+        // The current compiler replaces non-finite scalar expressions before clamping.
+        // JSON cloning turns a non-finite let value into null before this check.
+        if (parameter->type != "int" && !graph::is_legacy_1x_edition(*scope.plan) &&
+            evaluated.kind == PlanValue::Kind::number && !std::isfinite(evaluated.number)) {
+          const char* label = json_cloned ? "null" : std::isnan(evaluated.number) ? "NaN" :
+                              evaluated.number < 0 ? "-Infinity" : "Infinity";
+          scope.diagnostics.push_back({"S002", "warning", "Argument out of range for '" + *name +
+              "' in " + call.name + "() (got " + label + ", requires a finite number)"});
+          if (parameter->default_value && parameter->default_value->kind == effects::ValueKind::number) {
+            resolved = PlanValue::number_value(parameter->default_value->number);
+          } else {
+            resolved = PlanValue::null();
+          }
+        }
         resolved = resolve_numeric_argument(*parameter, std::move(resolved), call, argument, scope);
       }
     }
@@ -1467,6 +1488,7 @@ std::optional<std::array<std::string, 2>> read3d_references(const Call& call) {
 // A mixer with no pipeline inputs can start a chain (definition.js).
 bool is_starter(const effects::EffectDefinition& definition) {
   if (definition.kind == "generator") return true;
+  if (const auto declared = graph::detail::declared_starter(definition)) return *declared;
   if (definition.kind != "mixer") return false;
   static constexpr std::string_view inputs[]{"inputTex", "inputTex3d", "inputGeo", "inputXyz", "inputVel",
                                               "inputRgba", "src", "o0", "o1", "o2", "o3", "o4", "o5", "o6", "o7"};
@@ -2122,6 +2144,7 @@ std::string element_state_key(std::string_view id, std::string_view op) {
 }
 
 bool is_starter_definition(const effects::EffectDefinition& definition) noexcept {
+  if (const auto declared = detail::declared_starter(definition)) return *declared;
   if (definition.kind == "generator" || definition.domain == "volume-generator") return true;
   if (definition.kind == "filter" || definition.domain == "volume-filter" ||
       definition.domain == "volume-renderer" || definition.domain == "loop-begin" ||

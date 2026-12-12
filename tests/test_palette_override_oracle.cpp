@@ -22,7 +22,7 @@ TEST(palette_override_oracle_cellNoise_entry_0) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 0).write(o0)\nrender(o0)\n", options, "cellNoise/entry-0.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 0).write(o0)\nrender(o0)\n", options, "cellNoise/entry-0.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -39,7 +39,7 @@ TEST(palette_override_oracle_cellNoise_entry_1) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 1).write(o0)\nrender(o0)\n", options, "cellNoise/entry-1.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 1).write(o0)\nrender(o0)\n", options, "cellNoise/entry-1.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -56,7 +56,7 @@ TEST(palette_override_oracle_cellNoise_entry_28) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 28).write(o0)\nrender(o0)\n", options, "cellNoise/entry-28.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 28).write(o0)\nrender(o0)\n", options, "cellNoise/entry-28.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -73,7 +73,7 @@ TEST(palette_override_oracle_cellNoise_entry_32) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 32).write(o0)\nrender(o0)\n", options, "cellNoise/entry-32.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 32).write(o0)\nrender(o0)\n", options, "cellNoise/entry-32.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -90,7 +90,7 @@ TEST(palette_override_oracle_cellNoise_entry_55) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 55).write(o0)\nrender(o0)\n", options, "cellNoise/entry-55.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 0, palette: 55).write(o0)\nrender(o0)\n", options, "cellNoise/entry-55.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -107,7 +107,7 @@ TEST(palette_override_oracle_cellNoise_palette_colorMode_entry_32) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 2, palette: 32).write(o0)\nrender(o0)\n", options, "cellNoise/palette-colorMode-entry-32.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 2, palette: 32).write(o0)\nrender(o0)\n", options, "cellNoise/palette-colorMode-entry-32.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -124,7 +124,7 @@ TEST(palette_override_oracle_cellNoise_palette_colorMode_entry_55) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 2, palette: 55).write(o0)\nrender(o0)\n", options, "cellNoise/palette-colorMode-entry-55.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 50, speed: 1, colorMode: 2, palette: 55).write(o0)\nrender(o0)\n", options, "cellNoise/palette-colorMode-entry-55.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -141,7 +141,7 @@ TEST(palette_override_oracle_cellNoise_non_default_other_params) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2170337908;
-  const auto result = renderer.render("search synth, classicNoisedeck\nsolid(color: #3a7).cellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 80, speed: 3, colorMode: 2, palette: 55).write(o0)\nrender(o0)\n", options, "cellNoise/non-default-other-params.dsl");
+  const auto result = renderer.render("search synth, classicNoisedeck\nshaders 1\ncellNoise(shape: 0, scale: 75, cellScale: 87, smooth: 11, paletteMode: 4, seed: 1, tex: none, texInfluence: 2, texIntensity: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, variation: 80, speed: 3, colorMode: 2, palette: 55).write(o0)\nrender(o0)\n", options, "cellNoise/non-default-other-params.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -396,7 +396,7 @@ TEST(palette_override_oracle_noise_entry_0) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2396922987;
-  const auto result = renderer.render("search classicNoisedeck\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 0).write(o0)\nrender(o0)\n", options, "noise/entry-0.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 0).write(o0)\nrender(o0)\n", options, "noise/entry-0.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -413,7 +413,7 @@ TEST(palette_override_oracle_noise_entry_1) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2396922987;
-  const auto result = renderer.render("search classicNoisedeck\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 1).write(o0)\nrender(o0)\n", options, "noise/entry-1.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 1).write(o0)\nrender(o0)\n", options, "noise/entry-1.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -430,7 +430,7 @@ TEST(palette_override_oracle_noise_entry_2) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2396922987;
-  const auto result = renderer.render("search classicNoisedeck\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 2).write(o0)\nrender(o0)\n", options, "noise/entry-2.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 2).write(o0)\nrender(o0)\n", options, "noise/entry-2.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -447,7 +447,7 @@ TEST(palette_override_oracle_noise_entry_28) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2396922987;
-  const auto result = renderer.render("search classicNoisedeck\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 28).write(o0)\nrender(o0)\n", options, "noise/entry-28.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 28).write(o0)\nrender(o0)\n", options, "noise/entry-28.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -464,7 +464,7 @@ TEST(palette_override_oracle_noise_entry_55) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2396922987;
-  const auto result = renderer.render("search classicNoisedeck\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 55).write(o0)\nrender(o0)\n", options, "noise/entry-55.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 179, hueRange: 25, kaleido: 1, colorMode: 6, palette: 55).write(o0)\nrender(o0)\n", options, "noise/entry-55.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -481,7 +481,7 @@ TEST(palette_override_oracle_noise_non_default_other_params) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2396922987;
-  const auto result = renderer.render("search classicNoisedeck\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 60, hueRange: 90, kaleido: 3, colorMode: 6, palette: 28).write(o0)\nrender(o0)\n", options, "noise/non-default-other-params.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nnoise(type: 10, octaves: 2, xScale: 75, yScale: 75, ridges: false, wrap: true, seed: 1, refractMode: 2, refractAmt: 0, loopOffset: 300, loopScale: 75, speed: 25, metric: 0, paletteMode: 3, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, hueRotation: 60, hueRange: 90, kaleido: 3, colorMode: 6, palette: 28).write(o0)\nrender(o0)\n", options, "noise/non-default-other-params.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -600,7 +600,7 @@ TEST(palette_override_oracle_shapes_entry_0) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2214277204;
-  const auto result = renderer.render("search classicNoisedeck\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 0).write(o0)\nrender(o0)\n", options, "shapes/entry-0.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 0).write(o0)\nrender(o0)\n", options, "shapes/entry-0.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -617,7 +617,7 @@ TEST(palette_override_oracle_shapes_entry_1) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2214277204;
-  const auto result = renderer.render("search classicNoisedeck\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 1).write(o0)\nrender(o0)\n", options, "shapes/entry-1.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 1).write(o0)\nrender(o0)\n", options, "shapes/entry-1.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -634,7 +634,7 @@ TEST(palette_override_oracle_shapes_entry_28) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2214277204;
-  const auto result = renderer.render("search classicNoisedeck\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 28).write(o0)\nrender(o0)\n", options, "shapes/entry-28.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 28).write(o0)\nrender(o0)\n", options, "shapes/entry-28.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -651,7 +651,7 @@ TEST(palette_override_oracle_shapes_entry_46) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2214277204;
-  const auto result = renderer.render("search classicNoisedeck\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 46).write(o0)\nrender(o0)\n", options, "shapes/entry-46.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 46).write(o0)\nrender(o0)\n", options, "shapes/entry-46.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -668,7 +668,7 @@ TEST(palette_override_oracle_shapes_entry_55) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2214277204;
-  const auto result = renderer.render("search classicNoisedeck\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 55).write(o0)\nrender(o0)\n", options, "shapes/entry-55.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 1, speedA: 50, palette: 55).write(o0)\nrender(o0)\n", options, "shapes/entry-55.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==
@@ -685,7 +685,7 @@ TEST(palette_override_oracle_shapes_non_default_other_params) {
   options.time = 0.25;
   options.frame = 0;
   options.seed = 2214277204;
-  const auto result = renderer.render("search classicNoisedeck\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 2, speedA: 80, palette: 28).write(o0)\nrender(o0)\n", options, "shapes/non-default-other-params.dsl");
+  const auto result = renderer.render("search classicNoisedeck\nshaders 1\nshapes(loopBOffset: 30, loopBScale: 1, speedB: 50, seed: 1, wrap: true, paletteMode: 0, cyclePalette: 1, rotatePalette: 0, repeatPalette: 1, loopAOffset: 40, loopAScale: 2, speedA: 80, palette: 28).write(o0)\nrender(o0)\n", options, "shapes/non-default-other-params.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==

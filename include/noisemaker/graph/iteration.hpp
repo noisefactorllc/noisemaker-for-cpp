@@ -33,6 +33,7 @@
 #include "noisemaker/surface.hpp"
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -54,16 +55,11 @@ namespace noisemaker::graph::iteration {
 // the pattern is anchored at both ends).
 [[nodiscard]] bool is_particle_state_name(std::string_view name) noexcept;
 
-// iteration.js:21 -- ITERATION_DELTA_TIME: upstream's synthetic
-// per-simulation-tick step, 1/60s over its canonical 10s wraparound loop.
-inline constexpr double kIterationDeltaTime = 1.0 / 600.0;
+inline constexpr double kStepsPerLoop = 600.0;
+inline constexpr double kIterationDeltaTime = 1.0 / kStepsPerLoop;
 
-// iteration.js:23-25 -- wrap01(x) = ((x % 1) + 1) % 1, using JS `%`'s
-// fmod-equivalent (ECMA-262: "analogous to... the C library function fmod")
-// double-remainder semantics, which is exactly `std::fmod`. Used to compute
-// each iteration's `time` (renderer.js:877): `wrap01(renderOptions.time -
-// (N-1-i) * ITERATION_DELTA_TIME)`.
 [[nodiscard]] double wrap01(double value) noexcept;
+[[nodiscard]] double iteration_time(double time, double remaining, bool legacy) noexcept;
 
 // renderer.js:853-855 (identically mirrored, async, at 896-898): `N =
 // Number.isFinite(iterationCount) ? iterationCount : 60`; the group is
@@ -115,7 +111,8 @@ struct IterationGroup {
   bool loop = false;
 };
 [[nodiscard]] std::vector<IterationGroup> compute_iteration_groups(
-    const ExecutionPlan& plan, const ExecutionChain& chain);
+    const ExecutionPlan& plan, const ExecutionChain& chain,
+    const std::function<bool(const EffectStep&)>& positive_count = {});
 
 // storeGroupOutput's single routing predicate (renderer.js:762-765):
 //   storeGroupOutput(name, surface, state, groupResources, surfaces, owned) {

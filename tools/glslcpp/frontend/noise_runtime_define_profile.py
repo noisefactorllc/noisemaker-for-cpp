@@ -1,10 +1,10 @@
 """Authenticated dynamic-define normalization for ``synth/noise``.
 
-Noise's two selector defines are uniforms in the native runtime.  The GLSL
+Noise's selector defines are uniforms in the native runtime.  The GLSL
 source declares ``base`` only in the nested ``LOOP_OFFSET == 300`` branches;
 the dynamic preprocessor lowers those branches to ordinary statements, so the
 declaration must be hoisted before semantic analysis.  This transform is
-deliberately source-locked and line-preserving.
+deliberately source-locked.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import hashlib
 
 KEY = "synth/noise:noise"
 PROFILE = "runtime-defines-noise-v1"
-DYNAMIC_DEFINES = {"NOISE_TYPE": "int", "LOOP_OFFSET": "int"}
+DYNAMIC_DEFINES = {"NOISE_TYPE": "int", "LOOP_OFFSET": "int", "COLOR_MODE": "int"}
 NOISE_TYPE_CHOICES = frozenset({0, 1, 2, 3, 4, 5, 6, 10, 11})
 LOOP_OFFSET_CHOICES = frozenset(
     {10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 200, 210, 300, 400, 410})
@@ -38,7 +38,22 @@ POST_RUNTIME_FUNCTIONS_SHA256 = "5ea4a81cebc9b24fc0e54337d2c9dbdb0c4c567af0caae1
 POST_RUNTIME_WHOLE_SHA256 = "8cc522d64f741c82f3c8fd5fb25f9fe82005fb00480b8523d4a2cc652de1c129"
 
 
+_CURRENT_HASH = "2703bd48e6beac565f973b5bb2569c53bf5dacaa26febe19efed2198b500f12d"
 _SOURCE_VARIANTS = {
+    _CURRENT_HASH: {'METAL_LOWERED_LINES': 19,
+                    'FUNCTION_COUNT': 54,
+                    'DECLARATION_COUNT': 21,
+                    'GLOBAL_COORD_ID': 37,
+                    'RAW_SOURCE_SHA256': '2703bd48e6beac565f973b5bb2569c53bf5dacaa26febe19efed2198b500f12d',
+                    'RAW_SOURCE_BYTES': 21871,
+                    'TRANSFORMED_SOURCE_SHA256': '78e5b1cf8ef09c01658d5d9488ac5e3a5a9a9f835ecc4ad16b70f5d63fb01ebf',
+                    'TRANSFORMED_SOURCE_BYTES': 22977,
+                    'NORMALIZED_SOURCE_SHA256': 'aa9fa71288c015b49b6645de87a8512e0131ea74b765d54c36dcf8553522887d',
+                    'NORMALIZED_SOURCE_BYTES': 23395,
+                    'PRE_RUNTIME_FUNCTIONS_SHA256': 'a63e8c5edc29533e6a99f0c647d1bfa8dae22c4b4fc77cb2a0df4c51af2345e2',
+                    'PRE_RUNTIME_WHOLE_SHA256': '677d293f52da12c7423857fc70148c166f78194e7b022a9fa3b66291beef653c',
+                    'POST_RUNTIME_FUNCTIONS_SHA256': 'c685b7f3ed6213007a6f53df0a75c3077a2eeeef84af51c0360455eb67f0ce39',
+                    'POST_RUNTIME_WHOLE_SHA256': '43d80d97d2da09e7cb805faa8517882d0a356a722f62b2c55076f75485762374'},
     RAW_SOURCE_SHA256: {
         'RAW_SOURCE_SHA256': RAW_SOURCE_SHA256,
         'RAW_SOURCE_BYTES': RAW_SOURCE_BYTES,
@@ -91,8 +106,39 @@ def _whole(program: object) -> str:
                  program.preprocessor_defines))
 
 
+def _lower_current_selectors(source: str) -> str:
+    """Expand the bounded norm lookup and independent sRGB lane writes."""
+    from struct import pack, unpack
+
+    table = "const float SIMPLEX_INV_NORM[8] = float[8]("
+    lookup = "SIMPLEX_INV_NORM[clamp(octCount, 1, 8) - 1]"
+    loop = "    for (int i = 0; i < 3; ++i) {\n"
+    if any(source.count(site) != 1 for site in (table, lookup, loop, "octCount++;")):
+        raise _fail("noise selector census mismatch")
+    start = source.index(table)
+    end = source.index(");", start + len(table))
+    entries = source[start + len(table):end].split(",")
+    if len(entries) != 8:
+        raise _fail("noise norm table extent mismatch")
+    # The reference materializes the table as float32 constants. The
+    # endpoints implement the original clamp for out-of-range indices.
+    values = [repr(unpack("!f", pack("!f", float(x)))[0]) for x in entries]
+    selected = values[-1]
+    for i in range(len(values) - 1, 0, -1):
+        selected = f"(octCount <= {i} ? {values[i - 1]} : {selected})"
+    source = (source[:start] + source[end + 2:]).replace(lookup, selected, 1)
+    source = source.replace("octCount++;", "octCount += 1;", 1)
+    start = source.index(loop)
+    end = source.index("\n    }\n    return srgb;", start)
+    body = source[start + len(loop):end]
+    if body.count("srgb[i]") != 2 or body.count("clamped[i]") != 3:
+        raise _fail("sRGB lane census mismatch")
+    lanes = "\n".join(body.replace("[i]", "." + channel) for channel in "rgb")
+    return source[:start] + lanes + source[end + len("\n    }"):]
+
+
 def transform_source(source: str, program_key: str = KEY) -> str:
-    """Apply the one authenticated, line-preserving dynamic-define transform."""
+    """Apply the authenticated dynamic-define transform."""
     if program_key != KEY:
         raise _fail("program key mismatch")
     raw = source.encode("utf-8")
@@ -106,9 +152,11 @@ def transform_source(source: str, program_key: str = KEY) -> str:
     transformed = source.replace(_BASE_ANCHOR, _BASE_HOIST, 1)
     for target, replacement in _BASE_REPLACEMENTS:
         transformed = transformed.replace(target, replacement, 1)
-    if site is _SOURCE_VARIANTS[RAW_SOURCE_SHA256]:
+    if site.get("METAL_LOWERED_LINES"):
         from .metal_noise_lowering import apply as apply_metal_noise
         transformed = apply_metal_noise(transformed)
+    if site["RAW_SOURCE_SHA256"] == _CURRENT_HASH:
+        transformed = _lower_current_selectors(transformed)
     encoded = transformed.encode("utf-8")
     if (len(encoded) != site["TRANSFORMED_SOURCE_BYTES"]
             or hashlib.sha256(encoded).hexdigest() != site["TRANSFORMED_SOURCE_SHA256"]):
@@ -120,10 +168,14 @@ def transform_source(source: str, program_key: str = KEY) -> str:
 
 
 def is_dynamic_program(program: object) -> bool:
-    return (getattr(program, "key", None) == KEY
-            and tuple((item.name, item.kind, item.canonical_value)
-                      for item in getattr(program, "preprocessor_defines", ()))
-            == (("LOOP_OFFSET", "str", "int"), ("NOISE_TYPE", "str", "int")))
+    if getattr(program, "key", None) != KEY:
+        return False
+    defines = tuple((item.name, item.kind, item.canonical_value)
+                    for item in getattr(program, "preprocessor_defines", ()))
+    selectors = (("LOOP_OFFSET", "str", "int"), ("NOISE_TYPE", "str", "int"))
+    if hashlib.sha256(program.raw_source.encode("utf-8")).hexdigest() == _CURRENT_HASH:
+        selectors = (("COLOR_MODE", "str", "int"), *selectors)
+    return defines == selectors
 
 
 def authenticate_source(program: object, source_hash: str | None) -> None:
@@ -138,7 +190,7 @@ def authenticate_source(program: object, source_hash: str | None) -> None:
             or hashlib.sha256(program.source.encode("utf-8")).hexdigest()
             != site["NORMALIZED_SOURCE_SHA256"]
             or len(program.functions) != site["FUNCTION_COUNT"]
-            or len(program.declarations) != 17):
+            or len(program.declarations) != site.get("DECLARATION_COUNT", 17)):
         raise _fail("dynamic source or interface fingerprint mismatch")
 
 
@@ -188,6 +240,10 @@ def authenticate_scalar_xor(program: object, source_hash: str | None,
             or _whole(program) != site["POST_RUNTIME_WHOLE_SHA256"]):
         raise _fail("post-runtime dynamic typed tree fingerprint mismatch")
     xors, parents, owners, _ = _collect(program)
+    if source_hash == _CURRENT_HASH:
+        # Shared module functions are independently authenticated and bound
+        # to native helpers. Only the lattice jitter belongs to this profile.
+        xors = [x for x in xors if owners[id(x)].name == "constantFromLatticeWithOffset"]
     if len(xors) != 3 or len({id(item) for item in xors}) != 3:
         raise _fail("scalar uint XOR census mismatch")
     if any(item.type.display() != "uint" or len(item.children) != 2
@@ -220,7 +276,8 @@ def dynamic_frame_contract(program: object):
 
     if not is_dynamic_program(program):
         raise _fail("dynamic Noise frame identity mismatch")
-    field = FrameField(17, "globalCoord", "vec2", "glsl::Vec2", 2,
+    site = _source_variant(hashlib.sha256(program.raw_source.encode("utf-8")).hexdigest())
+    field = FrameField(site.get("GLOBAL_COORD_ID", 17), "globalCoord", "vec2", "glsl::Vec2", 2,
                        "per-lane-f32", "new Float32Array([0, 0])",
                        "float32-array")
     return FrameContract("Frame", "frame", "pixel", True, "const Frame& frame",

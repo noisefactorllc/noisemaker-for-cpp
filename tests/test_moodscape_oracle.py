@@ -13,7 +13,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tests.corpus_census import RETAINED_REVISION as CORPUS_REVISION
 from tests.gate import full_run_only
 
 

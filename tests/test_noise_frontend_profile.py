@@ -3,11 +3,10 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-import pathlib
 import unittest
 
 from tools.glslcpp import generate_typed_slice
-from tools.glslcpp import check_corpus
+from tests.corpus_census import PREPARED_CORPUS, RETAINED_CORPUS, prepared_defaults
 from tools.glslcpp import emit_typed_cpp
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
@@ -16,8 +15,7 @@ from tools.glslcpp.frontend import dynamic_define_hoist
 from tools.glslcpp.frontend.typed_ir import TypedExpression, TypedStatement
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-CORPUS = ROOT / "tools/glslcpp/corpus/32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3"
+CORPUS = PREPARED_CORPUS
 
 
 def analyzed():
@@ -27,7 +25,7 @@ def analyzed():
         if item['program_key'] == key)
     raw = (CORPUS / entry['source']).read_text()
     return analyze_program(
-        parse_program(raw, key, generate_typed_slice._defaults(ROOT, key)), key)
+        parse_program(raw, key, prepared_defaults(key)), key)
 
 
 class ClassicNoiseFrontendTests(unittest.TestCase):
@@ -131,8 +129,8 @@ class ClassicNoiseFrontendTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'fingerprint mismatch'):
                         check(mutated, profile.RAW_SHA256, profile.PROFILE)
 
-    def test_dynamic_define_hoist_authenticates_current_source_and_keeps_guards(self):
-        raw = (check_corpus._corpus_root(ROOT) / "sources/classicNoisedeck/noise/noise.glsl").read_text()
+    def test_dynamic_define_hoist_authenticates_retained_source_and_keeps_guards(self):
+        raw = (RETAINED_CORPUS / "sources/classicNoisedeck/noise/noise.glsl").read_text()
         transformed = dynamic_define_hoist.transform_source(raw, profile.KEY)
         self.assertEqual(2, transformed.count('if (refractAmt != 0.0) {'))
         self.assertIn('vec2 nominalFreq;', transformed)

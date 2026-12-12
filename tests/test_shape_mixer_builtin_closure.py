@@ -86,35 +86,17 @@ def _authenticate_with_refrozen_coarse_locks(profile, original, mutated):
 
 
 class ShapeMixerBuiltinClosureTests(unittest.TestCase):
-    def test_live_slice_has_one_exact_shape_mixer_row_at_ordinal_fourteen(self):
+    def test_live_slice_has_one_exact_shape_mixer_row_at_sorted_ordinal(self):
         spec = generate_typed_slice.load_slice(ROOT)
         rows = spec["programs"]
         keys = [row["program_key"] for row in rows]
 
-        # Live-state pin. Shapes183 inserted at ordinal 8 and
-        # `synth/shape:shape` at ordinal 181 and
-        # `filter/normalMap:normalMap` at ordinal 66, all after Shape Mixer, so
-        # Shape Mixer's own ordinal 7 and row were untouched and only the slice
-        # size and key SHA moved. cellRefract (186) is the first landing to
-        # sort AHEAD of Shape Mixer -- ordinal 2, between cellNoise and
-        # coalesce -- so Shape Mixer moves from ordinal 7 to 8 and Shapes from
-        # 8 to 9; the row itself is unchanged. kaleido (row 187, ordinal 6)
-        # lands after coalesce and before Shape Mixer's neighbors' peers, so
-        # kaleido sorts between coalesce and Shape Mixer, so Shape Mixer
-        # moves from ordinal 8 to 9 and Shapes from 9 to 10; the row itself
-        # is unchanged and the slice grows to 187 keys. effects (row 188,
-        # ordinal 5) sorts ahead of Shape Mixer too, moving it to 10 and
-        # Shapes to 11; the row itself is unchanged and the slice grows to
-        # 188 keys. wobble (row 189) sorts BEHIND Shapes, so both ordinals
-        # and both rows are unchanged and only the slice grows to 189 keys.
-        # Later admitted rows grow the live slice to 211. Shape Mixer remains
-        # at its exact sorted position, with Shapes immediately following it.
         self.assertEqual(corpus_census.typed_count(), len(rows))
         self.assertEqual(corpus_census.typed_count(), len(set(keys)))
         ordinal = corpus_census.ordinal(KEY)
         self.assertEqual(KEY, keys[ordinal])
         self.assertEqual([KEY, "classicNoisedeck/shapes3d:shapes3d",
-                          "classicNoisedeck/shapes:shapes"],
+                          "filter/adjust:adjust"],
                          keys[ordinal:ordinal + 3])
         self.assertEqual(
             {

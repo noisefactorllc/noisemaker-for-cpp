@@ -13,13 +13,13 @@ struct AutomationSpec {
   std::optional<double> min;
   std::optional<double> max;
   bool integer = false;
+  bool legacy_round = false;
 };
 
-// The spec the authority builds for a parameter (renderer.js automationParamSpec):
-// a float/int parameter without choices scales 0..1 into its declared min..max
-// (0..100 when undeclared); an int parameter with choices is rounded, scaled
-// into its declared range only when it declares one. Every other type gets none.
-[[nodiscard]] std::optional<AutomationSpec> automation_spec(const effects::ParameterDefinition* parameter);
+// Current int uniforms use discrete rounding and bounds. Edition one only
+// rounds selectors, and preserves fractional automation on plain integers.
+[[nodiscard]] std::optional<AutomationSpec> automation_spec(
+    const effects::ParameterDefinition* parameter, bool legacy1x = false);
 
 // Evaluates an oscillator automation value at the normalized 0..1 loop time,
 // scaled into `spec` (automation.js evaluateAutomation + resolveAutomationUniform).

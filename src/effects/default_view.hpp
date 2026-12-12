@@ -10,6 +10,8 @@ namespace noisemaker::default_view {
 // The default look-at frame has identity axes and a translation along Z.
 inline constexpr float eye_z = 5.0F;
 inline constexpr float ortho_height = 2.0F;
+inline constexpr float near_plane = 0.1F;
+inline constexpr float far_plane = 1000.0F;
 inline constexpr double tan_half_fov = 0.5773502691896257;  // Math.tan((60 * Math.PI / 180) * 0.5)
 inline constexpr float view_tan = static_cast<float>(tan_half_fov);
 inline constexpr glsl::Vec3 position{0.0F, 0.0F, eye_z};
@@ -35,7 +37,9 @@ constexpr bool point_deposit(std::string_view key) noexcept {
 }
 
 constexpr bool view_shader(std::string_view key) noexcept {
-  return key == "render/pointsBillboardRender:depthKeys" || key == "render/renderLandscape3d:landscape";
+  return key == "render/pointsBillboardRender:depthKeys" ||
+         key == "render/renderLandscape3d:landscape" ||
+         key == "render/renderLit3d:renderLit3d";
 }
 
 constexpr std::string_view scatter_type(std::string_view key, std::string_view name) noexcept {

@@ -14,7 +14,8 @@ from unittest import mock
 from tests import corpus_census
 from tools.glslcpp import check_corpus, emit_typed_cpp, generate_typed_slice
 from tools.glslcpp.frontend import (
-    dynamic_define_hoist, fixed_array_in_parameter_proof, lens_distortion_comparer_profile,
+    dynamic_define_hoist, fixed_array_in_parameter_proof, gabor_effective_depth_profile,
+    lens_distortion_comparer_profile, runtime_loop_bound_profile,
     linear_srgb_lane_index_profile, mutable_global_array_profile, noise_frontend_profile,
     out_inout_admission_profile, typed_ir)
 
@@ -358,6 +359,21 @@ def historical_authority(spec: dict):
         # Restore the values this corpus sync re-froze before every older
         # projection below, which may override them.
         _enter_pre_6f98d26a_constants(stack)
+        # Keep the historical slider steps and float bounds in this context.
+        metadata = corpus_census.historical_document("metadata.json")["effects"]
+        stack.enter_context(mock.patch.object(
+            generate_typed_slice, "CRT_METADATA_EFFECT", metadata["filter/crt"]))
+        stack.enter_context(mock.patch.object(
+            generate_typed_slice, "DEGAUSS_METADATA_EFFECT", metadata["filter/degauss"]))
+        stack.enter_context(mock.patch.object(
+            runtime_loop_bound_profile, "_BLUR_METADATA", (
+                ("float", 0, 5, 50, "radiusX", 0),
+                ("float", 0, 5, 50, "radiusY", 0))))
+        stack.enter_context(mock.patch.dict(
+            runtime_loop_bound_profile._LENIA_EXPECTED, metadata=("float", 5, 25, 40)))
+        stack.enter_context(mock.patch.object(
+            gabor_effective_depth_profile, "_METADATA_SHA256",
+            "ac6932d14a15cb06b388f7fa08919042b29c8bd1b9200eaa418fa922c6787b8a"))
         stack.enter_context(mock.patch.object(
             emit_typed_cpp, "authenticated_effects_emission_omission",
             side_effect=retain_effects_helpers))

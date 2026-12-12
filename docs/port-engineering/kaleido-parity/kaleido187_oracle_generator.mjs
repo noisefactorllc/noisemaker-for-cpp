@@ -52,7 +52,7 @@ const corpusAdapterKeysExpected = Object.freeze([
   'filter/palette:palette', 'filter3d/flow3d:deposit',
   'points/dla:depositGrid', 'points/lenia:deposit',
   'points/physarum:deposit', 'render/pointsBillboardRender:deposit',
-  'render/pointsRender:deposit', 'synth/julia:julia', 'synth/remap:remap',
+  'render/pointsRender:deposit', 'synth/julia:julia',
 ])
 // Complete authority closure. Every transitive runtime dependency is pinned;
 // recording hashes discovered from the candidate directory would authenticate

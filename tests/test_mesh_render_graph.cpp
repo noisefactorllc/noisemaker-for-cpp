@@ -11,8 +11,8 @@ namespace {
 using namespace noisemaker;
 using namespace noisemaker::graph;
 
-std::string source(std::string_view call) {
-  return "search synth, render\nsolid(color: #f00)." + std::string(call) +
+std::string source(std::string_view call, bool legacy = false) {
+  return std::string("search synth, render\n") + (legacy ? "shaders 1\n" : "") + "solid(color: #f00)." + std::string(call) +
          ".write(o0)\nrender(o0)\n";
 }
 
@@ -37,19 +37,25 @@ const EffectStep& mesh_step(const ExecutionPlan& plan) {
 }
 }  // namespace
 
-TEST(mesh_whole_pass_graph_matches_authenticated_cpu26d_captures) {
-  // Captured through tools/dsl/corpus_authority.mjs importCpu at CPU26d,
-  // including clear pass, RGBA16F quantization, upload and RGBA8 export.
-  const std::pair<std::string_view, std::string_view> cases[] = {
+TEST(mesh_whole_pass_graph_matches_current_and_legacy_cpu_captures) {
+  // CpuRenderer at 38b5fe10, with the same mesh upload and clear pass.
+  struct Capture {
+    std::string_view call;
+    std::string_view hash;
+    bool legacy = false;
+  };
+  const Capture cases[] = {
+      {"meshRender(scale: 0.7, offset: [0.2,0,0], rotation: [0,0,35], meshColor: #fc8)",
+       "fe81d5015bb458bb86f323c633f49889b40fc3de29ac90aa7f6b60fd336666b3"},
       {"meshRender()", "e2c6d13dbddf4569a89f441e592978f1d3c0b2c6157fd04857271aa6c64f0884"},
       {"meshRender(scale: 0.7, offsetX: 0.2, rotateZ: 35, meshColor: #fc8)",
-       "5fd222fe471d25214f5999fe7ae27a5404655662783544d433015500153f50a7"},
+       "5fd222fe471d25214f5999fe7ae27a5404655662783544d433015500153f50a7", true},
       {"meshRender(wireframe: wireframe)", "9d3cf2c490412dfb34f726306f4b86f013135db64a8d9b8ca62398865fdab043"},
   };
   Renderer renderer;
   const auto options = mesh_options();
-  for (const auto& [call, hash] : cases) {
-    const auto result = renderer.render(source(call), options);
+  for (const auto& [call, hash, legacy] : cases) {
+    const auto result = renderer.render(source(call, legacy), options);
     const auto bytes = result.to_rgba8();
     REQUIRE(result.pass_count() == 3U);
     REQUIRE(bytes.size() == 9U * 7U * 4U);

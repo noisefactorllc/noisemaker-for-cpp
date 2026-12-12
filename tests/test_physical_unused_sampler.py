@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import pathlib
 import unittest
 
@@ -23,20 +24,22 @@ class PhysicalUnusedSamplerTests(unittest.TestCase):
         cls.typed = analyze_program(parse_program(SOURCE.read_text(), KEY, {}), KEY)
 
     def test_exact_program_omits_no_sampler(self):
-        # The CPU pass binds inputTex, and spawnColor() reads it.
         self.assertEqual(omitted_physical_samplers(self.typed), frozenset())
         abi = generator._typed_abi(self.typed)
-        self.assertEqual(abi["samplers"], ["inputTex", "xyzTex", "velTex", "rgbaTex", "diffuseTex", "baseColorTex"])
-        self.assertIn("inputTex", {u["name"] for u in abi["uniforms"]})
+        self.assertEqual(abi["samplers"], ["xyzTex", "velTex", "rgbaTex", "diffuseTex", "baseColorTex"])
+        self.assertNotIn("inputTex", {u["name"] for u in abi["uniforms"]})
 
-    def test_current_emitter_requests_the_bound_input_texture(self):
+    def test_emitter_requests_only_the_current_bound_textures(self):
         source = render_typed_cpp(self.typed, KEY,
-            "06f3afef8efeaba67f1babf129ee107b06e860ec8458e270ce404fc770b46615",
+            hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
             "physical_test", "bind_physical_test",
             hash_scalar_uint_xor_profile="hash-scalar-uint-xor-v1",
             hash_scalar_uint_rshift_profile="hash-scalar-uint-rshift-v1")
-        # textureSize() reads the metadata of xyzTex, diffuseTex and inputTex.
-        for name in ("xyzTex", "diffuseTex", "inputTex"):
+        self.assertNotIn('"inputTex"', source)
+        for lane in (0, 1):
+            self.assertEqual(source.count(
+                f"float_to_uint32(glsl::component_max(glsl::swizzle<{lane}>(i), 0.0f))"), 1)
+        for name in ("xyzTex", "diffuseTex"):
             self.assertIn(f'bindings.texture("{name}")', source)
             self.assertNotIn(f'bindings.texture_or_black("{name}")', source)
         for name in ("velTex", "rgbaTex", "baseColorTex"):
@@ -51,7 +54,7 @@ class PhysicalUnusedSamplerTests(unittest.TestCase):
             omitted_physical_samplers(dataclasses.replace(self.typed, raw_source=self.typed.raw_source + "\n"))
 
     def test_removed_typed_reference_is_rejected(self):
-        spawn = next(f for f in self.typed.functions if f.name == "spawnColor")
+        spawn = next(f for f in self.typed.functions if f.name == "baseColor")
         changed = dataclasses.replace(spawn, body=())
         functions = tuple(changed if f is spawn else f for f in self.typed.functions)
         with self.assertRaises(ValueError):

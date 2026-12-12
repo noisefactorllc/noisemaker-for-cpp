@@ -100,41 +100,9 @@
    "program_key": "classicNoisedeck/bitEffects:bitEffects"
   },
   {
-   "caustic_word_hash_profile": "caustic-float-bits-scalar-word-hash-v1",
-   "defines": {
-    "NOISE_TYPE": 10
-   },
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-   "program_key": "classicNoisedeck/caustic:caustic",
-   "runtime_define_profile": "runtime-defines-generic-v1"
-  },
-  {
-   "defines": {},
-   "linear_srgb_lane_index_profile": "linear-srgb-cellnoise-lane-index-v1",
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-   "program_key": "classicNoisedeck/cellNoise:cellNoise"
-  },
-  {
-   "defines": {
-    "KERNEL": 0,
-    "SHAPE": 1
-   },
-   "mutable_global_array_profile": "mutable-global-nine-array-cellrefract-v1",
-   "program_key": "classicNoisedeck/cellRefract:cellRefract",
-   "runtime_define_profile": "runtime-defines-generic-v1"
-  },
-  {
-   "defines": {},
-   "program_key": "classicNoisedeck/coalesce:coalesce"
-  },
-  {
    "color_lab_frontend_profile": "color-lab-frontend-admission-v1",
    "defines": {},
    "program_key": "classicNoisedeck/colorLab:colorLab"
-  },
-  {
-   "defines": {},
-   "program_key": "classicNoisedeck/composite:composite"
   },
   {
    "ceil_admission_profile": "ceil-admission-v1",
@@ -158,56 +126,9 @@
    "program_key": "classicNoisedeck/glitch:glitch"
   },
   {
-   "defines": {
-    "DIRECTION": 2,
-    "KERNEL": 0,
-    "LOOP_OFFSET": 10,
-    "METRIC": 0
-   },
-   "mutable_global_array_profile": "mutable-global-nine-array-kaleido-v1",
-   "program_key": "classicNoisedeck/kaleido:kaleido",
-   "runtime_define_profile": "runtime-defines-generic-v1",
-   "scalar_uint_xor_profile": "scalar-uint-xor-v1"
-  },
-  {
    "defines": {},
    "literal_vec3_lane_index_profile": "literal-vec3-lane-index-v1",
    "program_key": "classicNoisedeck/lensDistortion:lensDistortion"
-  },
-  {
-   "defines": {
-    "COLOR_MODE": 2,
-    "NOISE_TYPE": 10
-   },
-   "moodscape_frontend_profile": "moodscape-runtime-frontend-v1",
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-   "program_key": "classicNoisedeck/moodscape:moodscape",
-   "runtime_define_profile": "runtime-defines-generic-v1"
-  },
-  {
-   "defines": {
-    "NOISE_TYPE": 12
-   },
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-   "program_key": "classicNoisedeck/noise3d:noise3d",
-   "runtime_define_profile": "runtime-defines-generic-v1"
-  },
-  {
-   "defines": {
-    "COLOR_MODE": 6,
-    "LOOP_OFFSET": 300,
-    "METRIC": 0,
-    "NOISE_TYPE": 10,
-    "REFRACT_MODE": 2
-   },
-   "noise_frontend_profile": "classic-noise-frontend-admission-v1",
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-   "program_key": "classicNoisedeck/noise:noise",
-   "runtime_define_profile": "runtime-defines-generic-v1"
-  },
-  {
-   "defines": {},
-   "program_key": "classicNoisedeck/refract:refract"
   },
   {
    "defines": {
@@ -226,23 +147,6 @@
    },
    "program_key": "classicNoisedeck/shapes3d:shapes3d",
    "runtime_define_profile": "runtime-defines-generic-v1"
-  },
-  {
-   "defines": {
-    "LOOP_A_OFFSET": 40,
-    "LOOP_B_OFFSET": 30
-   },
-   "linear_srgb_lane_index_profile": "linear-srgb-shapes-lane-index-v1",
-   "program_key": "classicNoisedeck/shapes:shapes",
-   "runtime_define_profile": "runtime-defines-generic-v1",
-   "scalar_uint_xor_profile": "scalar-uint-xor-v1",
-   "shapes_float_bits_ingress_profile": "shapes-float-bits-ingress-v1",
-   "shapes_rvalue_assign_profile": "shapes-rvalue-assign-v1"
-  },
-  {
-   "defines": {},
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
-   "program_key": "classicNoisedeck/splat:splat"
   },
   {
    "defines": {},
@@ -288,6 +192,15 @@
   {
    "defines": {},
    "program_key": "filter/celShading:celShadingEdges"
+  },
+  {
+   "defines": {
+    "KERNEL": 0,
+    "SHAPE": 1
+   },
+   "mutable_global_array_profile": "mutable-global-nine-array-cellrefract-v1",
+   "program_key": "filter/cellRefract:cellRefract",
+   "runtime_define_profile": "runtime-defines-generic-v1"
   },
   {
    "defines": {},
@@ -342,8 +255,8 @@
   },
   {
    "defines": {},
-   "program_key": "filter/craquelure:craquelure",
-   "hash_scalar_uint_rshift_profile": "hash-scalar-uint-rshift-v1"
+   "hash_scalar_uint_rshift_profile": "hash-scalar-uint-rshift-v1",
+   "program_key": "filter/craquelure:craquelure"
   },
   {
    "defines": {},
@@ -398,7 +311,7 @@
   },
   {
    "defines": {},
-   "program_key": "filter/fibers:fibersBlend"
+   "program_key": "filter/fibers:fibers"
   },
   {
    "defines": {},
@@ -501,6 +414,17 @@
   {
    "defines": {},
    "program_key": "filter/invert:inv"
+  },
+  {
+   "defines": {
+    "DIRECTION": 2,
+    "KERNEL": 0,
+    "LOOP_OFFSET": 10,
+    "METRIC": 0
+   },
+   "mutable_global_array_profile": "mutable-global-nine-array-kaleido-v1",
+   "program_key": "filter/kaleido:kaleido",
+   "runtime_define_profile": "runtime-defines-generic-v1"
   },
   {
    "defines": {},
@@ -733,6 +657,10 @@
   },
   {
    "defines": {},
+   "program_key": "filter/refract:refract"
+  },
+  {
+   "defines": {},
    "program_key": "filter/reindex:nmReindexApply"
   },
   {
@@ -807,7 +735,7 @@
   },
   {
    "defines": {},
-   "program_key": "filter/scratches:scratchesBlend"
+   "program_key": "filter/scratches:scratches"
   },
   {
    "defines": {},
@@ -902,7 +830,7 @@
   },
   {
    "defines": {},
-   "program_key": "filter/strayHair:strayHairBlend"
+   "program_key": "filter/strayHair:strayHair"
   },
   {
    "defines": {
@@ -1095,6 +1023,14 @@
   },
   {
    "defines": {},
+   "program_key": "mixer/coalesce:coalesce"
+  },
+  {
+   "defines": {},
+   "program_key": "mixer/composite:composite"
+  },
+  {
+   "defines": {},
    "distortion_frontend_profile": "distortion-frontend-admission-v1",
    "program_key": "mixer/distortion:distortion"
   },
@@ -1242,6 +1178,10 @@
    "points_post_profile": "points-post-admission-v1",
    "program_key": "points/life:agent",
    "vec_scalar_modulo_profile": "vec-scalar-modulo-v1"
+  },
+  {
+   "defines": {},
+   "program_key": "points/life:baseColor"
   },
   {
    "defines": {},
@@ -1500,11 +1440,11 @@
   },
   {
    "defines": {
+    "COLOR_MODE": 1,
     "LOOP_OFFSET": 300,
     "NOISE_TYPE": 10
    },
    "mutable_global_frame_profile": "mutable-global-frame-noise-v1",
-   "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
    "program_key": "synth/noise:noise",
    "runtime_define_profile": "runtime-defines-noise-v1",
    "runtime_loop_bound_profile": "runtime-loop-bound-v1",
@@ -1635,7 +1575,7 @@
    "program_key": "synth3d/shape3d:precompute"
   }
  ],
- "revision": "15e79dca902a194f26ce4fd2f2fc78da602f5c1b",
+ "revision": "74aae7c5dd3a641a74131651a82104897d57e2dc",
  "schema": 1,
  "types": [
   "bool",

@@ -686,10 +686,9 @@ TEST(graph_iterated_surface_parameters_resolve_prior_named_outputs) {
                         ".write(o0)\nrender(o0)\n";
     const auto result = renderer.render(source, options(9U, 6U));
     REQUIRE(result.pass_count() == 7U);
-    // Pinned JS authority 9f3bd6ad, captured with its CpuRenderer. Weight
-    // 100 makes the named source change the image; an empty fallback fails.
+    // The CPU reference uses full weight so an empty fallback changes the image.
     REQUIRE(rgba8_sha256(result) ==
-            "151bdd9587ee3224e7b2027b9ea26a7b127583004ec898b900dde9ccdbb5757f");
+            "b69ec7fd39d6ccd22c4b97fd0eb5f66e6461628a0b7be2d8fe8c4cd38af90ec9");
   }
 }
 
@@ -720,7 +719,7 @@ TEST(graph_executor_fails_closed_on_an_unproduced_secondary_sampler_route) {
       "lighting-self-reference.dsl");
   const auto& admission = snapshot_for(plan, "filter/lighting").admissions[0];
   REQUIRE(admission.samplers.size() == 2U);
-  REQUIRE(admission.samplers[1].resource == "heightMap");
+  REQUIRE(admission.samplers[1].resource == "heightTex");
   try {
     static_cast<void>(renderer.render(plan, options(9U, 6U)));
     REQUIRE(false);
@@ -1327,26 +1326,26 @@ TEST(graph_executor_uses_the_declared_dimension_default_without_a_parameter) {
 
 TEST(graph_dimension_catalog_keeps_param_default_distinct_from_default) {
   Renderer renderer;
-  auto plan = renderer.compile(
-      "search points, render, synth\n"
-      "solid().pointsEmit(stateSize: x64).buddhabrot(iterationCount: 0).write(o0)\n"
-      "render(o0)\n");
-  const auto& definition = snapshot_for(plan, "points/buddhabrot").definition;
-  const auto texture = std::find_if(
-      definition.textures.begin(), definition.textures.end(),
-      [](const auto& item) { return item.name == "global_zState"; });
-  REQUIRE(texture != definition.textures.end());
-  REQUIRE(texture->width.kind == effects::DimensionKind::parameter_default);
-  REQUIRE(texture->height.kind == effects::DimensionKind::parameter_default);
-  REQUIRE(texture->width.default_value == 512.0);
-  REQUIRE(texture->height.default_value == 512.0);
-  REQUIRE(std::any_of(texture->width.raw.object.begin(),
-                      texture->width.raw.object.end(),
-                      [](const auto& field) {
-                        return field.first == "paramDefault" &&
-                               field.second.kind == effects::ValueKind::number &&
-                               field.second.number == 512.0;
-                      }));
+  for (const bool archived : {false, true}) {
+    auto plan = renderer.compile(
+        std::string("search points, render, synth\n") + (archived ? "shaders 1\n" : "") +
+        "solid().pointsEmit(stateSize: x64).buddhabrot(iterationCount: 0).write(o0)\nrender(o0)\n");
+    const auto& definition = snapshot_for(plan, "points/buddhabrot").definition;
+    const auto texture = std::find_if(
+        definition.textures.begin(), definition.textures.end(),
+        [](const auto& item) { return item.name == "global_zState"; });
+    REQUIRE(texture != definition.textures.end());
+    const auto expected = archived ? 512.0 : 256.0;
+    for (const auto& axis : {texture->width, texture->height}) {
+      REQUIRE(axis.kind == (archived ? effects::DimensionKind::parameter_default : effects::DimensionKind::parameter));
+      REQUIRE(axis.parameter == "stateSize");
+      REQUIRE(axis.default_value == expected);
+      REQUIRE(std::any_of(axis.raw.object.begin(), axis.raw.object.end(), [&](const auto& field) {
+        return field.first == (archived ? "paramDefault" : "default") &&
+               field.second.kind == effects::ValueKind::number && field.second.number == expected;
+      }));
+    }
+  }
 }
 
 TEST(graph_executor_renders_authenticated_volume_viewports) {
@@ -1432,11 +1431,11 @@ TEST(graph_executor_preserves_hatch_stroke_scale_float32_boundary) {
   };
   const Case cases[] = {
       {64U, 64U, 722341297.0,
-       "4f4e0321a3f20f593603912562c48906274e1ffda32d988cb881807c1c7d864b",
-       "9a8d995d2915611cbcf665eeaf582a5e952aa40249955faa90f12b6583caa024"},
+       "6492b82296b9de1e733f2302169b588248f2f45db5060530c2e93f4af9464002",
+       "7ba8474e89653fd63441f00b56e385f8b7c6d440fc405ded23f2c754dd9e54d8"},
       {97U, 61U, 654448771.0,
-       "a91e0402adc1a909f435bcaa849c15f5a004b3b5048b513bf3d1cc2bdcba3513",
-       "ddfee39cfea9ac553d6740c7ff24b1d162b7a414fd21cab8c4c82635ccf695b9"},
+       "179f31908e1ca965315f554d5b6ef351c2d71531ac409a7e12f5ea551d3281dc",
+       "855eab8116cb286289f4c18ceb5db25db333f91fdd68417097f3a9557e358dc8"},
   };
   Renderer renderer;
   for (const auto& item : cases) {
@@ -1489,8 +1488,8 @@ TEST(graph_executor_preserves_gradient_rotation_value_copy) {
        "speed: 0.5, seed: 1).scratches(density: 0.3, alpha: 0.75, seed: 1)"
        ".write(o0)\nrender(o0)\n",
        97U, 61U, 0.999, 2082350962.0,
-       "ff8d6917d28a95463a58b91ba4d9c8c758a6c1fee6aa6266ec7d6bb62cfa513c",
-       "040320f4f162c52bb84cbaf48e7f035d18299f583c53c52613fc61c5a7c6e751"},
+       "26a13ea331e727e9fd3fbc78ad3b82bd6cc2311bf39bece45479e509e61220fb",
+       "d9dc00621e5ffd06c21ecae0bbda8b226b5944124d09b87ffb95a3f841b0419c"},
   };
   Renderer renderer;
   for (const auto& item : cases) {
@@ -1671,10 +1670,8 @@ TEST(graph_executor_rejects_unseedable_typed_route_and_unknown_route) {
   }
 }
 
-TEST(graph_executor_navier_stokes_default_matches_cpu9f3_hash_order) {
-  // CPU 7f47340 canonicalFactory271 reads both hash22 lanes from the input
-  // vector before it stores either lane. This full effect witnesses the
-  // seeded state.
+TEST(graph_executor_navier_stokes_default_matches_cpu_hash_order) {
+  // Exercise the seeded state with the live hash22 implementation.
   Renderer renderer;
   const auto result = renderer.render(
       "search synth\n"
@@ -1684,11 +1681,11 @@ TEST(graph_executor_navier_stokes_default_matches_cpu9f3_hash_order) {
       "iterationCount: 60).write(o0)\nrender(o0)\n",
       options(17U, 11U));
   REQUIRE(rgba8_sha256(result) ==
-          "3a30c53de177c1087d58f6559fab4296b0d618e7888b2809953c8596d25e2746");
+          "faf9c4ff3e96a7c8cb853c18a9eacf3a76282f673dd12974f8e7a80fd7ffdc0f");
   const auto data = result.surface().data();
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(data.data()),
                                           data.size_bytes())) ==
-          "4c4c49dfaae4a0fe155df1852ab1504eacd486e132c1fef3a2582c4d2d53966c");
+          "224314740d3bcf385b9760dde50445dad05917ea5fc6c0aaa465403bddd30b96");
 }
 
 TEST(graph_executor_rejects_volume_from_an_earlier_chain) {
@@ -1812,9 +1809,9 @@ TEST(graph_executor_renders_the_canonical_worm_overlay_effects_byte_exact) {
   // exact substitution, not the effect's own seed:1 default.
   struct Case { const char* effect; const char* sha256; };
   const Case cases[] = {
-      {"scratches", "9050e3f7cec6503fc0f4ec24f906764b625b5262eeb5f3685ae3026cbff4010d"},
-      {"strayHair", "945bd0bc9cfb10d7105e111817c2f2a254536b0eaa19037630a6124bb975c03c"},
-      {"fibers", "a00aa40f8749301bc115f5b3ab96bb1ea7110bdb4a0f2947d82af672d29d1a43"},
+      {"scratches", "a00aa40f8749301bc115f5b3ab96bb1ea7110bdb4a0f2947d82af672d29d1a43"},
+      {"strayHair", "0d8b34c1ce133b1730ae09c5daef2a642fee0cad390b50f5b64e5e475e66026c"},
+      {"fibers", "3f80b592229b596a7d903322e68bbbe6c9a8a90a94e5a937168a87b28ab0fe0f"},
   };
   for (const auto& kase : cases) {
     Renderer renderer;
@@ -1871,7 +1868,7 @@ TEST(graph_executor_honors_runtime_and_adapter_compile_defines_exactly) {
   auto inputs = options(8U, 8U);
   REQUIRE(rgba8_sha256(renderer.render(
               "search synth\nnoise(type: 1).write(o0)\nrender(o0)\n", inputs, "noise.dsl")) ==
-          "6cf4f87470b72b70cc1dcb32b85875c734bb7f2dcb1c891251a566e112ea6878");
+          "9b3db213acab96f522ad0cf0f378aef6d6c7e9b922c7558c29f50b4a8db567d6");
   REQUIRE(rgba8_sha256(renderer.render(
               "search classicNoisedeck\nbitEffects(mode: 2).write(o0)\nrender(o0)\n",
               inputs, "bit.dsl")) ==
@@ -1890,14 +1887,14 @@ TEST(graph_executor_applies_the_ported_classic_noisedeck_palette_override) {
   // palette uniforms are used, matching `paletteData[paletteIndex - 1]`
   // never being consulted when `paletteIndex <= 0`.
   REQUIRE(renderer.render(
-              "search classicNoisedeck\nshapes(palette: 0).write(o0)\nrender(o0)\n",
+              "search classicNoisedeck\nshaders 1\nshapes(palette: 0).write(o0)\nrender(o0)\n",
               options(8U, 8U), "palette.dsl").width() == 8U);
   // Palette entry 46 selects a real table row and must render -- the value
   // is pinned against the JS authority via the corpus/oracle lanes
   // (docs/port-engineering/palette-override/), not re-derived here; this is
   // a regression pin against silent drift.
   REQUIRE(rgba8_sha256(renderer.render(
-              "search classicNoisedeck\nshapes(palette: 46).write(o0)\nrender(o0)\n",
+              "search classicNoisedeck\nshaders 1\nshapes(palette: 46).write(o0)\nrender(o0)\n",
               options(8U, 8U), "palette.dsl")) ==
           "c623ebc0ff70a67ac65a43d0fd69bb63ef8a9759f3bdd01d59462d02081318b0");
   // An index a compiled plan could never carry (out of the table's 1..55
@@ -1905,7 +1902,7 @@ TEST(graph_executor_applies_the_ported_classic_noisedeck_palette_override) {
   // like the authority's own out-of-bounds `paletteData[...]` access being
   // `undefined`: the effect still dispatches, from the plan's own uniforms.
   REQUIRE(renderer.render(
-              "search classicNoisedeck\nshapes(palette: 0).write(o0)\nrender(o0)\n",
+              "search classicNoisedeck\nshaders 1\nshapes(palette: 0).write(o0)\nrender(o0)\n",
               options(8U, 8U), "palette.dsl").width() == 8U);
 }
 
@@ -1945,10 +1942,10 @@ TEST(graph_executor_classic_noise_palette_runtime_preserves_raw_uniforms) {
   // COLOR_MODE=6 keeps the historical HSV path.
   struct Case { const char* source; const char* rgba; const char* floats; };
   const Case cases[] = {
-      {"search classicNoisedeck\nnoise(colorMode: palette, palette: 2).write(o0)\nrender(o0)\n",
+      {"search classicNoisedeck\nshaders 1\nnoise(colorMode: palette, palette: 2).write(o0)\nrender(o0)\n",
        "01edf5301fb956cf3da32fe8570b17479da92d5412dd4f12dea8c383782dd123",
        "984801325e1ca56ea03be67baa86b1b78de3b4aae6b6d2bd9541542d4405d0ad"},
-      {"search classicNoisedeck\nnoise(colorMode: hsv, palette: 2).write(o0)\nrender(o0)\n",
+      {"search classicNoisedeck\nshaders 1\nnoise(colorMode: hsv, palette: 2).write(o0)\nrender(o0)\n",
        "f5b1fd5a140541a8a9291f652e781b7b1e2ff240c42a765754fc2e5d7c1b0e34",
        "9a152ef97fbd7436a9a60017c23c04e42b938f177eb3c339d4b7ae88ce7b5b48"},
   };
@@ -2124,7 +2121,7 @@ TEST(graph_executor_refuses_a_step_that_omits_a_guarded_parameter) {
   {
     Renderer renderer;
     auto plan = renderer.compile(
-        "search classicNoisedeck\nshapes(palette: 0).write(o0)\nrender(o0)\n",
+        "search classicNoisedeck\nshaders 1\nshapes(palette: 0).write(o0)\nrender(o0)\n",
         "absent-palette.dsl");
     REQUIRE(erase_parameter(effect_step(plan, "classicNoisedeck/shapes"), "palette"));
     reauthenticate(plan);

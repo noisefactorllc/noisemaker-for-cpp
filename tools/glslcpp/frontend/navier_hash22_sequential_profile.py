@@ -41,6 +41,19 @@ def _sha(value: object) -> str:
 def authenticate_navier_hash22(program: TypedProgram, source_hash: str) -> NavierHash22Proof | None:
     if program.key != KEY:
         return None
+    if source_hash == "72bdddc9c37dcbeb89bff41c029fd7a282c922e8f8a18bc8070140d92198dc6a":
+        # The current splat uses counter-based shared random draws. The
+        # sequential hash22 assignment belongs to the archived source.
+        from .shared_hash_profile import authenticate
+        if not authenticate(program, source_hash) or _sha((
+                program.key, program.source, program.raw_source, program.declarations,
+                program.functions, program.resources, program.body_status,
+                program.local_type_names, program.structs, program.uniform_blocks,
+                program.interface_symbols, program.builtin_symbols,
+                program.counted_loop_proof, program.preprocessor_defines
+        )) != "7653233176f61b07268b5ed8f06bcddf1d4e8f7eea139e8cae9dc3c60c918618":
+            raise ValueError("Navier shared hash program identity mismatch")
+        return None
     raw = program.raw_source.encode("utf-8")
     normalized = program.source.encode("utf-8")
     if (source_hash != RAW_SHA256 or len(raw) != RAW_BYTES

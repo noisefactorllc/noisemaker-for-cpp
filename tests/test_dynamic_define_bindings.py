@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
+from tests.corpus_census import RETAINED_CORPUS
 from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.dsl import generate_backend_compatibility as generator
 
@@ -46,7 +47,11 @@ class DynamicDefineBindingTests(unittest.TestCase):
 
     def test_new_runtime_defines_have_parameter_binding_sources(self):
         metadata = json.loads((ROOT / f"tools/glslcpp/corpus/{CORPUS_REVISION}/metadata.json").read_text())
+        retained = json.loads((RETAINED_CORPUS / "metadata.json").read_bytes())
         cases = {
+            "filter/cellRefract:cellRefract": ["KERNEL", "SHAPE"],
+            "filter/kaleido:kaleido": ["DIRECTION", "KERNEL", "LOOP_OFFSET", "METRIC"],
+            "synth/noise:noise": ["NOISE_TYPE", "LOOP_OFFSET", "COLOR_MODE"],
             "classicNoisedeck/cellRefract:cellRefract": ["KERNEL", "SHAPE"],
             "classicNoisedeck/kaleido:kaleido": ["DIRECTION", "KERNEL", "LOOP_OFFSET", "METRIC"],
             "classicNoisedeck/effects:effects": ["EFFECT", "FLIP"],
@@ -71,7 +76,12 @@ class DynamicDefineBindingTests(unittest.TestCase):
         }
         for key, names in cases.items():
             with self.subTest(key=key):
-                effect = metadata["effects"][key.split(":")[0]]
+                edition = retained if key.split(":")[0] in {
+                    "classicNoisedeck/cellRefract", "classicNoisedeck/kaleido",
+                    "classicNoisedeck/noise", "classicNoisedeck/moodscape",
+                    "classicNoisedeck/caustic", "classicNoisedeck/shapes",
+                } else metadata
+                effect = edition["effects"][key.split(":")[0]]
                 pass_item = next(p for p in effect["passes"] if p["program"] == key.split(":")[1])
                 for name in names:
                     self.assertTrue(any(p.get("define") == name for p in effect["params"].values()))

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import hashlib
 
+from .particle_stage_pins import stage_profile
+
 from .typed_ir import TypedExpression, TypedProgram, TypedStatement
 
 
@@ -109,7 +111,7 @@ def authenticate_vec_scalar_modulo(
         raise ValueError(f"{PROFILE}: exact profile carrier required")
     if program.key not in VEC_SCALAR_MODULO_KEYS:
         raise ValueError(f"{PROFILE}: program key {program.key} not in {VEC_SCALAR_MODULO_KEYS}")
-    expected = _PROFILES[program.key]
+    expected = stage_profile(program.key, source_hash, _PROFILES[program.key])
     if source_hash != expected["raw_sha256"]:
         raise ValueError(f"{PROFILE}: {program.key} caller source hash mismatch")
 

@@ -53,12 +53,7 @@ constexpr std::string_view kPerlinSource =
     "perlin().write(o0)\n"
     "render(o0)\n";
 
-// perlin() is a generator (the DSL compiler requires a generator to begin
-// its chain -- it cannot be piped into), so it runs as an ordinary,
-// non-iterated step BEFORE the loop region; invert()/highPass() form the
-// loop itself, fed perlin()'s real (non-null) output as `group_input` --
-// renderer.js:858-865 requires one to seed `global_accum` from, exactly like
-// this port's own run_iterated_group.
+// An animated source is replayed only when the loop has a positive count.
 constexpr std::string_view kLoopRegionSource =
     "search synth, filter\n"
     "perlin().invert().highPass().write(o0)\n"
@@ -118,17 +113,13 @@ void set_iteration_count(EffectStep& step, double value) {
   step.params.push_back({"iterationCount", PlanValue::number_value(value)});
 }
 
-// The exact per-iteration ExecutionInputs run_iterated_group computes for
-// iteration `i` of `n` (iteration.hpp's own ported wrap01/kIterationDeltaTime
-// -- this calls the SAME primitives the implementation does, not a
-// reimplementation of the arithmetic, so this test asserts the wiring uses
-// them, not that the formula itself is right; the formula's own unit tests
-// already live in test_graph_iteration.cpp).
+// The executor selects the last due tick, then walks back by the remaining
+// simulation steps. The independent clock fixtures cover the phase arithmetic.
 ExecutionInputs iteration_inputs_at(const ExecutionInputs& base, double n, std::size_t i) {
   ExecutionInputs result = base;
   result.frame = static_cast<std::uint32_t>(i);
   result.delta_time = iteration::kIterationDeltaTime;
-  result.time = iteration::wrap01(base.time - (n - 1.0 - static_cast<double>(i)) * iteration::kIterationDeltaTime);
+  result.time = iteration::iteration_time(base.time, n - 1.0 - static_cast<double>(i), false);
   return result;
 }
 
@@ -149,16 +140,8 @@ TEST(iterated_group_of_a_single_real_pass_runs_n_times_and_matches_the_last_iter
     REQUIRE(result.width() == 9U);
     REQUIRE(result.height() == 6U);
 
-    // perlin()'s own GLSL reads both `time` and `seed` (sources/synth/perlin/
-    // perlin.glsl: `uniform float time; uniform int seed;` -- the gradient
-    // angle animates with time). Iteration i = n-1 (the group's LAST
-    // iteration -- the only one whose result survives, since a single-step
-    // group with no persistent scratch re-feeds the group's own original
-    // input every iteration, exactly like renderer.js's `stepInput =
-    // groupInput` reset at the top of every outer loop turn) always computes
-    // `time = wrap01(base.time - 0*dt) = wrap01(base.time)` regardless of N
-    // -- so the direct comparison target uses frame = N-1 (the one field
-    // that DOES vary with N) at that same wrapped time.
+    // The last tick has the same phase for each positive count. Only
+    // the frame index varies in the direct render used for comparison.
     const auto n = static_cast<std::size_t>(iteration_count);
     const auto expected_inputs = iteration_inputs_at(base_inputs, iteration_count, n - 1U);
     auto direct_plan = renderer.compile(kPerlinSource, "direct-perlin.dsl");
@@ -171,7 +154,7 @@ TEST(iterated_group_of_a_single_real_pass_runs_n_times_and_matches_the_last_iter
 TEST(iterated_group_output_tracks_the_base_time_it_was_given) {
   // Same mechanism as above, at a fixed N, with two different base `time`
   // values -- confirms the iterated path threads the CALLER's `inputs.time`
-  // through (via wrap01(base.time - 0*dt) at the last iteration), not a
+  // through to the last due tick, so changing time cannot reuse a
   // stale or hardcoded value.
   Renderer renderer;
   constexpr double kIterationCount = 4.0;
@@ -246,46 +229,23 @@ TEST(iterated_group_with_zero_iterations_clones_incoming_image_and_runs_no_passe
 }
 
 TEST(iterated_loop_region_sweeps_two_real_steps_into_one_group) {
-  // perlin() runs first (a generator must begin its chain -- the DSL
-  // compiler rejects piping into one), giving the loop region a real,
-  // non-null `group_input`; invert()/highPass() are marked as the loop
-  // region itself (renderer.js/iteration.js's loopBegin/loopEnd -- iteration
-  // group membership is driven purely by EffectDefinition::loop_role/
-  // iterated metadata, never by a pass's own input/output route names, so
-  // marking these two real, unmodified-ABI steps this way is a faithful
-  // simulation of a real loop-region chain). Neither references
-  // `global_accum` in its own pass inputs/outputs, so this does not exercise
-  // global_accum ROUTING (see the file-level comment on that gap) -- it
-  // exercises everything else a loop region needs: compute_iteration_groups
-  // recognizing a multi-step region, run_iterated_group seeding (and safely
-  // discarding, unused) global_accum, and both real kernels dispatching
-  // correctly N times each with the same per-iteration inputs.
+  // Give real kernels loop roles while leaving their authenticated routes intact.
   Renderer renderer;
   constexpr double kIterationCount = 3.0;
 
   auto plan = renderer.compile(kLoopRegionSource, "iterated-loop.dsl");
   snapshot_for(plan, "filter/invert").definition.loop_role = "begin";
+  snapshot_for(plan, "filter/invert").definition.iterated = true;
   snapshot_for(plan, "filter/highPass").definition.loop_role = "end";
   set_iteration_count(effect_step(plan, "filter/invert"), kIterationCount);
   reauthenticate(plan);
 
   const auto base_inputs = options(7U, 5U, 0.6, 2.0);
   const auto result = renderer.render(plan, base_inputs);
-  // perlin() (outside the loop region) contributes one pass; the loop
-  // region contributes invert()'s 1 pass + highPass()'s 3 passes
-  // (blurH/blurV/combine) per iteration.
-  REQUIRE(result.pass_count() == 1U + 4U * static_cast<std::size_t>(kIterationCount));
+  // Each tick renders perlin, invert, and all highPass stages. There is
+  // no persistent state, so the final image matches a single direct render.
+  REQUIRE(result.pass_count() == 5U * static_cast<std::size_t>(kIterationCount));
 
-  // Same "last iteration wins" reasoning as the single-step tests, applied
-  // to the whole loop region: with no cross-iteration state, N repeats of
-  // the identical 2-kernel pipeline collapse to running it once at the last
-  // iteration's inputs. perlin() sits OUTSIDE the loop and never sees its
-  // per-iteration override -- but at the boundary iteration i = N-1 the
-  // loop's own `time`/`seed` are unchanged from `base_inputs` (only `frame`
-  // and `delta_time` differ, and neither perlin(), invert(), nor highPass()
-  // reads either), so re-running the WHOLE source non-iteratively at
-  // `expected_inputs` reproduces perlin()'s real output too, without a
-  // separate seeded comparison plan.
   const auto expected_inputs = iteration_inputs_at(base_inputs, kIterationCount, 2U);
   auto direct_plan = renderer.compile(kLoopRegionSource, "direct-loop.dsl");
   const auto direct = renderer.render(direct_plan, expected_inputs);
@@ -375,9 +335,9 @@ TEST(iterated_reaction_diffusion_does_not_multiply_pass_repeats_by_group_iterati
 
 namespace {
 void require_render_followon_cpu(std::string_view source, std::size_t passes,
-                                std::string_view f32_hash, std::string_view rgba8_hash) {
+                                std::string_view f32_hash, std::string_view rgba8_hash, double time = 0.375) {
   noisemaker::Renderer renderer;
-  const auto result = renderer.render(source, options(9U, 7U, 0.375, 13.0));
+  const auto result = renderer.render(source, options(9U, 7U, time, 13.0));
   REQUIRE(result.width() == 9U);
   REQUIRE(result.height() == 7U);
   REQUIRE(result.pass_count() == passes);
@@ -394,6 +354,39 @@ void require_render_followon_cpu(std::string_view source, std::size_t passes,
       reinterpret_cast<const char*>(rgba8.data()), rgba8.size())) == rgba8_hash);
 }
 }  // namespace
+
+TEST(animated_history_and_legacy_static_input_match_cpu) {
+  // Independent 38b5fe10 renders off the simulation grid.
+  require_render_followon_cpu(
+      "search synth, render, filter\nperlin(speed: 3, seed: 7).motionBlur(iterationCount: 3).write(o0)\nrender(o0)\n",
+      9U, "719eb03a284302b430d3cb3f256095e6129993fb19a1757ddabf4412da960795",
+      "a21328c12b54965a06b169acde22e02c6cbb93fac4f1e74ba1535419f7a9f35f", 0.1234);
+  require_render_followon_cpu(
+      "search synth, render, filter\nshaders 1\nperlin(speed: 3, seed: 7).motionBlur(iterationCount: 3).write(o0)\nrender(o0)\n",
+      7U, "cff9ed4720ab8e4a785d2993d8c19c35568c04843da96cfcdc7455db3a5e5e56",
+      "7113a1366b29d2b281eeec591ed6e171e694dfa2afac1390fc2f3c4263d98698", 0.1234);
+}
+
+TEST(automated_history_rounds_before_selecting_the_input_group) {
+  // The CPU scales the oscillator into the count range before grouping.
+  require_render_followon_cpu(
+      "search synth, render, filter\nperlin(speed: 3, seed: 7).motionBlur("
+      "iterationCount: osc(min: 0.00025, max: 0.00025)).write(o0)\nrender(o0)\n",
+      9U, "719eb03a284302b430d3cb3f256095e6129993fb19a1757ddabf4412da960795",
+      "a21328c12b54965a06b169acde22e02c6cbb93fac4f1e74ba1535419f7a9f35f", 0.1234);
+  require_render_followon_cpu(
+      "search synth, render, filter\nperlin(speed: 3, seed: 7).motionBlur("
+      "iterationCount: osc(min: 0.000049, max: 0.000049)).write(o0)\nrender(o0)\n",
+      1U, "4e4b622ed3085305243b5b611671149370dfdb243918dfacaa59818cd6f9772e",
+      "f490b469a1c590775c199717c3583efe274815f0b2636acf4d77edeb1fa0428c", 0.1234);
+}
+
+TEST(animated_loop_from_empty_bundle_matches_cpu) {
+  require_render_followon_cpu(
+      "search synth, render, filter\nperlin(speed: 3, seed: 7).loopBegin(iterationCount: 3).invert().loopEnd().write(o0)\nrender(o0)\n",
+      15U, "f0face1331e1f3a0b55c12d219a7b5d3468101b60740f58259f52f59ab532661",
+      "cd1d44a1e7bf7308ad058a49b4f8e1342d4b9d9016bb880572c8bed2e2f37a1c");
+}
 
 TEST(graph_render_followon_volume_mrt_canvas_matches_cpu) {
   require_render_followon_cpu(
@@ -438,9 +431,9 @@ TEST(graph_render_followon_zero_particle_iterations_matches_cpu) {
 TEST(graph_render_followon_animated_group_owner_state_matches_cpu) {
   require_render_followon_cpu(
       "search synth, points, render\nperlin(speed: 3, seed: 7).pointsEmit(stateSize: x64, layout: grid, seed: 7, iterationCount: 1).life(stateSize: 128, iterationCount: 1).pointsRender(density: 1, intensity: 10, inputIntensity: 10).write(o0)\nrender(o0)\n",
-      10U,
-      "65f663d25a3964304de36ba8b1b7e28ed6c4b3a95f73edc3f47bd846e9e8e839",
-      "fd82355d68966e5b433f33c03374485a921bcece6e233cae2820280204b76e26");
+      11U,
+      "fa25d4a10b8ad03fae77cf824523146fd4cde70cea167db8a7c34ec427599d8a",
+      "82582ae02f6a12853427fd55d836bf590b036e470a2866ad3a963b9d235aac9a");
 }
 
 TEST(graph_render_followon_named_mrt_resolution_keeps_canvas_and_pixel_extents_distinct) {
@@ -524,7 +517,7 @@ TEST(graph_sizes_shared_and_private_textures_from_current_step_inputs) {
   Renderer renderer;
   for (const bool shared : {false, true}) {
     for (const auto& [route, expected] : std::array<std::pair<std::string, std::size_t>, 5>{
-             {{"tex", 6}, {"external", 3}, {"inputTex", 6}, {"outputTex", 2}, {"unknown", 2}}}) {
+             {{"blendTex", 6}, {"external", 3}, {"inputTex", 6}, {"outputTex", 2}, {"unknown", 2}}}) {
       auto plan = renderer.compile(
           "search synth, mixer, filter\nsolid().write(o1); solid().blendMode(tex:o1).invert().write(o0)");
       auto& owner = snapshot_for(plan, "mixer/blendMode").definition;
@@ -534,10 +527,10 @@ TEST(graph_sizes_shared_and_private_textures_from_current_step_inputs) {
       texture.width.kind = effects::DimensionKind::literal;
       texture.width.literal = 2;
       auto inputs = options(6, 4, 0, 0);
-      texture.width.input_override = route == "external" ? "tex" : route;
+      texture.width.input_override = route == "external" ? "blendTex" : route;
       if (route == "external") {
-        owner.external_texture = "tex";
-        inputs.external_textures.push_back({"tex", Surface(3, 1)});
+        owner.external_texture = "blendTex";
+        inputs.external_textures.push_back({"blendTex", Surface(3, 1)});
       }
       texture.height.kind = effects::DimensionKind::literal;
       texture.height.literal = 1;
@@ -675,7 +668,7 @@ TEST(graph_heightmap_terrain_keeps_top_down_frame_proportions_and_colors) {
 TEST(graph_publishes_seeded_parameter_textures) {
   Renderer renderer;
   for (bool iterated : {false, true}) {
-    for (const std::string route : {"tex", "current", "empty", "external", "geometry", "volume", "inputGeo", "inputTex3d"}) {
+    for (const std::string route : {"blendTex", "current", "empty", "external", "geometry", "volume", "inputGeo", "inputTex3d"}) {
       auto plan = renderer.compile("search synth, mixer, filter\n"
           "solid(color:#f00).write(o1); solid(color:#0f0).blendMode(tex:o1).invert().write(o0)");
       auto& provider = snapshot_for(plan, "mixer/blendMode").definition;
@@ -734,8 +727,8 @@ TEST(graph_publishes_seeded_parameter_textures) {
         REQUIRE(result.width() == 6U);
         REQUIRE(result.height() == 4U);
         const auto bytes = result.to_rgba8();
-        REQUIRE(bytes[0] == (route == "tex" ? 255 : 0));
-        REQUIRE(bytes[1] == (route == "tex" ? 0 : 255));
+        REQUIRE(bytes[0] == (route == "blendTex" ? 255 : 0));
+        REQUIRE(bytes[1] == (route == "blendTex" ? 0 : 255));
       }
     }
   }

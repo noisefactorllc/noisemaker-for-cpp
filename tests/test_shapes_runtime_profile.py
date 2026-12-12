@@ -4,7 +4,7 @@ import json
 import pathlib
 import unittest
 
-from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tests.corpus_census import RETAINED_REVISION as CORPUS_REVISION
 from tools.glslcpp import generate_typed_slice as generator
 from tools.glslcpp.emit_typed_cpp import render_typed_cpp
 from tools.glslcpp.frontend import parse_program

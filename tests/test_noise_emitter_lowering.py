@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import pathlib
 import unittest
 
-from tools.glslcpp import emit_typed_cpp, generate_typed_slice
+from tests.corpus_census import PREPARED_CORPUS, prepared_defaults
+from tools.glslcpp import emit_typed_cpp
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.mutable_global_frame_profile import NOISE_PROFILE
 from tools.glslcpp.frontend.runtime_loop_bound_profile import (
@@ -18,19 +18,15 @@ from tools.glslcpp.frontend.scalar_uint_xor_profile import (
 from tools.glslcpp.frontend.semantic import analyze_program
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 KEY = "synth/noise:noise"
-SOURCE = ROOT / (
-    "tools/glslcpp/corpus/32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3/"
-    "sources/synth/noise/noise.glsl"
-)
+SOURCE = PREPARED_CORPUS / "sources/synth/noise/noise.glsl"
 SOURCE_HASH = "410a98f0d4ec80acde225cb5366a3bbaf752e5743f99bcd651a2c3cbb6cc3274"
 
 
 def _program():
     raw = SOURCE.read_text(encoding="utf-8")
     program = analyze_program(
-        parse_program(raw, KEY, generate_typed_slice._defaults(ROOT, KEY)),
+        parse_program(raw, KEY, prepared_defaults(KEY)),
         KEY,
     )
     program = apply_runtime_loop_bound(program, SOURCE_HASH, RUNTIME_PROFILE)

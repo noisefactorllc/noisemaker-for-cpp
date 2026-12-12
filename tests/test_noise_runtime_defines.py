@@ -12,7 +12,6 @@ from tools.glslcpp.emit_typed_cpp import render_typed_cpp
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
 from tools.glslcpp.frontend.noise_runtime_define_profile import (
-    DYNAMIC_DEFINES,
     KEY as NOISE_KEY,
     LOOP_OFFSET_CHOICES,
     NOISE_TYPE_CHOICES,
@@ -27,6 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "tools/glslcpp/corpus/32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3"
 SOURCE = (CORPUS / "sources/synth/noise/noise.glsl").read_text()
 KEY = NOISE_KEY
+DYNAMIC_DEFINES = {"NOISE_TYPE": "int", "LOOP_OFFSET": "int"}
 
 
 def _dynamic_program(*, raw_source: str = SOURCE,

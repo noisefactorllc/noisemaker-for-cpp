@@ -1,6 +1,7 @@
-"""Exact spawn-color comparison closure of the particle behaviors' base-color memory.
+"""Authenticate the particle base-color helpers across shader editions.
 
-Seven particle agent programs carry the same ``baseColor(ivec2, vec4, vec2)``
+Current agents use the alive flag to detect respawns. The retained agents
+compare spawn colors in a baseColor(ivec2, vec4, vec2)
 helper. It keeps a behavior's base color while a diffuse map is active and
 returns the live color when the agent respawned:
 
@@ -24,6 +25,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+
+from .particle_stage_pins import current_stage
 
 from .typed_ir import TypedExpression, TypedFunction, TypedProgram, TypedStatement
 
@@ -113,12 +116,14 @@ PARTICLE_BASE_COLOR_KEYS = frozenset(_PINS)
 @dataclass(frozen=True, slots=True)
 class ParticleBaseColorProof:
     function: TypedFunction
-    rounds: tuple[TypedExpression, TypedExpression]
-    relational: TypedExpression
-    reduction: TypedExpression
+    rounds: tuple[TypedExpression, ...] = ()
+    relational: TypedExpression | None = None
+    reduction: TypedExpression | None = None
 
     @property
     def nodes(self) -> tuple[TypedExpression, ...]:
+        if self.reduction is None and self.relational is None:
+            return ()
         return (*self.rounds, self.reduction, self.relational)
 
 
@@ -171,10 +176,13 @@ def _display(value: TypedExpression | None) -> str | None:
 
 def authenticate_particle_base_color(
         program: TypedProgram, source_hash: str | None) -> ParticleBaseColorProof:
-    """Authenticate the exact base-color closure and return its four nodes."""
+    """Authenticate the helper and return any special builtin sites it owns."""
     expected = _PINS.get(program.key)
     if expected is None:
         raise _fail(f"program key {program.key} is not an admitted carrier")
+    current = current_stage(program.key, source_hash)
+    if current is not None:
+        expected = current
     raw = program.raw_source.encode("utf-8")
     normalized = program.source.encode("utf-8")
     if (source_hash != expected["raw_sha256"]
@@ -193,6 +201,15 @@ def authenticate_particle_base_color(
     if len(helpers) != 1:
         raise _fail(f"{program.key} expected one baseColor helper")
     function = helpers[0]
+    if current is not None:
+        if (function.return_type.display() != "vec4"
+                or tuple(p.type.display() for p in function.parameters)
+                != ("ivec2", "vec4", "float")
+                or tuple(s.kind for s in function.body) != ("if", "decl", "return")
+                or _span(function) != expected["function_span"]
+                or any(fn.name == "spawnColor" for fn in program.functions)):
+            raise _fail(f"{program.key} respawn baseColor identity mismatch")
+        return ParticleBaseColorProof(function)
     if (function.return_type.display() != "vec4"
             or tuple(item.type.display() for item in function.parameters)
             != ("ivec2", "vec4", "vec2")

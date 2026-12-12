@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import unittest
 
+from tests.corpus_census import PREPARED_CORPUS, RETAINED_CORPUS
 from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
@@ -26,7 +27,7 @@ CORPUS = (Path(__file__).resolve().parents[1]
           / f"tools/glslcpp/corpus/{CORPUS_REVISION}/sources/render")
 CASES = (("render3d", "render3d"),
          ("renderCubemap3d", "renderCubemap3d"))
-HISTORICAL = CORPUS.parents[2] / "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3/sources/render"
+HISTORICAL = PREPARED_CORPUS / "sources/render"
 
 
 def program(effect, pass_name, defines, corpus=CORPUS):
@@ -65,7 +66,17 @@ class Render3dRuntimeDefineTests(unittest.TestCase):
                     current.remove(declaration)
                     self.assertEqual(sum("MARCHER_LIGHT_X" in line for line in current), 2)
                     current = [line.replace("MARCHER_LIGHT_X", value) for line in current]
-                self.assertEqual(current, historical)
+                if name == "renderLit3d":
+                    for declaration in ("uniform mat4 viewMatrix;", "uniform vec3 viewPosition;",
+                                        "uniform float viewTanHalfFov;"):
+                        self.assertEqual(current.count(declaration), 1)
+                    self.assertNotIn("uniform vec3 cameraPosition;", current)
+                    retained = RETAINED_CORPUS / "sources/render" / shader
+                    self.assertEqual(shader_lines(retained.read_text()), historical)
+                    typed, source_hash = program(name, name, {})
+                    self.assertEqual(len(authenticate_cross_sites(typed, source_hash, CROSS_PROFILE)), 0)
+                else:
+                    self.assertEqual(current, historical)
                 for defines in variants:
                     typed, source_hash = program(name, name, defines, HISTORICAL)
                     if key in PROFILES:
@@ -73,7 +84,8 @@ class Render3dRuntimeDefineTests(unittest.TestCase):
                         profile = RENDER_DYNAMIC_PROFILES[key] if dynamic else PROFILES[key]
                         authenticate_struct_frontier(typed, source_hash, profile)
                         if name in ("render3d", "renderLit3d"):
-                            authenticate_cross_sites(typed, source_hash, RENDER_DYNAMIC_PROFILE if dynamic else CROSS_PROFILE)
+                            self.assertEqual(len(authenticate_cross_sites(
+                                typed, source_hash, RENDER_DYNAMIC_PROFILE if dynamic else CROSS_PROFILE)), 2)
                         if name == "renderLit3d":
                             authenticate_any_relational_admission(typed, source_hash, relational)
 

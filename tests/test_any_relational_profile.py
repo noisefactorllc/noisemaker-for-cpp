@@ -104,10 +104,20 @@ class SourceIdentityTests(unittest.TestCase):
 
     def test_renderlit_source_matches_the_frozen_digests(self):
         module = _module()
-        record = module._RECORDS[RENDERLIT_KEY]
+        from tests.corpus_census import RETAINED_CORPUS
+
+        record = module._LIT_VIEW
         raw = _source_text(RENDERLIT_KEY).encode("utf-8")
         self.assertEqual(record.raw_bytes, len(raw))
         self.assertEqual(record.raw_sha256, _source_hash(_source_text(RENDERLIT_KEY)))
+        self.assertEqual(
+            (record.normalized_bytes, record.normalized_sha256),
+            (11869, "5ae2904905516179ba6ea543af8a9b338fd4ac0b3c83fcb39a885762946ba2ac"))
+
+        record = module._RECORDS[RENDERLIT_KEY]
+        prior = (RETAINED_CORPUS / "sources/render/renderLit3d/renderLit3d.glsl").read_text()
+        self.assertEqual(record.raw_bytes, len(prior.encode("utf-8")))
+        self.assertEqual(record.raw_sha256, _source_hash(prior))
         self.assertEqual(
             (record.normalized_bytes, record.normalized_sha256),
             (9486, "436cdf22da60272b948b145b0dabc113d65bc1b9006659517e07dcd80ba48b62"))

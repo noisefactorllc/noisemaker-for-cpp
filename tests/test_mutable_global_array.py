@@ -57,7 +57,7 @@ import types
 import unittest
 from unittest import mock
 
-from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
+from tests.corpus_census import RETAINED_REVISION as CORPUS_REVISION, retained_defaults
 from tools.glslcpp import generate_typed_slice
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
@@ -148,7 +148,7 @@ def _hash(text: str) -> str:
 def _analyzed(raw: str | None = None, key: str = KEY,
               defines: dict | None = None, parse_key: str | None = None):
     raw = SOURCE.read_text(encoding="utf-8") if raw is None else raw
-    defines = (generate_typed_slice._defaults(ROOT, KEY)
+    defines = (retained_defaults(KEY)
                if defines is None else defines)
     parse_key = key if parse_key is None else parse_key
     return analyze_program(parse_program(raw, parse_key, defines), key)
@@ -181,7 +181,7 @@ def _analyzed_k(raw: str | None = None,
                 defines: dict | None = None):
     raw = (KALEIDO_SOURCE.read_text(encoding="utf-8")
            if raw is None else raw)
-    defines = (generate_typed_slice._defaults(ROOT, KALEIDO_KEY)
+    defines = (retained_defaults(KALEIDO_KEY)
                if defines is None else defines)
     return analyze_program(parse_program(raw, KALEIDO_KEY, defines),
                            KALEIDO_KEY)
@@ -355,9 +355,12 @@ class MutableGlobalArrayPublicSurfaceTests(unittest.TestCase):
         # family's first seven-array / three-carrier member).
         self.assertEqual((KEY, KALEIDO_KEY, EFFECTS_KEY), module.KEYS)
         self.assertEqual({KEY: PROFILE, KALEIDO_KEY: KALEIDO_PROFILE,
-                          EFFECTS_KEY: EFFECTS_PROFILE},
+                          EFFECTS_KEY: EFFECTS_PROFILE,
+                          "filter/cellRefract:cellRefract": PROFILE,
+                          "filter/kaleido:kaleido": KALEIDO_PROFILE},
                          module.PROFILES)
-        self.assertEqual(frozenset({KEY, KALEIDO_KEY, EFFECTS_KEY}),
+        self.assertEqual(frozenset({KEY, KALEIDO_KEY, EFFECTS_KEY,
+                                    "filter/cellRefract:cellRefract", "filter/kaleido:kaleido"}),
                          module.MUTABLE_GLOBAL_ARRAY_KEYS)
         self.assertIsInstance(module.MUTABLE_GLOBAL_ARRAY_KEYS, frozenset)
         self.assertEqual(KEY, module.CELLREFRACT_KEY)
@@ -397,7 +400,9 @@ class MutableGlobalArrayPublicSurfaceTests(unittest.TestCase):
         self.assertEqual(
             {KEY: module.allowed_row_fields(KEY),
              KALEIDO_KEY: module.allowed_row_fields(KALEIDO_KEY),
-             EFFECTS_KEY: module.allowed_row_fields(EFFECTS_KEY)},
+             EFFECTS_KEY: module.allowed_row_fields(EFFECTS_KEY),
+             "filter/cellRefract:cellRefract": module.allowed_row_fields(KEY),
+             "filter/kaleido:kaleido": module.allowed_row_fields(KEY)},
             module.ALLOWED_ROW_FIELDS)
         self.assertIsInstance(module.ALLOWED_ROW_FIELDS[KEY], frozenset)
         with self.assertRaisesRegex(ValueError, "not an admitted"):
@@ -418,7 +423,7 @@ class MutableGlobalArrayPublicSurfaceTests(unittest.TestCase):
         universe = {field for row in spec["programs"] for field in row
                     if field.endswith("_profile")
                     and row["program_key"]
-                    not in (KEY, KALEIDO_KEY, EFFECTS_KEY)}
+                    not in ("filter/cellRefract:cellRefract", "filter/kaleido:kaleido", EFFECTS_KEY)}
         self.assertGreaterEqual(len(universe), 20, "universe looks truncated")
         allowed = module.allowed_row_fields(KEY)
         self.assertEqual({"defines", "program_key"},
@@ -428,7 +433,7 @@ class MutableGlobalArrayPublicSurfaceTests(unittest.TestCase):
         self.assertNotIn("mutable_global_array_profile", universe,
                          "no other row may carry the array carrier")
         self.assertEqual(
-            [KEY, EFFECTS_KEY, KALEIDO_KEY],
+            [EFFECTS_KEY, "filter/cellRefract:cellRefract", "filter/kaleido:kaleido"],
             [row["program_key"] for row in spec["programs"]
              if "mutable_global_array_profile" in row])
 
@@ -1786,9 +1791,12 @@ class KaleidoMutableGlobalArraySurfaceTests(unittest.TestCase):
         # remains the SECOND key, effects the third.
         self.assertEqual((KEY, KALEIDO_KEY, EFFECTS_KEY), module.KEYS)
         self.assertEqual({KEY: PROFILE, KALEIDO_KEY: KALEIDO_PROFILE,
-                          EFFECTS_KEY: EFFECTS_PROFILE},
+                          EFFECTS_KEY: EFFECTS_PROFILE,
+                          "filter/cellRefract:cellRefract": PROFILE,
+                          "filter/kaleido:kaleido": KALEIDO_PROFILE},
                          module.PROFILES)
-        self.assertEqual(frozenset({KEY, KALEIDO_KEY, EFFECTS_KEY}),
+        self.assertEqual(frozenset({KEY, KALEIDO_KEY, EFFECTS_KEY,
+                                    "filter/cellRefract:cellRefract", "filter/kaleido:kaleido"}),
                          module.MUTABLE_GLOBAL_ARRAY_KEYS)
         self.assertEqual((), module.PREPARED_KEYS)
         self.assertEqual(KALEIDO_KEY, module.KALEIDO_KEY)

@@ -15,8 +15,8 @@ what a typed-generated C++ kernel would compute -- showed the two diverge in
 the least-significant bit for roughly 1 in 9 feathered-edge pixels. Typed
 generation therefore cannot be bit-exact against the authority for this
 program, feathering is not a corner case, and this profile is retired
-rather than re-pinned: ``synth/remap:remap`` is now corpus-status
-``adapter`` (see ``tools/glslcpp/check_corpus.py`` ``_ADAPTERS``),
+rather than re-pinned. The current coverage lists a generated factory as well,
+but the public CPU catalog selects remapFactory. The native program is
 dispatched instead through a hand-written kernel that mirrors ``remap.js``
 operation-for-operation (see ``src/effects/remap.cpp``,
 ``noisemaker::effects::bind_remap``).

@@ -375,7 +375,9 @@ _SOURCE_GLOBAL_LITERAL_INT_PROFILES = {
         "defines": (),
         "parameter_uniform": (
             "iterations", 4, "int",
-            {"default": 10, "max": 20, "min": 1, "type": "int", "uniform": "iterations"},
+            {"default": 10, "max": 20, "min": 1, "type": "int",
+             "ui": {"control": "slider", "label": "iterations"},
+             "uniform": "iterations"},
         ),
         "parameters": (
             ("mandelbulb", 40, 15, "maxIter", 2),
@@ -421,7 +423,9 @@ _SOURCE_GLOBAL_LITERAL_INT_PROFILES = {
         "defines": (),
         "parameter_uniform": (
             "iterations", 8, "int",
-            {"default": 12, "max": 24, "min": 4, "type": "int", "uniform": "iterations"},
+            {"default": 12, "max": 24, "min": 4, "type": "int",
+             "ui": {"category": "fractal", "control": "slider", "label": "iterations"},
+             "uniform": "iterations"},
         ),
         "parameters": (
             ("mandelbulb", 62, 38, "maxIter", 2),
@@ -585,6 +589,21 @@ _MARCHER_DYNAMIC_LOOP_PROFILES = {
 }
 
 
+_LIT_VIEW_LOOP_PROFILE = {
+    "raw": 'd828f2e4d40ebbf9bcbc8acf3b1492e4748aeb125ddf37a7fb18d89d36be8110',
+    "source": '5ae2904905516179ba6ea543af8a9b338fd4ac0b3c83fcb39a885762946ba2ac',
+    "defines": (),
+    "integer": ('MAX_STEPS', 33, '256', 256),
+    "globals": (('TAU', 31, 'float', '6.283185307179586'), ('PI', 32, 'float', '3.141592653589793'), ('MAX_STEPS', 33, 'int', '256'), ('MAX_DIST', 34, 'float', '10.0'), ('NEAR_CLIP', 35, 'float', '0.01')),
+    "reads": (('raymarch', 81, 233, 25, 233, 34),),
+    "pre_functions": '22fc0649493d07753419c1a5396fa6b829349660a0476d4508869226ea848b2d',
+    "post_functions": '191e68c3c01175550e765f876bac30433cd91799171196f55b2ed51d1b63eee7',
+    "pre_whole": 'afbeb8af14e2edf9247f21b302f8585b24bb918f09d29546670fcc19b9445cfa',
+    "post_whole": 'ed368c281b14dde42e8e08b4fb9e719194856294f08e00f90694147df13e78ea',
+    "interface": 'f7bcac450ef60cde8effc9e2ee3d8b87acc986bdea3b61cd14054d0099d98018',
+}
+
+
 def _source_global_profile(key: str, defines: tuple[object, ...], raw_source: str) -> dict | None:
     if not isinstance(defines, tuple) or any(
             not isinstance(item, PreprocessorDefine) for item in defines):
@@ -592,6 +611,9 @@ def _source_global_profile(key: str, defines: tuple[object, ...], raw_source: st
     shape = tuple((item.name, item.kind, item.canonical_value) for item in defines)
     if key == "filter/strokes:stkSmear" and shape == _STROKES_RUNTIME_DEFINES:
         return _STROKES_DYNAMIC_SOURCE_GLOBAL_LITERAL_INT_PROFILE
+    if (key == "render/renderLit3d:renderLit3d"
+            and _text_sha(raw_source) == _LIT_VIEW_LOOP_PROFILE["raw"]):
+        return _LIT_VIEW_LOOP_PROFILE
     if key in _MARCHER_LOOP_PROFILES:
         dynamic = shape == _RENDER_RUNTIME_DEFINES and key in _MARCHER_DYNAMIC_LOOP_PROFILES
         updates = (_MARCHER_DYNAMIC_LOOP_PROFILES if dynamic else _MARCHER_LOOP_PROFILES)[key]

@@ -17,10 +17,10 @@ const { Surface } = await load('runtime/surface.js')
 const factory = catalog.canonicalKernelFactories[key]
 assert.equal(catalog.kernelFactories.get(key), factory)
 assert.equal(Object.hasOwn(catalog.canonicalAdapterFactories, key), false)
-assert.equal(factory.name, 'canonicalFactory272')
+assert.equal(factory.name, 'canonicalFactory266')
 
 const lines = [
-  '// Current CPU Newton authority 7716c01b087f53bbeb119b35036cad54cbbb181a.',
+  '// Current CPU Newton authority 38b5fe1070c2dac2f33094c434f36f75656838fc.',
   `// Factory SHA-256 ${sha256(factory.toString())}.`,
   '#pragma once', '#include <array>', '#include <cstdint>', '#include <span>', '#include <string_view>',
   'namespace newton_current_oracle {',

@@ -27,8 +27,8 @@ COMPILER_FIXTURES = ROOT / "tests/fixtures/dsl/compiler-cases.json"
 COMPILER_EXPECTED = ROOT / "tests/oracles/dsl_compiler_expected.txt"
 COMPILER_ORACLE_JS = ORACLE_JS
 COMPILER_FIXTURES_SHA256 = "cd742778b2e6ced6f55e58d63919671636fed2cf976d1e5c1d8dd9ab30a67e67"
-COMPILER_EXPECTED_SHA256 = "e26f7aa1e9465379dfc8ea7d966b5f427700e70631f807ed4f463119dcda15fc"
-CPU_TOKENIZE_SHA256 = "d534ee57371f5df98041b5d1129c270fbb9553585bd75930800e5fa294ebc9b3"
+COMPILER_EXPECTED_SHA256 = "499dc62cda91c2d9fea3b44a4add238f220cba4fa5f3b01978b0963e7d9421ab"
+CPU_TOKENIZE_SHA256 = "8a41c11b50f8e85f2bcae1b84c110bd6e0af3c16608d1a33f30b3c849185032c"
 
 
 def require_cpu_root(test: unittest.TestCase) -> pathlib.Path:
@@ -96,7 +96,7 @@ class DslFrontendOracleTest(unittest.TestCase):
         js = subprocess.run([node, str(COMPILER_ORACLE_JS), "--compiler", "--list", "--cpu-root", str(cpu_root), "--fixtures", str(COMPILER_FIXTURES)], check=True, capture_output=True, text=True).stdout
         native = subprocess.run([str(cpp), "--list", "--mode", "catalog_records"], check=True, capture_output=True, text=True).stdout
         self.assertEqual(js, native)
-        self.assertEqual(len(json.loads(js)), 210)
+        self.assertEqual(len(json.loads(js)), 203)
 
     def test_checked_compiler_stream_matches_node_cpp_and_is_deterministic(self) -> None:
         cpu_root = require_cpu_root(self)

@@ -5,9 +5,11 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <vector>
 
+#include "default_view.hpp"
 #include "noisemaker/fdlibm.hpp"
 #include "noisemaker/effects/catalog_types.hpp"
 #include "noisemaker/glsl_runtime.hpp"
@@ -16,7 +18,7 @@
 #include "noisemaker/numeric.hpp"
 #include "noisemaker/surface.hpp"
 
-// Operation-for-operation port of CPU26d src/effects/cpu/mesh-render.js.
+// Operation-for-operation port of src/effects/cpu/mesh-render.js.
 // All arithmetic locals stay double; r() marks exactly Math.fround calls.
 namespace noisemaker::effects {
 namespace {
@@ -25,8 +27,11 @@ using M3 = std::array<double, 9>;
 [[nodiscard]] double r(double value) noexcept { return static_cast<double>(noisemaker::f32(value)); }
 [[nodiscard]] V3 vec(double x, double y, double z) noexcept { return {r(x), r(y), r(z)}; }
 [[nodiscard]] double max_zero(double x) noexcept { return x == 0 ? 0 : std::max(x, 0.0); }
+[[nodiscard]] double length_squared(const V3& v) noexcept {
+  return r(r(r(v[0] * v[0]) + r(v[1] * v[1])) + r(v[2] * v[2]));
+}
 [[nodiscard]] V3 normalize(const V3& v) noexcept {
-  const double len_sq = r(r(r(v[0] * v[0]) + r(v[1] * v[1])) + r(v[2] * v[2]));
+  const double len_sq = length_squared(v);
   if (len_sq == 0) return {0, 0, 0};
   const double inv_len = r(1 / std::sqrt(len_sq));
   return vec(r(v[0] * inv_len), r(v[1] * inv_len), r(v[2] * inv_len));
@@ -49,21 +54,79 @@ using M3 = std::array<double, 9>;
   const auto v = b.get<glsl::DVec3>(name);
   return {v[0], v[1], v[2]};
 }
+struct SinCos { double sine, cosine; };
+
+// The mesh vertex shader reduces angles in degrees before its f32 polynomial.
+[[nodiscard]] SinCos sin_cos_degrees(double degrees) noexcept {
+  const double q = std::floor(r(r(degrees * r(1.0 / 90)) + 0.5));
+  const double x = r(r(degrees - r(q * 90)) * r(std::numbers::pi / 180));
+  const double z = r(x * x);
+  double p = r(r(r(-1.9515295891e-4) * z) + r(8.3321608736e-3));
+  p = r(r(p * z) - r(1.6666654611e-1));
+  const double s = r(r(p * r(z * x)) + x);
+  p = r(r(r(2.443315711809948e-5) * z) - r(1.388731625493765e-3));
+  p = r(r(p * z) + r(4.166664568298827e-2));
+  const double c = r(r(r(p * r(z * z)) - r(0.5 * z)) + 1);
+  const double quadrant = q - 4 * std::floor(q / 4);
+  if (quadrant == 1) return {c, -s};
+  if (quadrant == 2) return {-s, -c};
+  if (quadrant == 3) return {-c, s};
+  return {s, c};
+}
+
 struct Uniforms {
-  double mesh_scale, mesh_offset_x, mesh_offset_y, mesh_offset_z;
-  double rotate_x, rotate_y, rotate_z, pos_x, pos_y, view_scale, aspect;
+  bool current;
+  double mesh_scale;
+  V3 offset, rotation, translation;
+  double zoom, aspect;
   double diffuse_intensity, specular_intensity, shininess, rim_power, rim_intensity, wireframe;
-  V3 light_direction, mesh_color, ambient_color, diffuse_color, specular_color;
+  V3 light_dir, half_dir, mesh_color, ambient_color, diffuse_color, specular_color;
 };
 struct Vertex { double px, py, z; V3 normal; };
-[[nodiscard]] Vertex vertex(const V3& input_position, const V3& input_normal,
-                            const Uniforms& u, double width, double height) noexcept {
+
+struct MeshTransform {
+  SinCos rx, ry, rz;
+  default_view::Projection projection;
+
+  [[nodiscard]] V3 rotate(const V3& v) const noexcept {
+    const auto [sx, cx] = rx;
+    const auto [sy, cy] = ry;
+    const auto [sz, cz] = rz;
+    const double y1 = r(r(v[1] * cx) - r(v[2] * sx));
+    const double z1 = r(r(v[1] * sx) + r(v[2] * cx));
+    const double x2 = r(r(v[0] * cy) + r(z1 * sy));
+    const double z2 = r(r(z1 * cy) - r(v[0] * sy));
+    return vec(r(x2 * cz) - r(y1 * sz), r(x2 * sz) + r(y1 * cz), z2);
+  }
+
+  [[nodiscard]] Vertex vertex(const V3& input, const V3& normal, const Uniforms& u,
+                              double width, double height) const noexcept {
+    V3 scaled{};
+    for (std::size_t i = 0; i < 3; ++i) scaled[i] = r(r(input[i] * u.mesh_scale) + u.offset[i]);
+    V3 position = rotate(scaled);
+    for (std::size_t i = 0; i < 3; ++i) position[i] = r(position[i] + u.translation[i]);
+    // The default view has identity axes. Its depth translation precedes
+    // the orthographic mapping and imageToClip projection.
+    const double view_z = r(position[2] - default_view::eye_z);
+    const double ndc_x = r(r(2 * position[0] / r(default_view::ortho_height * u.aspect)) * u.zoom);
+    const double ndc_y = r(r(2 * position[1] / default_view::ortho_height) * u.zoom);
+    const double clip_x = r(projection.x * (ndc_x * u.aspect * default_view::view_tan));
+    const double clip_y = r(projection.y * (ndc_y * default_view::view_tan));
+    const double near_z = default_view::near_plane, far_z = default_view::far_plane;
+    const double z_gl = r(r(-2 * view_z - r(far_z + near_z)) / r(far_z - near_z));
+    return {r(r(r(clip_x + 1) * 0.5) * width), r(r(r(clip_y + 1) * 0.5) * height),
+            r((z_gl + 1) * 0.5), rotate(normal)};
+  }
+};
+
+[[nodiscard]] Vertex legacy_vertex(const V3& input_position, const V3& input_normal,
+                                   const Uniforms& u, double width, double height) noexcept {
   V3 position = vec(input_position[0], input_position[1], input_position[2]);
   const V3 normal = vec(input_normal[0], input_normal[1], input_normal[2]);
   position = vec(r(position[0] * u.mesh_scale), r(position[1] * u.mesh_scale), r(position[2] * u.mesh_scale));
-  position = vec(r(position[0] + u.mesh_offset_x), r(position[1] + u.mesh_offset_y), r(position[2] + u.mesh_offset_z));
+  position = vec(r(position[0] + u.offset[0]), r(position[1] + u.offset[1]), r(position[2] + u.offset[2]));
   const double deg2rad = r(3.14159265 / 180.0);
-  const double rx = r(u.rotate_x * deg2rad), ry = r(u.rotate_y * deg2rad), rz = r(u.rotate_z * deg2rad);
+  const double rx = r(u.rotation[0] * deg2rad), ry = r(u.rotation[1] * deg2rad), rz = r(u.rotation[2] * deg2rad);
   const double cx = r(fdlibm::cos(rx)), sx = r(fdlibm::sin(rx));
   const double cy = r(fdlibm::cos(ry)), sy = r(fdlibm::sin(ry));
   const double cz = r(fdlibm::cos(rz)), sz = r(fdlibm::sin(rz));
@@ -73,10 +136,10 @@ struct Vertex { double px, py, z; V3 normal; };
   const M3 rotation = multiply(multiply(rot_z, rot_y), rot_x);
   V3 rotated_pos = apply_matrix(rotation, position);
   const V3 rotated_normal = apply_matrix(rotation, normal);
-  rotated_pos[0] = r(rotated_pos[0] + u.pos_x);
-  rotated_pos[1] = r(rotated_pos[1] + u.pos_y);
-  double clip_x = r(rotated_pos[0] * u.view_scale);
-  const double clip_y = r(rotated_pos[1] * u.view_scale);
+  rotated_pos[0] = r(rotated_pos[0] + u.translation[0]);
+  rotated_pos[1] = r(rotated_pos[1] + u.translation[1]);
+  double clip_x = r(rotated_pos[0] * u.zoom);
+  const double clip_y = r(rotated_pos[1] * u.zoom);
   clip_x = r(clip_x / u.aspect);
   const double ndc_z = r(r(rotated_pos[2] - -10.0) / r(10.0 - -10.0));
   return {r(r(r(clip_x + 1) * 0.5) * width), r(r(r(clip_y + 1) * 0.5) * height), ndc_z, rotated_normal};
@@ -84,20 +147,20 @@ struct Vertex { double px, py, z; V3 normal; };
 [[nodiscard]] bool fragment(const V3& v_normal, const Uniforms& u,
                             const V3& ndx, const V3& ndy, V3& color) noexcept {
   const V3 normal = normalize(v_normal);
-  const V3 light_dir = normalize(vec(u.light_direction[0], u.light_direction[1], u.light_direction[2]));
+  const auto& light_dir = u.light_dir;
   const V3 view_dir = vec(0, 0, 1);
   const V3 mesh_color = vec(u.mesh_color[0], u.mesh_color[1], u.mesh_color[2]);
   const V3 ambient = vec(r(u.ambient_color[0] * mesh_color[0]), r(u.ambient_color[1] * mesh_color[1]), r(u.ambient_color[2] * mesh_color[2]));
   const double diffuse_factor = max_zero(r(normal[0] * light_dir[0] + normal[1] * light_dir[1] + normal[2] * light_dir[2]));
   V3 diffuse{};
   for (std::size_t i = 0; i < 3; ++i) diffuse[i] = r(r(u.diffuse_color[i] * diffuse_factor) * mesh_color[i] * u.diffuse_intensity);
-  const V3 half_dir = normalize(vec(r(light_dir[0] + view_dir[0]), r(light_dir[1] + view_dir[1]), r(light_dir[2] + view_dir[2])));
+  const auto& half_dir = u.half_dir;
   const double spec_angle = max_zero(r(half_dir[0] * normal[0] + half_dir[1] * normal[1] + half_dir[2] * normal[2]));
-  const double specular_factor = spec_angle == 0 && u.shininess == 0 ? 1 : fdlibm::pow(spec_angle, u.shininess);
+  const double specular_factor = u.current && spec_angle <= 0 ? 0 : fdlibm::pow(spec_angle, u.shininess);
   V3 specular{};
   for (std::size_t i = 0; i < 3; ++i) specular[i] = r(r(u.specular_color[i] * r(specular_factor)) * u.specular_intensity);
   const double rim_base = r(1 - max_zero(r(normal[0] * view_dir[0] + normal[1] * view_dir[1] + normal[2] * view_dir[2])));
-  const double rim = rim_base == 0 && u.rim_power == 0 ? 1 : fdlibm::pow(rim_base, u.rim_power);
+  const double rim = u.current && rim_base <= 0 ? 0 : fdlibm::pow(rim_base, u.rim_power);
   const V3 rim_light = vec(r(rim * u.rim_intensity), r(rim * u.rim_intensity), r(rim * u.rim_intensity));
   for (std::size_t i = 0; i < 3; ++i) color[i] = r(r(ambient[i] + diffuse[i]) + r(specular[i] + rim_light[i]));
   if (u.wireframe == 1) {
@@ -106,7 +169,7 @@ struct Vertex { double px, py, z; V3 normal; };
     color = vec(mesh_color[0], mesh_color[1], mesh_color[2]);
   }
   const double gamma = r(1 / 2.2);
-  color = vec(r(fdlibm::pow(color[0], gamma)), r(fdlibm::pow(color[1], gamma)), r(fdlibm::pow(color[2], gamma)));
+  for (double& channel : color) channel = r(fdlibm::pow(u.current ? max_zero(channel) : channel, gamma));
   return true;
 }
 [[nodiscard]] double lane(const std::vector<float>& data, std::size_t index) noexcept {
@@ -194,11 +257,27 @@ std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& 
                              std::optional<std::array<std::size_t, 2>> input_extent) {
   const double width = static_cast<double>(destination.width()), height = static_cast<double>(destination.height());
   const auto full_resolution = bindings.get_or<glsl::DVec2>("fullResolution", glsl::DVec2(width, height));
+  const bool current = bindings.find_number("zoom").has_value();
+  const auto light_value = vector_binding(bindings, "lightDirection");
+  const V3 light = vec(light_value[0], light_value[1], light_value[2]);
+  const V3 light_dir = current && length_squared(light) <= 0.000001 ? vec(0, 1, 0) : normalize(light);
+  const V3 half = vec(light_dir[0], light_dir[1], light_dir[2] + 1);
+  const V3 half_dir = current && length_squared(half) <= 0.000001 ? vec(0, 0, 0) : normalize(half);
   const Uniforms u{
-      bindings.get_number("meshScale"), bindings.get_number("meshOffsetX"), bindings.get_number("meshOffsetY"), bindings.get_number("meshOffsetZ"),
-      bindings.get_number("rotateX"), bindings.get_number("rotateY"), bindings.get_number("rotateZ"), bindings.get_number("posX"), bindings.get_number("posY"), bindings.get_number("viewScale"), r(full_resolution[0] / full_resolution[1]),
-      bindings.get_number("diffuseIntensity"), bindings.get_number("specularIntensity"), bindings.get_number("shininess"), bindings.get_number("rimPower"), bindings.get_number("rimIntensity"), bindings.get_or<double>("wireframe", 0),
-      vector_binding(bindings, "lightDirection"), vector_binding(bindings, "meshColor"), vector_binding(bindings, "ambientColor"), vector_binding(bindings, "diffuseColor"), vector_binding(bindings, "specularColor")};
+      current, bindings.get_number("meshScale"),
+      current ? vector_binding(bindings, "meshOffset")
+              : V3{bindings.get_number("meshOffsetX"), bindings.get_number("meshOffsetY"), bindings.get_number("meshOffsetZ")},
+      current ? vector_binding(bindings, "rotation")
+              : V3{bindings.get_number("rotateX"), bindings.get_number("rotateY"), bindings.get_number("rotateZ")},
+      current ? vector_binding(bindings, "translation")
+              : V3{bindings.get_number("posX"), bindings.get_number("posY"), 0},
+      bindings.get_number(current ? "zoom" : "viewScale"), r(full_resolution[0] / full_resolution[1]),
+      bindings.get_number("diffuseIntensity"), bindings.get_number("specularIntensity"), bindings.get_number("shininess"),
+      bindings.get_number("rimPower"), bindings.get_number("rimIntensity"), bindings.get_or<double>("wireframe", 0),
+      light_dir, half_dir, vector_binding(bindings, "meshColor"), vector_binding(bindings, "ambientColor"),
+      vector_binding(bindings, "diffuseColor"), vector_binding(bindings, "specularColor")};
+  const MeshTransform transform{sin_cos_degrees(u.rotation[0]), sin_cos_degrees(u.rotation[1]),
+                                sin_cos_degrees(u.rotation[2]), default_view::Projection(width / height)};
   std::vector<float> depth(destination.width() * destination.height(), 1.0F);
   std::size_t covered = 0;
   const double requested = vertex_count(pass, bindings, input_extent);
@@ -212,8 +291,10 @@ std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& 
     for (std::size_t v = 0; v < 3; ++v) {
       const std::size_t pi = (tri * 3 + v) * 4;
       if (lane(mesh.position_data, pi + 3) != 0) all_invalid = false;
-      verts[v] = vertex({lane(mesh.position_data, pi), lane(mesh.position_data, pi + 1), lane(mesh.position_data, pi + 2)},
-                        {lane(mesh.normal_data, pi), lane(mesh.normal_data, pi + 1), lane(mesh.normal_data, pi + 2)}, u, width, height);
+      const V3 position{lane(mesh.position_data, pi), lane(mesh.position_data, pi + 1), lane(mesh.position_data, pi + 2)};
+      const V3 normal{lane(mesh.normal_data, pi), lane(mesh.normal_data, pi + 1), lane(mesh.normal_data, pi + 2)};
+      verts[v] = current ? transform.vertex(position, normal, u, width, height)
+                         : legacy_vertex(position, normal, u, width, height);
     }
     if (all_invalid) continue;
     const auto& v0 = verts[0]; const auto& v1 = verts[1]; const auto& v2 = verts[2];
@@ -236,13 +317,17 @@ std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& 
       const double cy = r(py_gl + 0.5);
       for (double px_gl = min_x; px_gl <= max_x; ++px_gl) {
         const double cx = r(px_gl + 0.5);
-        const double b0 = r(r(r(v1.px - v0.px) * r(cy - v0.py)) - r(r(v1.py - v0.py) * r(cx - v0.px))) / area;
-        const double b1 = r(r(r(v2.px - v1.px) * r(cy - v1.py)) - r(r(v2.py - v1.py) * r(cx - v1.px))) / area;
-        const double b2 = 1 - r(b0 + b1);
+        const double edge01 = r(r(r(v1.px - v0.px) * r(cy - v0.py)) - r(r(v1.py - v0.py) * r(cx - v0.px))) / area;
+        const double edge12 = r(r(r(v2.px - v1.px) * r(cy - v1.py)) - r(r(v2.py - v1.py) * r(cx - v1.px))) / area;
+        const double edge20 = 1 - r(edge01 + edge12);
+        // Current weights belong to the opposite vertex. Edition 1 keeps its original order.
+        const double b0 = current ? edge12 : edge01;
+        const double b1 = current ? edge20 : edge12;
+        const double b2 = current ? edge01 : edge20;
         if (!(b0 >= 0 && b1 >= 0 && b2 >= 0)) continue;
         const double z = r(r(r(b0 * v0.z) + r(b1 * v1.z)) + r(b2 * v2.z));
         const auto depth_index = static_cast<std::size_t>(row) * destination.width() + static_cast<std::size_t>(px_gl);
-        if (!(z < depth[depth_index])) continue;
+        if ((current && z < 0) || !(z < depth[depth_index])) continue;
         depth[depth_index] = static_cast<float>(z);
         V3 normal{};
         for (std::size_t c = 0; c < 3; ++c) normal[c] = r(r(r(b0 * v0.normal[c]) + r(b1 * v1.normal[c])) + r(b2 * v2.normal[c]));

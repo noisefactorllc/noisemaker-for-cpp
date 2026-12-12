@@ -4,6 +4,7 @@
 #include "noisemaker/effects/mesh_render_contract.hpp"
 
 #include "noisemaker/dsl/lexer.hpp"
+#include "noisemaker/dsl/migration.hpp"
 #include "noisemaker/js_number.hpp"
 #include "noisemaker/numeric.hpp"
 
@@ -161,7 +162,8 @@ void required_binding_array(const Value& value, const std::string& context, bool
       const auto& source_name = required_field(item.object, "source_name", ValueKind::string, context).string;
       if (name == "viewMatrix" || type.string == "mat4" || cpp_type == "glsl::Mat4") {
         if ((context != "render/pointsBillboardRender:depthKeys.uniforms" &&
-             context != "render/renderLandscape3d:landscape.uniforms") ||
+             context != "render/renderLandscape3d:landscape.uniforms" &&
+             context != "render/renderLit3d:renderLit3d.uniforms") ||
             name != "viewMatrix" || type.string != "mat4" || cpp_type != "glsl::Mat4" ||
             source.string != "reserved_runtime_state" || source_name != name)
           throw std::invalid_argument("Malformed compatible compatibility row " + context + ": view matrix ABI");
@@ -205,9 +207,10 @@ void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351, 
     const auto& expected_mesh_row = is_v1_0_351 ? legacy_1_0_351_mesh_contract_expected_row()
                                   : is_v1_5_46 ? mesh_contract::v1_5_46::expected_row()
                                                 : mesh_contract::expected_row();
+    const auto& mesh_route = is_v1_0_351 || is_v1_5_46 ? mesh_contract::v1_5_46::route : mesh_contract::route;
     if (!same_value(Value::object_value(raw), Value::object_value(expected_mesh_row)) ||
-        row.canonical_factory != mesh_contract::route.canonical_factory ||
-        row.source_sha256 != mesh_contract::route.source_sha256 || row.semantic_sha256.has_value()) {
+        row.canonical_factory != mesh_route.canonical_factory ||
+        row.source_sha256 != mesh_route.source_sha256 || row.semantic_sha256.has_value()) {
       throw std::invalid_argument("Malformed mesh whole-pass source/ABI contract");
     }
     return;
@@ -330,7 +333,7 @@ void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351, 
   const std::string extent_context = context + ".output_abi.extent";
   exact_object(extent, {"width", "height", "format"}, extent_context);
   const auto& format = required_field(extent, "format", ValueKind::string, extent_context);
-  const std::array<std::string_view, 5> formats = {"rgba8unorm", "rgba16f", "rgba16float", "rgba32f", "rgba32float"};
+  const std::array<std::string_view, 6> formats = {"rgba8", "rgba8unorm", "rgba16f", "rgba16float", "rgba32f", "rgba32float"};
   if (std::find(formats.begin(), formats.end(), format.string) == formats.end()) throw std::invalid_argument("Malformed compatible compatibility row " + context + ": output format");
   // A compatible row's extent is a token the four-way binding-ABI grammar
   // spells identically everywhere: "screen", "input", a percentage literal
@@ -1347,21 +1350,21 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   if (is_rolling_singleton && (
       provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
-      provenance_.corpus_revision != "15e79dca902a194f26ce4fd2f2fc78da602f5c1b" ||
-      provenance_.generated_payload_sha256 != "8e89cb7f3d376525373e1cee1c7536fb616aaadd3206fa380a3e2f5265b0e209" ||
-      provenance_.normalized_record_stream_sha256 != "261bfca06b3489d0f79944c0ac3786ac349e075c20700cc75287f2b0b4e2d857" ||
-      provenance_.compatibility_sha256 != "a9dad7c6a6e5d90f2ff4b3b646919915e88f1d2d269d31b70d5232c2568fcf60" ||
-      provenance_.cpu_behavioral_lock != "82a9794330d7e60feeefa53049a218921a8b4151ae2d970687135cafb94f0669" ||
-      provenance_.cpu_behavioral_file_count != 118 ||
-      provenance_.cpu_revision != "82a9794330d7e60feeefa53049a218921a8b4151ae2d970687135cafb94f0669" ||
-      provenance_.source_lock_sha256 != "e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db" ||
+      provenance_.corpus_revision != "74aae7c5dd3a641a74131651a82104897d57e2dc" ||
+      provenance_.generated_payload_sha256 != "2e4c02067732da4c8fd628de8a027373fbd62dc52c0dbfb756ddabc5ccf4cc08" ||
+      provenance_.normalized_record_stream_sha256 != "482c4e60dcb8692df5f9e46fa3ad0d5a1b778f5565a47358e19592411fbed6e0" ||
+      provenance_.compatibility_sha256 != "0639b7bc2a35c1687e5fd4ed695a2d20aaf72245daba74ecc44649f30c91dc17" ||
+      provenance_.cpu_behavioral_lock != "00555b0c47d338674c6ac65f92f9d0fbb416387f3a89e200ba5592e240183e54" ||
+      provenance_.cpu_behavioral_file_count != 119 ||
+      provenance_.cpu_revision != "00555b0c47d338674c6ac65f92f9d0fbb416387f3a89e200ba5592e240183e54" ||
+      provenance_.source_lock_sha256 != "8131809b9d2f54b4b4b3f7a41b59702c9b744dd4adf9650c741ee8da1cfb1d42" ||
       provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
       provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
-      provenance_.cpu_source_lock_sha256 != "3f403461ff28b5bebbf48a5cf1e29fc5986b66196b7ae6bafb14dbd813dcdfe4" ||
-      provenance_.upstream_revision != "15e79dca902a194f26ce4fd2f2fc78da602f5c1b" ||
-      provenance_.upstream_tree != "153e17305ed7596acd7e464d3602f0d6620b495c" ||
-      provenance_.upstream_package_sha256 != "8bf0d97ca7976949faef2e8eefd7c42319489959aa27aa8b66e088d57d50cfff" ||
-      provenance_.upstream_package_lock_sha256 != "4388ab96735b6819775d16ad05a91367e262b53faff8a7f6a1378e2a0a119a31" ||
+      provenance_.cpu_source_lock_sha256 != "1937895987932c1858dc1ebd15523399acbc35c6617477af431e41050b50aded" ||
+      provenance_.upstream_revision != "74aae7c5dd3a641a74131651a82104897d57e2dc" ||
+      provenance_.upstream_tree != "f177cda01da321ac88bcea718cbf3d04f36b670a" ||
+      provenance_.upstream_package_sha256 != "ba8dfb0a24172f5e93d970e8f277b5c7d0f93ef61e7b032a686d72f37d028cd5" ||
+      provenance_.upstream_package_lock_sha256 != "9fef66fe26b1aa35c02a024d095c06ffaf76090c29d77b7524bf920737e57274" ||
       provenance_.first_effect_id != "classicNoisedeck/bitEffects" ||
       provenance_.last_effect_id != "synth3d/shape3d"))
     throw std::invalid_argument("Production catalog provenance authentication failed");
@@ -1413,15 +1416,27 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   definitions_.reserve(catalog.definitions.size());
   for (const auto& definition : catalog.definitions) register_effect(definition);
   const bool strict_manifest = !catalog.provenance.schema.empty();
-  if (strict_manifest && (canonical_programs_.size() != 301 || reference_passes_.size() != 348 || !scatter_.has_value() || scatter_contracts_.size() != 6))
+  // The two authenticated 1.x catalogs share a census independent of the live corpus.
+  const auto& counts = provenance_.counts;
+  if (is_bundled_legacy &&
+      (counts.definitions != 210 || counts.passes != 348 || counts.reference_program_keys != 308 ||
+       counts.backend_programs != 308 || counts.compatible_programs != 301 || counts.incompatible_programs != 0 ||
+       counts.missing_passes != 0 || counts.scatter_passes != 16 || counts.executable_definitions != 210 ||
+       counts.incomplete_definitions != 0 || catalog.provenance.backend_fragment_rows != 303 ||
+       catalog.provenance.backend_unique_fragment_keys != 301 || catalog.provenance.backend_raw_exact != 308 ||
+       catalog.provenance.backend_semantic_exact != 0))
+    throw std::invalid_argument("Bundled catalog census drift");
+  if (strict_manifest && (definitions_.size() != counts.definitions ||
+      canonical_programs_.size() != counts.compatible_programs || reference_passes_.size() != counts.passes ||
+      !scatter_.has_value() || scatter_contracts_.size() != 6 || !hex_sha256(provenance_.compatibility_sha256)))
     throw std::invalid_argument("Compatibility census cardinality drift");
-  if (strict_manifest && (provenance_.counts.definitions != 210 || provenance_.counts.passes != 348 || provenance_.counts.reference_program_keys != 308 ||
-      provenance_.counts.backend_programs != 308 || provenance_.counts.compatible_programs != 301 || provenance_.counts.incompatible_programs != 0 ||
-      provenance_.counts.missing_passes != 0 || provenance_.counts.scatter_passes != 16 || provenance_.counts.executable_definitions != 210 ||
-      provenance_.counts.incomplete_definitions != 0 || !hex_sha256(provenance_.compatibility_sha256)))
+  if (is_rolling_singleton && (provenance_.counts.definitions != 203 || provenance_.counts.passes != 342 || provenance_.counts.reference_program_keys != 302 ||
+      provenance_.counts.backend_programs != 302 || provenance_.counts.compatible_programs != 295 || provenance_.counts.incompatible_programs != 0 ||
+      provenance_.counts.missing_passes != 0 || provenance_.counts.scatter_passes != 16 || provenance_.counts.executable_definitions != 203 ||
+      provenance_.counts.incomplete_definitions != 0))
     throw std::invalid_argument("Compatibility provenance census drift");
-  if (provenance_.backend_fragment_rows != 303 || provenance_.backend_unique_fragment_keys != 301 ||
-      provenance_.backend_raw_exact != 308 || provenance_.backend_semantic_exact != 0)
+  if (is_rolling_singleton && (provenance_.backend_fragment_rows != 297 || provenance_.backend_unique_fragment_keys != 295 ||
+      provenance_.backend_raw_exact != 302 || provenance_.backend_semantic_exact != 0))
     throw std::invalid_argument("Backend provenance census drift");
   std::set<std::string> canonical_keys;
   canonical_views_.reserve(canonical_programs_.size());
@@ -1606,7 +1621,7 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
       if (row.reasons != expected_reasons({{"explicit_scatter_adapter", row.program_key}})) throw std::invalid_argument("Scatter reference reason mismatch: " + row.program_key);
     } else throw std::invalid_argument("Invalid reference compatibility status");
   }
-  if (strict_manifest && expected_reference != 348) throw std::invalid_argument("Compatibility reference authority cardinality drift");
+  if (strict_manifest && expected_reference != counts.passes) throw std::invalid_argument("Compatibility reference authority cardinality drift");
   if (scatter_ && (scatter_->program_key != "filter/wormhole:deposit" || scatter_->adapter != "noisemaker::scatter::wormhole::adapter" || scatter_->registry != "noisemaker::scatter::resolve_scatter_adapter" ||
       scatter_->draw_mode != "points" || scatter_->dimensionality != "image" || scatter_->count != "input" ||
       scatter_->input_texture != "inputTex" || scatter_->destination_mutation != "in_place_accumulate" ||
@@ -1735,7 +1750,17 @@ const EffectDefinition* EffectRegistry::get(std::string_view name_space, std::st
 }
 
 const EffectDefinition* EffectRegistry::resolve(std::string_view function, const std::vector<std::string>& search) const noexcept {
-  for (const auto& name_space : search) if (const auto* result = get(name_space, function); result != nullptr) return result;
+  for (const auto& name_space : search) {
+    if (const auto* result = get(name_space, function)) return result;
+    // Apply the import migration at the original namespace's search position.
+    // Catalog authentication and archived editions keep exact ID lookup.
+    if (!manifest_backed_ || name_space != "classicNoisedeck" ||
+        provenance_.corpus_revision != effect_catalog().provenance.corpus_revision) continue;
+    const auto target = dsl::moved_effect_target(name_space + "/" + std::string(function));
+    if (!target) continue;
+    const auto slash = target->find('/');
+    if (const auto* result = get(target->substr(0, slash), target->substr(slash + 1))) return result;
+  }
   return nullptr;
 }
 

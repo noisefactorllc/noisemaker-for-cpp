@@ -108,6 +108,28 @@ class HistoricalCrossLaneTests(unittest.TestCase):
             with historical_cross_lane(duplicate):
                 pass
 
+    def test_metadata_profiles_stay_bound_to_their_corpus(self) -> None:
+        live = json.loads((corpus_census.CORPUS / "metadata.json").read_bytes())["effects"]
+        old = corpus_census.historical_document("metadata.json")["effects"]
+
+        def check(active, other):
+            self.assertEqual(active["filter/crt"], generate_typed_slice.CRT_METADATA_EFFECT)
+            self.assertEqual(active["filter/degauss"], generate_typed_slice.DEGAUSS_METADATA_EFFECT)
+            for key, validate in (
+                ("filter/blur", generate_typed_slice.validate_blur_metadata),
+                ("points/lenia", generate_typed_slice.validate_lenia_metadata),
+                ("synth/gabor", generate_typed_slice.validate_gabor_metadata),
+            ):
+                with self.subTest(effect=key):
+                    validate(active[key])
+                    with self.assertRaisesRegex(ValueError, "metadata contract mismatch"):
+                        validate(other[key])
+
+        check(live, old)
+        with historical_authority(self._spec()):
+            check(old, live)
+        check(live, old)
+
     def test_current_prng_carriers_are_authenticated_before_historical_projection(self) -> None:
         from tools.glslcpp.frontend import prng_boolean_mix_select_profile as prng
         live = generate_typed_slice.load_slice(ROOT)
@@ -116,7 +138,7 @@ class HistoricalCrossLaneTests(unittest.TestCase):
         self.assertTrue(all('prng_boolean_mix_select_profile' not in row
                             for row in projected['programs']))
         self.assertEqual(original, live)
-        key = 'classicNoisedeck/caustic:caustic'
+        key = 'synth/perlin:perlin'
         for mutation in ('missing', 'wrong', 'duplicate', 'foreign', 'historical'):
             damaged = copy.deepcopy(live)
             row = next(row for row in damaged['programs'] if row['program_key'] == key)
@@ -208,18 +230,34 @@ class HistoricalCrossLaneTests(unittest.TestCase):
                     authenticate(dataclasses.replace(program, raw_source=raw + '\n'),
                                  source_hash, profile)
 
-    def test_classic_noise_current_and_historical_single_program_projection(self) -> None:
+    def _carrier(self, live, key):
+        if key in {noise_frontend_profile.KEY, moodscape_frontend_profile.KEY}:
+            self.assertNotIn(key, [row["program_key"] for row in live["programs"]])
+            return next(row for row in corpus_census._PRE_MOVE_ROWS if row["program_key"] == key)
+        return next(row for row in live["programs"] if row["program_key"] == key)
+
+    def _reject_carrier_drift(self, live, key, field=None):
+        damaged = copy.deepcopy(live)
+        with mock.patch.object(corpus_census, "_PRE_MOVE_ROWS",
+                               copy.deepcopy(corpus_census._PRE_MOVE_ROWS)):
+            row = self._carrier(damaged, key)
+            if field is None:
+                row.pop("runtime_define_profile")
+                reason = "runtime carrier census drift"
+            else:
+                row[field] = "wrong-profile"
+                reason = "Moodscape frontend carrier identity drift"
+            with self.assertRaisesRegex(AssertionError, reason):
+                corpus_census.without_expansion(damaged)
+
+    def test_classic_noise_retained_and_historical_single_program_projection(self) -> None:
         key = noise_frontend_profile.KEY
         live = generate_typed_slice.load_slice(ROOT)
-        current = next(row for row in live['programs'] if row['program_key'] == key)
+        current = self._carrier(live, key)
         self.assertEqual('runtime-defines-generic-v1', current['runtime_define_profile'])
-        damaged = copy.deepcopy(live)
-        next(row for row in damaged['programs'] if row['program_key'] == key).pop(
-            'runtime_define_profile')
-        with self.assertRaisesRegex(AssertionError, 'runtime carrier census drift'):
-            corpus_census.without_expansion(damaged)
+        self._reject_carrier_drift(live, key)
         source_path = 'sources/classicNoisedeck/noise/noise.glsl'
-        raw = (check_corpus._corpus_root(ROOT) / source_path).read_text()
+        raw = (corpus_census.RETAINED_CORPUS / source_path).read_text()
         source_hash = hashlib.sha256(raw.encode()).hexdigest()
         self.assertEqual("276b5ca70973c57057adb389d8cb49946a0bdedb4486ffafbaa8e8e876d14a9a", source_hash)
         transformed = generate_typed_slice.transform_generic_dynamic_source(raw, key)
@@ -259,24 +297,15 @@ class HistoricalCrossLaneTests(unittest.TestCase):
         )
         for key, field, current_profile, frozen_profile in cases:
             with self.subTest(key=key):
-                current = next(row for row in live['programs'] if row['program_key'] == key)
+                current = self._carrier(live, key)
                 frozen = next(row for row in historical['programs'] if row['program_key'] == key)
                 self.assertEqual('runtime-defines-generic-v1', current['runtime_define_profile'])
                 self.assertEqual(current_profile, current[field])
                 self.assertNotIn('runtime_define_profile', frozen)
                 self.assertEqual(frozen_profile, frozen[field])
-                damaged = copy.deepcopy(live)
-                next(row for row in damaged['programs'] if row['program_key'] == key).pop(
-                    'runtime_define_profile')
-                with self.assertRaisesRegex(AssertionError, 'runtime carrier census drift'):
-                    corpus_census.without_expansion(damaged)
+                self._reject_carrier_drift(live, key)
                 if key == moodscape_frontend_profile.KEY:
-                    damaged = copy.deepcopy(live)
-                    next(row for row in damaged['programs'] if row['program_key'] == key)[
-                        field] = 'wrong-profile'
-                    with self.assertRaisesRegex(AssertionError,
-                                                'Moodscape frontend carrier identity drift'):
-                        corpus_census.without_expansion(damaged)
+                    self._reject_carrier_drift(live, key, field)
                 with historical_authority(historical):
                     entry = next(row for row in corpus_census.historical_document(
                         'manifest.json')['programs'] if row['program_key'] == key)

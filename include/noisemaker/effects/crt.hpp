@@ -18,7 +18,9 @@ namespace noisemaker::effects {
 // rounds to float32, fused multiply-adds are exact float32 FMAs
 // (noisemaker::fma32), division is a times the float32 reciprocal of b, and
 // sine is the modelled Apple GPU sine.
+// The frozen editions retain their original symbol and reduction order.
 [[nodiscard]] BoundKernel bind_crt(const glsl::Bindings& bindings);
+[[nodiscard]] BoundKernel bind_current_crt(const glsl::Bindings& bindings);
 
 // The declared custom_adapter binding ABI, in the exact order bind_crt()
 // reads it. tools/glslcpp/frontend/crt_adapter_profile.py's

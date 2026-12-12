@@ -42,7 +42,7 @@ class GlyphMapOriginTileTests(unittest.TestCase):
         self.assertEqual((), old_proof.tile_sites)
         self.assertEqual(2, len(new_proof.tile_sites))
         self.assertIs(new_proof.tile_any.children[0], new_proof.tile_not_equal)
-        self.assertEqual((3, 24), tuple(child.symbol_id for child in new_proof.tile_not_equal.children))
+        self.assertEqual((3, 27), tuple(child.symbol_id for child in new_proof.tile_not_equal.children))
         for program, source_hash, count in ((old, digest(OLD), 0), (new, digest(NEW), 1)):
             generate_typed_slice.validate_capabilities(
                 program, generate_typed_slice.APPROVED_CAPABILITIES,

@@ -217,6 +217,25 @@ function cppStringLiteral(text) {
 function sanitizeTestName(name) {
   return name.replace(/[^A-Za-z0-9]+/g, '_')
 }
+// Only retired names need the bundled edition for native replay.
+function nativeSource(entry) {
+  const {effect, options} = entry
+  let {source} = entry
+  if (!['cellNoise', 'noise', 'shapes'].includes(effect)) return source
+  if (!source.startsWith('search ')) throw new Error('missing palette fixture search directive')
+  if (effect === 'cellNoise') {
+    // This generator must start its chain in 1.x. Verify that removing the
+    // unused predecessor preserves both authority surfaces.
+    const starter = source.replace('solid(color: #3a7).cellNoise(', 'cellNoise(')
+    if (starter === source) throw new Error('missing cellNoise fixture predecessor')
+    const actual = renderCase(starter, options)
+    if (actual.rgba8_sha256 !== entry.rgba8_sha256 || actual.f32_sha256 !== entry.f32_sha256) {
+      throw new Error('changed cellNoise palette fixture output')
+    }
+    source = starter
+  }
+  return source.replace('\n', '\nshaders 1\n')
+}
 const cppCases = document.cases.map((entry) => `
 TEST(palette_override_oracle_${sanitizeTestName(entry.name)}) {
   // ${entry.name}: mechanically captured from the JS authority by
@@ -228,7 +247,7 @@ TEST(palette_override_oracle_${sanitizeTestName(entry.name)}) {
   options.time = ${entry.options.time};
   options.frame = 0;
   options.seed = ${entry.options.seed};
-  const auto result = renderer.render(${cppStringLiteral(entry.source)}, options, "${entry.name}.dsl");
+  const auto result = renderer.render(${cppStringLiteral(nativeSource(entry))}, options, "${entry.name}.dsl");
   const auto bytes = result.to_rgba8();
   REQUIRE(bytes.size() == result.width() * result.height() * 4U);
   REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) ==

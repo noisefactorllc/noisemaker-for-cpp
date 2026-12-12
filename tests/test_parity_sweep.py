@@ -330,9 +330,8 @@ class DefineEnablingContextTest(unittest.TestCase):
     # defaults, so its isolated cases need an enabling context.
     DEFAULT_DISABLED = {
         ("classicNoisedeck/bitEffects", "colorScheme"), ("classicNoisedeck/bitEffects", "formula"),
-        ("classicNoisedeck/bitEffects", "interp"), ("classicNoisedeck/cellRefract", "kernel"),
-        ("classicNoisedeck/kaleido", "kernel"), ("classicNoisedeck/noise", "metric"),
-        ("classicNoisedeck/noise", "refractMode"), ("classicNoisedeck/shapeMixer", "loopOffset"),
+        ("classicNoisedeck/bitEffects", "interp"), ("filter/cellRefract", "kernel"),
+        ("filter/kaleido", "kernel"), ("classicNoisedeck/shapeMixer", "loopOffset"),
         ("filter/halftone", "pattern"),
     }
 

@@ -3,6 +3,7 @@ import dataclasses
 from pathlib import Path
 import unittest
 
+from tests.corpus_census import RETAINED_REVISION
 from tools.glslcpp import check_corpus, emit_typed_cpp
 from tools.glslcpp.frontend import parse_program
 from tools.glslcpp.frontend.semantic import analyze_program
@@ -10,7 +11,7 @@ from tools.glslcpp.frontend import moodscape_frontend_profile as old
 
 from tools.glslcpp.frontend import moodscape_dynamic_profile as dynamic
 SOURCE = (Path(check_corpus.__file__).resolve().parents[2]
-          / 'tools/glslcpp/corpus' / check_corpus.REVISION
+          / 'tools/glslcpp/corpus' / RETAINED_REVISION
           / 'sources/classicNoisedeck/moodscape/moodscape.glsl').read_text()
 
 RAW_SHA256 = "c93cc8744c2368446fe6214a80cdc9e6fd8b36b1dee89f511812c7ba2f0145dc"

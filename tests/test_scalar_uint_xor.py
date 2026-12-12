@@ -28,6 +28,10 @@ def _load_program(key: str, *, historical: bool = False):
 
     corpus = (corpus_census.HISTORICAL_CORPUS if historical
               else check_corpus._corpus_root(REPOSITORY))
+    if not historical and key in {"classicNoisedeck/shapes:shapes",
+                                   "classicNoisedeck/cellRefract:cellRefract",
+                                   "classicNoisedeck/kaleido:kaleido"}:
+        corpus = corpus_census.RETAINED_CORPUS
     if not historical and key == "synth/noise:noise":
         corpus = REPOSITORY / "tools/glslcpp/corpus/32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3"
     manifest = (corpus_census.historical_document("manifest.json") if historical
@@ -41,6 +45,10 @@ def _load_program(key: str, *, historical: bool = False):
         from tools.glslcpp import check_semantics
         defines = check_semantics._metadata_defaults(
             corpus_census.historical_document("metadata.json"), key)
+    elif corpus != corpus_census.CORPUS:
+        from tools.glslcpp import check_semantics
+        defines = check_semantics._metadata_defaults(
+            json.loads((corpus / "metadata.json").read_bytes()), key)
     else:
         defines = generate_typed_slice._defaults(REPOSITORY, key)
     program = analyze_program(parse_program(raw, key, defines), key)
@@ -400,20 +408,11 @@ class ScalarUintXorProfileTests(unittest.TestCase):
         spec = generate_typed_slice.load_slice(REPOSITORY)
         rows = [item for item in spec["programs"]
                 if "scalar_uint_xor_profile" in item]
+        archived = {row["program_key"] for row in corpus_census._PRE_MOVE_ROWS
+                    if row.get("scalar_uint_xor_profile") == PROFILE}
+        self.assertEqual({"classicNoisedeck/kaleido:kaleido", "classicNoisedeck/shapes:shapes"},
+                         archived)
         self.assertEqual([
-            # kaleido (187) sorts ahead of Shape Mixer and carries this
-            # carrier as a REQUIRED companion to its mutable-global-array
-            # record; the XOR module's absent-set carve admits the
-            # auto-attached fixed-array proof for this key only.
-            {
-                "program_key": "classicNoisedeck/kaleido:kaleido",
-                "defines": {"DIRECTION": 2, "KERNEL": 0,
-                            "LOOP_OFFSET": 10, "METRIC": 0},
-                "runtime_define_profile": "runtime-defines-generic-v1",
-                "mutable_global_array_profile":
-                    "mutable-global-nine-array-kaleido-v1",
-                "scalar_uint_xor_profile": PROFILE,
-            },
             {
                 "program_key": "classicNoisedeck/shapeMixer:shapeMixer",
                 "defines": {"LOOP_OFFSET": 10},
@@ -421,20 +420,6 @@ class ScalarUintXorProfileTests(unittest.TestCase):
                 "scalar_uint_xor_profile": PROFILE,
                 "shape_mixer_builtin_profile":
                     "shape-mixer-builtin-closure-v1",
-            },
-            # Shapes183 reuses this carrier verbatim rather than adding a
-            # second XOR implementation, and sorts between Shape Mixer and
-            # Grain. It is the only member carrying three further profiles.
-            {
-                "program_key": "classicNoisedeck/shapes:shapes",
-                "defines": {"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30},
-                "runtime_define_profile": "runtime-defines-generic-v1",
-                "linear_srgb_lane_index_profile":
-                    "linear-srgb-shapes-lane-index-v1",
-                "scalar_uint_xor_profile": PROFILE,
-                "shapes_float_bits_ingress_profile":
-                    "shapes-float-bits-ingress-v1",
-                "shapes_rvalue_assign_profile": "shapes-rvalue-assign-v1",
             },
             {
                 "program_key": "filter/grain:grain",
@@ -444,18 +429,13 @@ class ScalarUintXorProfileTests(unittest.TestCase):
             },
             {
                 "program_key": "synth/noise:noise",
-                "defines": {"LOOP_OFFSET": 300, "NOISE_TYPE": 10},
+                "defines": {"COLOR_MODE": 1, "LOOP_OFFSET": 300, "NOISE_TYPE": 10},
                 "mutable_global_frame_profile":
                     "mutable-global-frame-noise-v1",
-                "prng_boolean_mix_select_profile": "prng-boolean-mix-select-v1",
                 "runtime_define_profile": "runtime-defines-noise-v1",
                 "runtime_loop_bound_profile": "runtime-loop-bound-v1",
                 "scalar_uint_xor_profile": PROFILE,
             },
-            # `synth/shape:shape` reuses this carrier verbatim as well, sorts
-            # last of the four, and pairs it with the mutable-global frame
-            # closure -- a different program from Shapes above, with a
-            # numerically identical define pair.
             {
                 "program_key": "synth/shape:shape",
                 "defines": {"LOOP_A_OFFSET": 40, "LOOP_B_OFFSET": 30},
@@ -467,9 +447,6 @@ class ScalarUintXorProfileTests(unittest.TestCase):
             },
         ], rows)
         keys = [item["program_key"] for item in spec["programs"]]
-        # Live-state pin, not a milestone: later landings leave Grain at
-        # ordinal 58, while the current sorted slice has 211 programs. The
-        # authenticated key-list hash below covers every landing and shift.
         self.assertEqual(corpus_census.typed_count(), len(keys))
         self.assertEqual(corpus_census.ordinal("filter/grain:grain"), keys.index("filter/grain:grain"))
         self.assertEqual(

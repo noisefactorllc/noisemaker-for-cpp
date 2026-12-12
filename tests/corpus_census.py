@@ -19,6 +19,10 @@ from tools.glslcpp import check_corpus
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "tools/glslcpp/corpus" / check_corpus.REVISION
+# This retained corpus contains the original classic and particle sources.
+RETAINED_REVISION = "fbfd91bafd522b2c0abd9de4baff8b091a97afd7"
+RETAINED_CORPUS = CORPUS.with_name(RETAINED_REVISION)
+PREPARED_CORPUS = CORPUS.with_name("32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3")
 HISTORICAL_REVISION = "0ed489ec46842bffba33ee2ec65a218b6dda51f5"
 HISTORICAL_CORPUS = ROOT / "tools/glslcpp/corpus" / HISTORICAL_REVISION
 _HISTORICAL_DOCUMENT_SHA256 = {
@@ -32,6 +36,66 @@ _RETIRED_ROWS = (
      "program_key": "filter/colorspace:colorspace"},
     {"defines": {}, "program_key": "filter/hs:hs"},
 )
+
+
+# Restore only the source shapes absent from the current shader edition.
+# The original manifest and the pre-expansion key digest are checked below.
+_PRE_MOVE_ROWS = (
+    {'caustic_word_hash_profile': 'caustic-float-bits-scalar-word-hash-v1',
+     'defines': {'NOISE_TYPE': 10},
+     'program_key': 'classicNoisedeck/caustic:caustic',
+     'runtime_define_profile': 'runtime-defines-generic-v1'},
+    {'defines': {},
+     'linear_srgb_lane_index_profile': 'linear-srgb-cellnoise-lane-index-v1',
+     'program_key': 'classicNoisedeck/cellNoise:cellNoise'},
+    {'defines': {'KERNEL': 0, 'SHAPE': 1},
+     'mutable_global_array_profile': 'mutable-global-nine-array-cellrefract-v1',
+     'program_key': 'classicNoisedeck/cellRefract:cellRefract',
+     'runtime_define_profile': 'runtime-defines-generic-v1'},
+    {'defines': {}, 'program_key': 'classicNoisedeck/coalesce:coalesce'},
+    {'defines': {}, 'program_key': 'classicNoisedeck/composite:composite'},
+    {'defines': {'DIRECTION': 2, 'KERNEL': 0, 'LOOP_OFFSET': 10, 'METRIC': 0},
+     'mutable_global_array_profile': 'mutable-global-nine-array-kaleido-v1',
+     'program_key': 'classicNoisedeck/kaleido:kaleido',
+     'runtime_define_profile': 'runtime-defines-generic-v1',
+     'scalar_uint_xor_profile': 'scalar-uint-xor-v1'},
+    {'defines': {'COLOR_MODE': 2, 'NOISE_TYPE': 10},
+     'moodscape_frontend_profile': 'moodscape-runtime-frontend-v1',
+     'program_key': 'classicNoisedeck/moodscape:moodscape',
+     'runtime_define_profile': 'runtime-defines-generic-v1'},
+    {'defines': {'COLOR_MODE': 6, 'LOOP_OFFSET': 300, 'METRIC': 0, 'NOISE_TYPE': 10, 'REFRACT_MODE': 2},
+     'noise_frontend_profile': 'classic-noise-frontend-admission-v1',
+     'program_key': 'classicNoisedeck/noise:noise',
+     'runtime_define_profile': 'runtime-defines-generic-v1'},
+    {'defines': {}, 'program_key': 'classicNoisedeck/refract:refract'},
+    {'defines': {'LOOP_A_OFFSET': 40, 'LOOP_B_OFFSET': 30},
+     'linear_srgb_lane_index_profile': 'linear-srgb-shapes-lane-index-v1',
+     'program_key': 'classicNoisedeck/shapes:shapes',
+     'runtime_define_profile': 'runtime-defines-generic-v1',
+     'scalar_uint_xor_profile': 'scalar-uint-xor-v1',
+     'shapes_float_bits_ingress_profile': 'shapes-float-bits-ingress-v1',
+     'shapes_rvalue_assign_profile': 'shapes-rvalue-assign-v1'},
+    {'defines': {}, 'program_key': 'classicNoisedeck/splat:splat'},
+    {'defines': {}, 'program_key': 'filter/fibers:fibersBlend'},
+    {'defines': {}, 'program_key': 'filter/scratches:scratchesBlend'},
+    {'defines': {}, 'program_key': 'filter/strayHair:strayHairBlend'},
+)
+
+
+def prepared_defaults(key: str) -> dict:
+    from tools.glslcpp.check_semantics import _program_defaults
+
+    metadata = (PREPARED_CORPUS / "metadata.json").read_bytes()
+    if hashlib.sha256(metadata).hexdigest() != "eefe3f3218268baec734483288828daf651365e3c886cbb9550b31e7fb85a6e7":
+        raise AssertionError("prepared program metadata drift")
+    return _program_defaults(json.loads(metadata), key)
+
+
+def retained_defaults(key: str) -> dict:
+    from tools.glslcpp.check_semantics import _program_defaults
+
+    metadata = json.loads((RETAINED_CORPUS / "metadata.json").read_bytes())
+    return _program_defaults(metadata, key)
 
 
 def historical_document(name: str) -> dict:
@@ -163,7 +227,7 @@ def expansion_keys() -> frozenset[str]:
 def without_expansion(spec: dict) -> dict:
     """Reconstruct the historical pre-expansion slice from the live carriers.
 
-    Restore only the three explicitly retired rows from the old authority;
+    Restore only the explicitly retired rows from the old authority;
     later authority additions and expansion rows do not belong to this slice.
     The original 211-row key digest remains mandatory.
     """
@@ -188,9 +252,10 @@ def without_expansion(spec: dict) -> dict:
         if carriers:
             raise AssertionError("historical PRNG projection drift: carrier on historical source")
     else:
-        selected = [row for row in result["programs"] if row["program_key"] in prng.KEYS]
-        if (len(selected) != len(prng.KEYS)
-                or {row["program_key"] for row in selected} != prng.KEYS
+        current_keys = (prng.KEYS & known) - {"synth/noise:noise"}
+        selected = [row for row in result["programs"] if row["program_key"] in current_keys]
+        if (len(selected) != len(current_keys)
+                or {row["program_key"] for row in selected} != current_keys
                 or len(carriers) != len(selected)
                 or any(row.get(field) != prng.PROFILE for row in selected)):
             raise AssertionError("historical PRNG projection drift: current carrier census or identity")
@@ -203,6 +268,11 @@ def without_expansion(spec: dict) -> dict:
                     or not prng.requires_profile(SimpleNamespace(key=key, raw_source=raw.decode("utf-8")))):
                 raise AssertionError("historical PRNG projection drift: current source identity")
             del row[field]
+        for row in result["programs"]:
+            if row["program_key"] == "synth/noise:noise":
+                if row["defines"].pop("COLOR_MODE", None) != 1:
+                    raise AssertionError("current Noise color mode drift")
+        result["programs"].extend(copy.deepcopy(_PRE_MOVE_ROWS))
     metadata = historical_document("metadata.json")
     projected = set(metadata["provenance"].get("authority_projected", []))
     historical_keys = {item["program_key"] for item in historical["programs"]

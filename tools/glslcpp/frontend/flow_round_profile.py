@@ -1,7 +1,7 @@
 """Closed identity profile for Flow Agent's one round site.
 
 Carrier for points/flow:agent (Flow agent particle simulation kernel).
-Admits the single standalone round(float) -> float site at lines 145-147:
+Admits the single standalone round(float) -> float site in the quantization branch:
     if (quantize > 0.5) {
         finalAngle = round(finalAngle);
     }
@@ -11,6 +11,8 @@ Lowered to noisemaker::f32(glsl::round(x)) via Math.round semantics.
 from __future__ import annotations
 
 import hashlib
+
+from .particle_stage_pins import current_stage
 
 from .particle_base_color_profile import authenticate_particle_base_color
 from .typed_ir import TypedExpression, TypedProgram, TypedStatement
@@ -56,6 +58,20 @@ _FUNCTION_INVENTORY = (
     (53, "srgb_to_linear", "float", 1, 2, "75:1-78:2"),
 )
 
+_RESPAWN_FUNCTIONS = (
+    (41, 'baseColor', 'vec4', 3, 3, '45:1-49:2'),
+    (42, 'computeRotationBias', 'float', 6, 1, '94:1-122:2'),
+    (43, 'cube_root', 'float', 1, 3, '73:1-77:2'),
+    (44, 'hash', 'float', 1, 1, '64:1-66:2'),
+    (45, 'hash_uint', 'uint', 1, 3, '58:1-62:2'),
+    (46, 'keptBaseColor', 'vec4', 1, 1, '51:1-53:2'),
+    (47, 'main', 'void', 0, 38, '124:1-198:2'),
+    (48, 'normalized_sine', 'float', 1, 1, '89:1-91:2'),
+    (49, 'oklab_l', 'float', 1, 7, '79:1-87:2'),
+    (50, 'selectedDiffuse', 'vec4', 1, 3, '32:1-36:2'),
+    (51, 'srgb_to_linear', 'float', 1, 2, '68:1-71:2'),
+)
+
 _MAIN_ID = 48
 _MAIN_SPAN = "131:1-205:2"
 _IF_STATEMENT_INDEX = 26
@@ -99,6 +115,50 @@ _RESOURCES = (
     True,
     False,
 )
+
+
+_RETAINED = {
+    "raw_sha256": RAW_SOURCE_SHA256,
+    "raw_bytes": RAW_SOURCE_BYTES,
+    "norm_bytes": NORMALIZED_SOURCE_BYTES,
+    "norm_sha256": NORMALIZED_SOURCE_SHA256,
+    "functions_sha256": FUNCTIONS_SHA256,
+    "whole_sha256": WHOLE_PROGRAM_SHA256,
+    "interface_sha256": INTERFACE_SHA256,
+    "function_inventory": _FUNCTION_INVENTORY,
+    "main_id": _MAIN_ID,
+    "main_span": _MAIN_SPAN,
+    "if_statement_span": _IF_STATEMENT_SPAN,
+    "if_statement_sha256": IF_STATEMENT_SHA256,
+    "expr_statement_sha256": EXPR_STATEMENT_SHA256,
+    "assign_span": _ASSIGN_SPAN,
+    "assign_expression_sha256": ASSIGN_EXPRESSION_SHA256,
+    "decl_symbol_id": _DECL_SYMBOL_ID,
+    "node_span": _NODE_SPAN,
+    "round_sha256": ROUND_SHA256,
+    "argument_sha256": ARGUMENT_SHA256,
+    "bindings": _BINDINGS,
+}
+
+_RESPAWN = {
+    "function_inventory": _RESPAWN_FUNCTIONS,
+    "main_id": 47,
+    "main_span": '124:1-198:2',
+    "if_statement_span": '175:5-177:6',
+    "if_statement_sha256": '2733d47a263eb76d25be82246a0bff72969ed8173f6354d38a3499d7a088fff8',
+    "expr_statement_sha256": '42f0d379ef1123a16d353d743109ec779bcc95283ba5a4d87c1ca03a203bfae1',
+    "assign_span": '176:9-176:39',
+    "assign_expression_sha256": '04e73c60cb6a8738d0eaf9e0590b551f6b712e8548bd1c173aba83e54ba40281',
+    "decl_symbol_id": 82,
+    "node_span": '176:22-176:39',
+    "round_sha256": '5e0b89aaad4995b19ef97098204e0bb886f4a8ef5396e7ade86b6d1eaf6b211e',
+    "argument_sha256": '0ee49fb9844dacd4fb2f792c82bd9080e6d40075fd116e112966b3e0387ec15b',
+    # Removing the spawn helper shifts the constant ids.
+    "bindings": tuple(
+        (identifier - int(storage == "const"), name, kind, storage, writable)
+        for identifier, name, kind, storage, writable in _BINDINGS
+    ),
+}
 
 
 def _sha(value: object) -> str:
@@ -153,18 +213,22 @@ def authenticate_flow_round_admission(
     """Return the exact authenticated ``round`` node after full authentication."""
     if profile != PROFILE:
         raise _fail("exact profile carrier required")
+    if program.key != FLOW_AGENT_KEY:
+        raise _fail("source, key, define, or body profile mismatch")
+    current = current_stage(program.key, source_hash)
+    pin = {**current, **_RESPAWN} if current else _RETAINED
     raw = program.raw_source.encode("utf-8")
     normalized = program.source.encode("utf-8")
-    if (program.key != FLOW_AGENT_KEY or source_hash != RAW_SOURCE_SHA256
-            or len(raw) != RAW_SOURCE_BYTES
-            or hashlib.sha256(raw).hexdigest() != RAW_SOURCE_SHA256
-            or len(normalized) != NORMALIZED_SOURCE_BYTES
-            or hashlib.sha256(normalized).hexdigest() != NORMALIZED_SOURCE_SHA256
+    if (source_hash != pin["raw_sha256"]
+            or len(raw) != pin["raw_bytes"]
+            or hashlib.sha256(raw).hexdigest() != pin["raw_sha256"]
+            or len(normalized) != pin["norm_bytes"]
+            or hashlib.sha256(normalized).hexdigest() != pin["norm_sha256"]
             or program.preprocessor_defines or program.body_status != "analyzed"):
         raise _fail("source, key, define, or body profile mismatch")
-    if (_sha(program.functions) != FUNCTIONS_SHA256
-            or _whole_program_fingerprint(program) != WHOLE_PROGRAM_SHA256
-            or _interface_fingerprint(program) != INTERFACE_SHA256):
+    if (_sha(program.functions) != pin["functions_sha256"]
+            or _whole_program_fingerprint(program) != pin["whole_sha256"]
+            or _interface_fingerprint(program) != pin["interface_sha256"]):
         raise _fail("function, whole-program, or interface profile mismatch")
     if any(getattr(program, field, None) is not None
            for field in _OPTIONAL_PROOF_FIELDS):
@@ -174,34 +238,34 @@ def authenticate_flow_round_admission(
 
     functions_sorted = tuple(sorted(program.functions, key=lambda item: item.id))
     if tuple((item.id, item.name, item.return_type.display(), len(item.parameters),
-              len(item.body), _span(item)) for item in functions_sorted) != _FUNCTION_INVENTORY:
+              len(item.body), _span(item)) for item in functions_sorted) != pin["function_inventory"]:
         raise _fail("function inventory mismatch")
-    main = next((item for item in functions_sorted if item.id == _MAIN_ID), None)
-    if main is None or main.name != "main" or _span(main) != _MAIN_SPAN:
+    main = next((item for item in functions_sorted if item.id == pin["main_id"]), None)
+    if main is None or main.name != "main" or _span(main) != pin["main_span"]:
         raise _fail("main identity mismatch")
 
     if_statement = main.body[_IF_STATEMENT_INDEX]
     if (if_statement.kind != "if" or len(if_statement.children) != 1
-            or _span(if_statement) != _IF_STATEMENT_SPAN
-            or _sha(if_statement) != IF_STATEMENT_SHA256):
+            or _span(if_statement) != pin["if_statement_span"]
+            or _sha(if_statement) != pin["if_statement_sha256"]):
         raise _fail("if statement profile mismatch")
     block = if_statement.children[0]
     if block.kind != "block" or len(block.children) != 1:
         raise _fail("if body block profile mismatch")
     expr_statement = block.children[0]
     if (expr_statement.kind != "expr" or len(expr_statement.expressions) != 1
-            or _sha(expr_statement) != EXPR_STATEMENT_SHA256):
+            or _sha(expr_statement) != pin["expr_statement_sha256"]):
         raise _fail("expression statement profile mismatch")
 
     assignment = expr_statement.expressions[0]
     if (assignment.kind != "assign" or assignment.operator != "="
             or len(assignment.children) != 2
-            or _span(assignment) != _ASSIGN_SPAN
-            or _sha(assignment) != ASSIGN_EXPRESSION_SHA256):
+            or _span(assignment) != pin["assign_span"]
+            or _sha(assignment) != pin["assign_expression_sha256"]):
         raise _fail("assignment profile mismatch")
 
     lhs = assignment.children[0]
-    if (lhs.kind != "id" or lhs.symbol_id != _DECL_SYMBOL_ID
+    if (lhs.kind != "id" or lhs.symbol_id != pin["decl_symbol_id"]
             or lhs.symbol is None or lhs.symbol.name != _DECL_SYMBOL_NAME
             or lhs.type.display() != "float"):
         raise _fail("assignment lhs profile mismatch")
@@ -213,13 +277,13 @@ def authenticate_flow_round_admission(
             or round_value.category != "rvalue"
             or len(round_value.children) != 1
             or round_value.children[0].type.display() != "float"
-            or _span(round_value) != _NODE_SPAN
-            or _sha(round_value) != ROUND_SHA256
-            or _sha(round_value.children[0]) != ARGUMENT_SHA256):
+            or _span(round_value) != pin["node_span"]
+            or _sha(round_value) != pin["round_sha256"]
+            or _sha(round_value.children[0]) != pin["argument_sha256"]):
         raise _fail("round site or argument profile mismatch")
 
     # Census the WHOLE program: an extra round site anywhere else is a hard
-    # failure. The two round(vec4) sites of the base-color closure belong to
+    # failure. Retained round(vec4) sites of the base-color closure belong to
     # particle-base-color-admission-v1 and are authenticated there.
     try:
         base_color_rounds = authenticate_particle_base_color(program, source_hash).rounds
@@ -240,7 +304,7 @@ def authenticate_flow_round_admission(
         (item.symbol.id, item.symbol.name, item.type.display(),
          item.symbol.storage, item.symbol.writable)
         for item in program.declarations)
-    if bindings != _BINDINGS:
+    if bindings != pin["bindings"]:
         raise _fail("binding profile mismatch")
     resources = program.resources
     if ((resources.uniforms, resources.samplers, resources.outputs,

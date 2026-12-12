@@ -125,21 +125,27 @@ void for_each_chain(const ExecutionChain& chain, F&& visit) {
 }
 
 // CpuRenderer::effectParams applies the render seed before evaluating automation.
+[[nodiscard]] PlanValue resolve_bound_value(const PlanValue& value, std::string_view name,
+                                             const effects::EffectDefinition& definition,
+                                             const ExecutionInputs& inputs, bool legacy1x) {
+  const effects::ParameterDefinition* declared = nullptr;
+  for (const auto& candidate : definition.parameters) {
+    if (candidate.name == name) declared = &candidate;
+  }
+  return PlanValue::number_value(
+      resolve_automation(value, inputs.time, automation_spec(declared, legacy1x)));
+}
+
 [[nodiscard]] EffectStep effective_parameters(const EffectStep& step,
                                               const effects::EffectDefinition& definition,
-                                              const ExecutionInputs& inputs) {
+                                              const ExecutionInputs& inputs, bool legacy1x) {
   EffectStep resolved = step;
   const bool has_explicit_seed = std::find(step.explicit_params.begin(), step.explicit_params.end(), "seed")
                                  != step.explicit_params.end();
   for (auto& binding : resolved.params) {
     if (binding.name == "seed" && !has_explicit_seed) binding.value = PlanValue::number_value(inputs.seed);
     if (binding.value.kind != PlanValue::Kind::oscillator) continue;
-    const effects::ParameterDefinition* declared = nullptr;
-    for (const auto& candidate : definition.parameters) {
-      if (candidate.name == binding.name) declared = &candidate;
-    }
-    binding.value = PlanValue::number_value(
-        resolve_automation(binding.value, inputs.time, automation_spec(declared)));
+    binding.value = resolve_bound_value(binding.value, binding.name, definition, inputs, legacy1x);
   }
   return resolved;
 }
@@ -1374,6 +1380,7 @@ struct StorageTarget {
   const effects::EffectDefinition* definition = nullptr;
   std::unordered_set<std::string> users;
   Slot slot;
+  bool legacy1x;
 };
 using SharedStorage = std::vector<StorageTarget>;
 
@@ -1410,7 +1417,7 @@ SharedStorage chain_storage(const ExecutionPlan& plan, const ExecutionChain& cha
     for (const auto& pass : def.passes) for (const auto& [uniform, name] : pass.storage_textures) {
       if (!name.starts_with("global_") || iteration::is_group_shared_resource_name(name)) continue;
       auto found = std::find_if(targets.begin(), targets.end(), [&](const auto& t){return t.name == name;});
-      StorageTarget target{name, step, &def, {def.id}, {}};
+      StorageTarget target{name, step, &def, {def.id}, {}, legacy1x};
       if (found == targets.end()) targets.push_back(std::move(target)); else *found = std::move(target);
     }
   }
@@ -1453,7 +1460,7 @@ void bind_shared_storage(SharedStorage& storage, BoundTextures& bindings, const 
     if (!target.slot) {
       const auto& owner_def = *target.definition;
       const EffectStep owner = &effect == &owner_def ? step :
-          effective_parameters(*target.owner, owner_def, inputs);
+          effective_parameters(*target.owner, owner_def, inputs, target.legacy1x);
       const auto* texture = texture_for(owner_def, target.name);
       const auto size = [&](bool width) {
         const auto extent = width ? inputs.width : inputs.height;
@@ -1510,6 +1517,66 @@ ChainChannels publish_channels(const effects::EffectDefinition& definition, std:
   return result;
 }
 
+// A count may itself be automated. Resolve just this parameter at frame
+// time before grouping, without evaluating unrelated per-tick uniforms.
+[[nodiscard]] const PlanValue* iteration_parameter(const ExecutionPlan& plan, const EffectStep& step,
+                                                   const ExecutionInputs& inputs, PlanValue& resolved) {
+  const auto* count = parameter(step, "iterationCount");
+  if (!count || count->kind != PlanValue::Kind::oscillator) return count;
+  const auto& definition = plan.effects.at(step.snapshot_index).definition;
+  resolved = resolve_bound_value(*count, "iterationCount", definition, inputs, is_legacy_1x_edition(plan));
+  return &resolved;
+}
+
+[[nodiscard]] std::vector<iteration::IterationGroup> iteration_groups(
+    const ExecutionPlan& plan, const ExecutionChain& chain, const ExecutionInputs& inputs) {
+  return iteration::compute_iteration_groups(plan, chain, [&](const EffectStep& step) {
+    PlanValue dynamic_count;
+    const auto* value = iteration_parameter(plan, step, inputs, dynamic_count);
+    return value && value->kind == PlanValue::Kind::number && value->number > 0;
+  });
+}
+
+[[nodiscard]] iteration::ResolvedIterationCount group_iteration_count(
+    const ExecutionPlan& plan, const ExecutionChain& chain,
+    const iteration::IterationGroup& group, const ExecutionInputs& inputs) {
+  const auto* iteration_owner = std::get_if<EffectStep>(&chain.steps.at(group.step_indices.front()));
+  if (!iteration_owner) {
+    throw GraphError(GraphErrorCode::invalid_snapshot, "iterated group owner is not an effect step");
+  }
+  for (const auto index : group.step_indices) {
+    const auto* candidate = std::get_if<EffectStep>(&chain.steps[index]);
+    if (candidate != nullptr && plan.effects[candidate->snapshot_index].definition.iterated) {
+      iteration_owner = candidate;
+      break;
+    }
+  }
+  PlanValue dynamic_count;
+  const auto* requested = iteration_parameter(plan, *iteration_owner, inputs, dynamic_count);
+  const auto& owner_passes = plan.effects[iteration_owner->snapshot_index].definition.passes;
+  const bool has_pass_repeat = std::any_of(owner_passes.begin(), owner_passes.end(),
+      [](const auto& pass) {
+        if (!pass.repeat.has_value()) return false;
+        return (pass.repeat->kind == effects::ValueKind::number && pass.repeat->number != 0.0) ||
+               (pass.repeat->kind == effects::ValueKind::string && !pass.repeat->string.empty());
+      });
+  // CPU authority ea4abf3: pass repeats already specify the per-frame
+  // iteration count. Keep zero-iteration bypass and avoid multiplying it
+  // by the group count a second time.
+  PlanValue group_count;
+  if (has_pass_repeat) {
+    if (requested == nullptr || requested->kind == PlanValue::Kind::null_value) {
+      group_count = PlanValue::number_value(1.0);
+    } else if (requested->kind == PlanValue::Kind::number) {
+      group_count = PlanValue::number_value(std::min(requested->number, 1.0));
+    } else {
+      group_count = *requested;
+    }
+    requested = &group_count;
+  }
+  return iteration::resolve_iteration_count(requested);
+}
+
 void validate_plan_before_allocation(const ExecutionPlan& plan,
                                      const ExecutionInputs& inputs) {
   if (!validate_execution_plan(plan)) {
@@ -1531,7 +1598,7 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
   // Snapshot integrity and cardinality are established above; authenticate
   // the exact mesh route before applying this specific refusal.
   for (const auto& top_chain : plan.chains) for_each_chain(top_chain, [&](const ExecutionChain& chain) {
-    for (const auto& group : iteration::compute_iteration_groups(plan, chain)) {
+    for (const auto& group : iteration_groups(plan, chain, inputs)) {
       if (!group.iterated) continue;
       for (const auto index : group.step_indices) {
         const auto* step = std::get_if<EffectStep>(&chain.steps.at(index));
@@ -1658,7 +1725,7 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
     // against its step-local resources and the group-shared map, exactly as
     // lookup_group_step_route does, not against the chain-wide producers.
     std::vector<const iteration::IterationGroup*> group_of(chain.steps.size(), nullptr);
-    const auto groups = iteration::compute_iteration_groups(plan, chain);
+    const auto groups = iteration_groups(plan, chain, inputs);
     for (const auto& group : groups) {
       for (const std::size_t index : group.step_indices) {
         if (index < group_of.size()) group_of[index] = &group;
@@ -1708,22 +1775,11 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
         }
         const auto& snapshot = plan.effects[raw_effect.snapshot_index];
         // Preflight the parameters this render binds: automation resolved.
-        const EffectStep effect = effective_parameters(raw_effect, snapshot.definition, inputs);
+        const EffectStep effect = effective_parameters(raw_effect, snapshot.definition, inputs, is_legacy_1x_edition(plan));
         const auto* group = group_of[step_index];
         const bool iterated = group != nullptr && group->iterated;
-        bool zero_iterations = false;
-        if (iterated) {
-          const auto* owner = std::get_if<EffectStep>(
-              &chain.steps[group->step_indices.front()]);
-          if (owner == nullptr) {
-            throw GraphError(GraphErrorCode::invalid_snapshot,
-                             "iterated group owner is not an effect step");
-          }
-          zero_iterations = iteration::resolve_iteration_count(
-              parameter(*owner, "iterationCount")).zero_iterations;
-        }
-        // These resources exist before any pass runs. They can publish an
-        // output channel even when no program in this step samples them.
+        const bool zero_iterations =
+            iterated && group_iteration_count(plan, chain, *group, inputs).zero_iterations;
         std::unordered_set<std::string> seeded_routes;
         if (have_current) seeded_routes.insert("inputTex");
         if (have_volume) seeded_routes.insert("inputTex3d");
@@ -2207,13 +2263,15 @@ void validate_uniform_abi_shape(const EffectStep& step,
   known = known || (abi.type == "ivec2" && abi.cpp_type == "glsl::IVec2") ||
           (abi.type == "vec4[275]" && abi.cpp_type == "vec4[275]");
   const bool landscape = admission.identity.program_key == "render/renderLandscape3d:landscape";
+  const bool lit = admission.identity.program_key == "render/renderLit3d:renderLit3d";
   if (abi.name == "viewMatrix" || abi.name == "viewPosition" ||
       abi.name == "viewTanHalfFov" || abi.name == "viewOrthoHeight") {
     known = abi.source == "reserved_runtime_state" && abi.name == abi.source_name &&
             (abi.name == "viewMatrix"
                  ? default_view::view_shader(admission.identity.program_key) &&
                        abi.type == "mat4" && abi.cpp_type == "glsl::Mat4"
-                 : landscape && (abi.name == "viewPosition"
+                 : (landscape || (lit && abi.name != "viewOrthoHeight")) &&
+                       (abi.name == "viewPosition"
                                      ? abi.type == "vec3" && abi.cpp_type == "glsl::Vec3"
                                      : abi.type == "float" && abi.cpp_type == "float"));
   }
@@ -2419,8 +2477,8 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
       // vec3/dvec3 color uniform" case; anything else is a real mismatch
       // and stays refused.
       if (supplied_width != width + 1U) return fail("vector has the wrong width");
-      // classicNoisedeck/composite's `inputColor` is the one exception.
-      // canonical-kernels.js's composite kernel (`canonicalFactory6`)
+      // Composite's `inputColor` is the one exception.
+      // canonical-kernels.js's composite kernel
       // passes `$bindings["inputColor"]` directly -- never re-sliced to 3
       // components -- into `distance(inputColor, color1)` /
       // `distance(inputColor, color2)`, while `color1`/`color2` ARE always
@@ -2439,7 +2497,8 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
       // composite with a 3- vs. 4-component inputColor of the same RGB
       // produces different bytes. Reproduce the poisoning instead of
       // silently dropping the alpha.
-      if (step.effect.id == "classicNoisedeck/composite" && binding_name == "inputColor") {
+      if ((step.effect.id == "classicNoisedeck/composite" || step.effect.id == "mixer/composite") &&
+          binding_name == "inputColor") {
         // `inputColor` is now an ordinary double-vector-uniform carrier
         // (see generate_backend_compatibility.py's
         // `is_double_vector_uniform`), so the poisoned sentinel this
@@ -2469,7 +2528,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
       // renderer.js withRotationRadians runs after the pass values resolve.
       const auto& key = admission.identity.program_key;
       if (cpp_type == "glsl::DVec3" && binding_name == "rotation" &&
-          (default_view::view_shader(key) || default_view::point_deposit(key))) {
+          (key == "render/renderLandscape3d:landscape" || default_view::point_deposit(key))) {
         for (std::size_t i = 0; i < width; ++i) d[i] = (d[i] * std::numbers::pi) / 180.0;
       }
       if (cpp_type == "glsl::DVec2") return glsl::DVec2(d[0], d[1]);
@@ -4695,7 +4754,7 @@ struct GroupPublishResult {
                                                               GraphResource* group_input_geometry,
                                                               const EffectStep& owner_step,
                                                               const effects::EffectDefinition& definition,
-                                                              const ExecutionInputs& inputs) {
+                                                              const ExecutionInputs& inputs, bool legacy1x) {
   GroupPublishResult result;
   if (group_input != nullptr || group_input_volume != nullptr || group_input_geometry != nullptr) {
     if (group_input != nullptr) {
@@ -4715,7 +4774,7 @@ struct GroupPublishResult {
       result.geometry_route = "inputGeo";
     }
   } else if (definition.domain == "volume-generator") {
-    const EffectStep parameters = effective_parameters(owner_step, definition, inputs);
+    const EffectStep parameters = effective_parameters(owner_step, definition, inputs, legacy1x);
     const auto clear_destination = [&](std::string_view route) {
       const auto* texture = texture_for(definition, route);
       const auto width = texture == nullptr ? inputs.width :
@@ -4771,42 +4830,13 @@ struct GroupPublishResult {
     throw GraphError(GraphErrorCode::execution_failure,
                      "iterated group's owning step is not an effect step");
   }
-  const EffectStep* iteration_owner = owner_step;
-  for (const auto index : group.step_indices) {
-    const auto* candidate = std::get_if<EffectStep>(&chain.steps[index]);
-    if (candidate != nullptr && plan.effects[candidate->snapshot_index].definition.iterated) {
-      iteration_owner = candidate;
-      break;
-    }
-  }
-  const auto* requested = parameter(*iteration_owner, "iterationCount");
-  const auto& owner_passes = plan.effects[iteration_owner->snapshot_index].definition.passes;
-  const bool has_pass_repeat = std::any_of(owner_passes.begin(), owner_passes.end(),
-      [](const auto& pass) {
-        if (!pass.repeat.has_value()) return false;
-        return (pass.repeat->kind == effects::ValueKind::number && pass.repeat->number != 0.0) ||
-               (pass.repeat->kind == effects::ValueKind::string && !pass.repeat->string.empty());
-      });
-  // CPU authority ea4abf3: pass repeats already specify the per-frame
-  // iteration count. Keep zero-iteration bypass and avoid multiplying it
-  // by the group count a second time.
-  PlanValue group_count;
-  if (has_pass_repeat) {
-    if (requested == nullptr || requested->kind == PlanValue::Kind::null_value) {
-      group_count = PlanValue::number_value(1.0);
-    } else if (requested->kind == PlanValue::Kind::number) {
-      group_count = PlanValue::number_value(std::min(requested->number, 1.0));
-    } else {
-      group_count = *requested;
-    }
-    requested = &group_count;
-  }
-  const auto resolved = iteration::resolve_iteration_count(requested);
+  const bool legacy1x = is_legacy_1x_edition(plan);
+  const auto resolved = group_iteration_count(plan, chain, group, inputs);
   if (resolved.zero_iterations) {
     if (bundle::is_volume_domain(plan.effects[owner_step->snapshot_index].definition.domain)) channels.typed = true;
     return zero_iteration_group_output(
         group_input, group_input_volume, group_input_geometry, *owner_step,
-        plan.effects[owner_step->snapshot_index].definition, inputs);
+        plan.effects[owner_step->snapshot_index].definition, inputs, legacy1x);
   }
   // A multi-output (drawBuffers >= 2) pass has an authenticated generated MRT
   // route and runs through run_group_step_iteration's ported MRT branch
@@ -4818,11 +4848,8 @@ struct GroupPublishResult {
   iteration::GroupResourceMap group_resources;
   BoundTextures group_slots;
   if (group.loop) {
-    if (group_input == nullptr) {
-      throw GraphError(GraphErrorCode::missing_resource,
-                       "loop region has no input image to seed global_accum",
-                       owner_step->effect.id);
-    }
+    const auto width = group_input ? group_input->surface().width() : inputs.width;
+    const auto height = group_input ? group_input->surface().height() : inputs.height;
     // renderer.js runIteratedGroupSync (CPU ae27c898): the loop accumulator is
     // chain-scoped -- a global that different effects share keeps its chain
     // scope, so a second loop region in the same chain continues the first
@@ -4831,8 +4858,7 @@ struct GroupPublishResult {
     // guarded, exactly like the JS authority) is released and re-created.
     if (chain_resources != nullptr) {
       if (std::optional<noisemaker::Surface> inherited = chain_resources->take("global_accum")) {
-        if (inherited->width() == group_input->surface().width() &&
-            inherited->height() == group_input->surface().height()) {
+        if (inherited->width() == width && inherited->height() == height) {
           group_resources.store("global_accum", std::move(*inherited));
         }
         // A wrong-size inherited surface is dropped here (released); the
@@ -4840,7 +4866,7 @@ struct GroupPublishResult {
       }
     }
     if (!group_resources.contains("global_accum")) {
-      noisemaker::Surface accum = group_input->surface().clone();
+      noisemaker::Surface accum(width, height);
       accum.clear();
       group_resources.store("global_accum", std::move(accum));
     }
@@ -4910,7 +4936,7 @@ struct GroupPublishResult {
         throw GraphError(GraphErrorCode::invalid_dimension, error.what(), step->effect.id);
       }
     }
-    state.effective_step = effective_parameters(state.raw_step, snapshot.definition, inputs);
+    state.effective_step = effective_parameters(state.raw_step, snapshot.definition, inputs, legacy1x);
     state.uses_self_tex = step_uses_self_tex(snapshot.definition);
     if (state.uses_self_tex) {
       const auto* out_texture = texture_for(snapshot.definition, "outputTex");
@@ -4936,8 +4962,8 @@ struct GroupPublishResult {
     ExecutionInputs iteration_inputs = inputs;
     iteration_inputs.frame = static_cast<std::uint32_t>(i);
     iteration_inputs.delta_time = iteration::kIterationDeltaTime;
-    iteration_inputs.time = iteration::wrap01(
-        inputs.time - (n - 1.0 - static_cast<double>(i)) * iteration::kIterationDeltaTime);
+    iteration_inputs.time = iteration::iteration_time(
+        inputs.time, n - 1.0 - static_cast<double>(i), legacy1x);
 
     GroupIterationBundle carried;
     carried.channels = channels;
@@ -4963,7 +4989,7 @@ struct GroupPublishResult {
       // renderer.js refreshIterationParams: automation re-resolves against this
       // iteration's own normalized time; other steps keep their init params.
       if (has_automation(state.raw_step)) {
-        state.effective_step = effective_parameters(state.raw_step, state.snapshot->definition, iteration_inputs);
+        state.effective_step = effective_parameters(state.raw_step, state.snapshot->definition, iteration_inputs, legacy1x);
       }
       const noisemaker::Surface* step_input = carried.image ? &*carried.image : nullptr;
       const noisemaker::Surface* step_volume = carried.volume ? &*carried.volume : nullptr;
@@ -5191,7 +5217,7 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
     ChainChannels channels;
     // The CPU authority partitions the chain into iteration groups. Each
     // iterated group shares its scratch resources across the requested ticks.
-    for (const auto& group : iteration::compute_iteration_groups(plan, chain)) {
+    for (const auto& group : iteration_groups(plan, chain, inputs)) {
       bool has_chain_arguments = false;
       for (const auto index : group.step_indices) {
         if (const auto* effect = std::get_if<EffectStep>(&chain.steps[index])) {
@@ -5335,7 +5361,7 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
         }
         // renderer.js effectParams -> resolveEffectAutomation, after
         // inheritVolumeSize: `osc(...)` parameters read this render's time.
-        effective_step = effective_parameters(effective_step, snapshot.definition, inputs);
+        effective_step = effective_parameters(effective_step, snapshot.definition, inputs, is_legacy_1x_edition(plan));
         const auto& step = effective_step;
         GraphResource* effect_output = nullptr;
         std::string last_route;

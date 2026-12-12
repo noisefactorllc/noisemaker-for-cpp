@@ -1,7 +1,7 @@
 """Regression tests for the Remap typed-emitter custom_adapter short-circuit.
 
-synth/remap:remap is corpus-status ``adapter``: typed generation cannot be
-bit-exact against the authority for this program (see
+The CPU catalog selects the Remap adapter even when shader coverage reports
+a generated factory. Typed generation would change the rounding behavior (see
 tools/glslcpp/frontend/remap_profile.py's module docstring), so
 ``emit_typed_cpp.render_typed_cpp`` special-cases ``REMAP_KEY`` before ever
 constructing an emitter -- it always returns a fixed "custom_adapter route"
@@ -54,6 +54,14 @@ class RemapEmitterRegressionTests(unittest.TestCase):
     def proof(self, typed=None):
         typed = typed or typed_remap()
         return typed, authenticate_remap_frontend(typed, RAW_SHA256, PROFILE)
+
+    def test_generated_coverage_is_distinct_from_the_adapter_route(self):
+        from tests.corpus_census import manifest_programs
+        from tools.glslcpp import check_corpus
+
+        remap, = (row for row in manifest_programs() if row["program_key"] == KEY)
+        self.assertEqual("generated", remap["status"])
+        self.assertNotIn(KEY, check_corpus._ADAPTERS)
 
     def test_remap_key_always_renders_the_custom_adapter_stub_with_no_profile(self):
         typed = typed_remap()

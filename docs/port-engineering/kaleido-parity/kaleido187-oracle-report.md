@@ -31,11 +31,11 @@ This package authenticates `classicNoisedeck/kaleido:kaleido` against the unmodi
 
 ## Files and hashes
 
-- Oracle JSON SHA-256: `0085bccb32ba5d490c1a345ee2046aa489ea57dc1cbc61a4d6f230e84ee3065d` (sidecar is authoritative for the exact bytes).
-- kaleido187_oracle_generator.mjs: 39443 bytes, SHA-256 `9bc1ef25409815451b1392e500625762a41b3f6cd9618e2c12fefbd403b220e3`
-- kaleido187-oracles.json: 46926 bytes, SHA-256 `0085bccb32ba5d490c1a345ee2046aa489ea57dc1cbc61a4d6f230e84ee3065d`
-- generate_kaleido_native_oracle_include.py: 50686 bytes, SHA-256 `ee517c6dc63ff6368bf76abb818c7453583666b3f4921b71563c20b3f6a265a5`
-- kaleido187_expected.inc: 17892 bytes, SHA-256 `ee5483eaa8c0999d8e6a6417abe3c1353bae229260dec93ba6ca9c8170dff5a8`
+- Oracle JSON SHA-256: `dc2cf6fb8592f05cdbbadfb1f3c3d94f8f315f74c1072de424e3f3e6750c5d0e` (sidecar is authoritative for the exact bytes).
+- kaleido187_oracle_generator.mjs: 39422 bytes, SHA-256 `e31085c588f8c0f0d5e83660144619c70e5c95b5e49210fdad299ed3fad0e04a`
+- kaleido187-oracles.json: 46899 bytes, SHA-256 `dc2cf6fb8592f05cdbbadfb1f3c3d94f8f315f74c1072de424e3f3e6750c5d0e`
+- generate_kaleido_native_oracle_include.py: 50665 bytes, SHA-256 `6b550759d7c15bb37b5ae2a7e66188b8137f47ad681276afa8fe992af8bbe1e9`
+- kaleido187_expected.inc: 17892 bytes, SHA-256 `ce2be1ffe72b3fe13cd987e1c7d13092ddc9cd431a7c93021f492ab1a9b3de21`
 - Generator, report, native materializer, include, and each sidecar are generated/checked as one package.
 
 ## Concerns

@@ -1,7 +1,7 @@
 [
  {
   "name": "coalesce-blend0",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -56,7 +56,7 @@
  },
  {
   "name": "coalesce-blend2",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -111,7 +111,7 @@
  },
  {
   "name": "coalesce-blend3",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -166,7 +166,7 @@
  },
  {
   "name": "coalesce-blend7",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -221,7 +221,7 @@
  },
  {
   "name": "coalesce-blend10",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -276,7 +276,7 @@
  },
  {
   "name": "coalesce-blend15",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -331,7 +331,7 @@
  },
  {
   "name": "coalesce-blend100",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -386,7 +386,7 @@
  },
  {
   "name": "coalesce-blend1000",
-  "key": "classicNoisedeck/coalesce:coalesce",
+  "key": "mixer/coalesce:coalesce",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -441,7 +441,7 @@
  },
  {
   "name": "refract-mode1-blend2-wrap1",
-  "key": "classicNoisedeck/refract:refract",
+  "key": "filter/refract:refract",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -491,7 +491,7 @@
  },
  {
   "name": "refract-mode1-blend3-wrap0",
-  "key": "classicNoisedeck/refract:refract",
+  "key": "filter/refract:refract",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -541,7 +541,7 @@
  },
  {
   "name": "refract-mode1-blend7-wrap2",
-  "key": "classicNoisedeck/refract:refract",
+  "key": "filter/refract:refract",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -591,7 +591,7 @@
  },
  {
   "name": "refract-mode1-blend15-wrap1",
-  "key": "classicNoisedeck/refract:refract",
+  "key": "filter/refract:refract",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -641,7 +641,7 @@
  },
  {
   "name": "refract-mode0-blend2-wrap0",
-  "key": "classicNoisedeck/refract:refract",
+  "key": "filter/refract:refract",
   "width": 9,
   "height": 7,
   "time": 0.375,
@@ -691,7 +691,7 @@
  },
  {
   "name": "refract-mode1-blend13-wrap1",
-  "key": "classicNoisedeck/refract:refract",
+  "key": "filter/refract:refract",
   "width": 9,
   "height": 7,
   "time": 0.375,

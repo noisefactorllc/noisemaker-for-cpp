@@ -8,7 +8,7 @@
 
 TEST(effect_catalog_is_ordered_and_lookup_is_secondary) {
   const auto& catalog = noisemaker::effects::effect_catalog();
-  REQUIRE(catalog.definitions.size() == 210);
+  REQUIRE(catalog.definitions.size() == 203);
   REQUIRE(catalog.definitions.front().id == "classicNoisedeck/bitEffects");
   REQUIRE(catalog.definitions.back().id == "synth3d/shape3d");
   REQUIRE(catalog.find("filter/blur") != nullptr);
@@ -119,13 +119,10 @@ TEST(effect_catalog_value_preserves_negative_zero) {
 
 TEST(effect_catalog_provenance_contains_non_self_referential_payload_hash) {
   const auto& provenance = noisemaker::effects::effect_catalog().provenance;
-  REQUIRE(provenance.generated_payload_sha256 == "8e89cb7f3d376525373e1cee1c7536fb616aaadd3206fa380a3e2f5265b0e209");
+  REQUIRE(provenance.generated_payload_sha256 == "2e4c02067732da4c8fd628de8a027373fbd62dc52c0dbfb756ddabc5ccf4cc08");
 }
 
-// The authority moved particle texture inputs into the behaviors: each
-// surface parameter defaults to `none`, reports its binding through its
-// colorModeUniform, and routes to a sampler of the same name. The deprecated
-// `fieldTex` name resolves to `heightTex` (definition.js paramAliases).
+// The emitter can forward surface inputs. Behaviors can also bind them locally.
 TEST(effect_catalog_particle_surface_parameters_bind_explicit_alias_and_default_routes) {
   struct Fixture { const char* id; const char* parameter; const char* function; const char* mode; const char* alias; };
   const std::array fixtures{
@@ -143,8 +140,16 @@ TEST(effect_catalog_particle_surface_parameters_bind_explicit_alias_and_default_
   const noisemaker::effects::EffectRegistry registry(catalog);
   const auto* emitter = catalog.find("render/pointsEmit");
   REQUIRE(emitter != nullptr);
-  REQUIRE(std::none_of(emitter->parameters.begin(), emitter->parameters.end(),
-      [](const auto& item) { return item.type == "surface"; }));
+  std::vector<std::string> surfaces;
+  for (const auto& item : emitter->parameters) {
+    if (item.type != "surface") continue;
+    surfaces.push_back(item.name);
+    REQUIRE(item.default_value.has_value());
+    REQUIRE(item.default_value->string == "none");
+    REQUIRE(item.color_mode_uniform == (item.name == "heightTex" ? "fieldActive" : "diffuseActive"));
+  }
+  std::sort(surfaces.begin(), surfaces.end());
+  REQUIRE((surfaces == std::vector<std::string>{"diffuseTex", "heightTex"}));
   for (const auto& fixture : fixtures) {
     const auto* definition = catalog.find(fixture.id);
     REQUIRE(definition != nullptr);

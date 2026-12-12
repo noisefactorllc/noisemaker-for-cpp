@@ -35,7 +35,7 @@ class ColorLabGeneratorEmitterTests(unittest.TestCase):
                 "defines": {},
                 "program_key": KEY,
             },
-            rows[5],
+            rows[corpus_census.ordinal(KEY)],
         )
         keys = [row["program_key"] for row in rows]
         self.assertEqual(keys, sorted(keys))
