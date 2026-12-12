@@ -300,6 +300,16 @@
     "sourceSha256": "8974c64bdb1a4e947a67f43f2db7c87e093d15c3a657e34dfeeb5d2aa591f2f6"
   },
   {
+    "name": "catalog-osc-type-empty-string", "registryMode": "catalog_records", "sourceName": "osc-type-empty.dsl",
+    "source": "search synth\npattern(scale: osc(type: \"\")).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "sourceSha256": "4471f639bc11ad166aa4d45fa06a83f26210d268f36f32048396cbd3d17b3cd6"
+  },
+  {
+    "name": "catalog-osc-type-string-literal-label", "registryMode": "catalog_records", "sourceName": "osc-type-label.dsl",
+    "source": "search synth\npattern(scale: osc(type: \"type\")).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "sourceSha256": "3a3283bf93ec33deb5cdaf5184c8db8fff46be4443fed1ce15cf6ea13fa0d51c"
+  },
+  {
     "name": "catalog-value-call-not-osc", "registryMode": "catalog_records", "sourceName": "value-call.dsl",
     "source": "search synth\npattern(scale: noise()).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
     "sourceSha256": "33bb2595c4a2f5e72dbf2944e6e0a2626624d9f1aab92fd95316384f7ca4d2a8"

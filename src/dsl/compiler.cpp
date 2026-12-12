@@ -742,10 +742,13 @@ PlanValue compile_oscillator(const Call& call, Scope& scope, int depth,
     const PlanValue raw = evaluate(*fields[0], scope, depth + 1, resolving, &type_from_string);
     if (raw.kind == PlanValue::Kind::string && type_from_string) {
       const std::string base_message = "String literal not allowed for osc() type";
-      const std::string message = !raw.string.empty() && base_message.find(raw.string) == std::string::npos
-                                      ? base_message + ": '" + raw.string + "'"
+      const std::string label = raw.string.empty() ? "[String]" : raw.string;
+      const std::string message = base_message.find(label) == std::string::npos
+                                      ? base_message + ": '" + label + "'"
                                       : base_message;
-      throw DslError(message, fields[0]->loc, "S001");
+      const SourceLocation& error_loc =
+          fields[0]->kind == Value::Kind::string ? call.loc : fields[0]->loc;
+      throw DslError(message, error_loc, "S001");
     }
     if (const auto resolved = osc_type_of(raw, scope); resolved.has_value()) {
       osc_type = *resolved;
