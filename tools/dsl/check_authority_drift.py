@@ -1,7 +1,7 @@
 """Compare the CPU authority payload against this port's behavioral lock.
 
 The live check detects drift from the lock. Pinned mode also requires the
-checkout and corpus identities selected for the port's parity tests.
+reviewed checkout and corpus identities and verifies CPU branch ancestry.
 """
 
 from __future__ import annotations
@@ -42,16 +42,34 @@ def live(cpu_root: pathlib.Path) -> dict[str, str]:
 
 
 def verify_cpu_checkout(cpu_root: pathlib.Path, revision: str) -> None:
+    git = ["git", "-C", str(cpu_root)]
     result = subprocess.run(
-        ["git", "-C", str(cpu_root), "rev-parse", "--show-toplevel", "HEAD"],
+        [*git, "rev-parse", "--show-toplevel", "HEAD", "--is-shallow-repository"],
         capture_output=True,
         text=True,
     )
     identities = result.stdout.splitlines()
-    if result.returncode or len(identities) != 2 or pathlib.Path(identities[0]).resolve() != cpu_root:
+    if result.returncode or len(identities) != 3 or pathlib.Path(identities[0]).resolve() != cpu_root:
         raise SystemExit("check_authority_drift: expected the root of a CPU checkout")
     if identities[1] != revision:
         raise SystemExit(f"check_authority_drift: CPU revision {identities[1]} differs from pin {revision}")
+    if identities[2] != "false":
+        raise SystemExit("check_authority_drift: pinned mode requires full CPU history")
+
+    branch = subprocess.run(
+        [*git, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/2.x^{commit}"],
+        capture_output=True,
+        text=True,
+    )
+    if branch.returncode:
+        raise SystemExit("check_authority_drift: missing origin/2.x in CPU checkout")
+    tip = branch.stdout.strip()
+    ancestry = subprocess.run([*git, "merge-base", "--is-ancestor", revision, tip])
+    if ancestry.returncode == 1:
+        raise SystemExit(f"check_authority_drift: CPU revision {revision} is not an ancestor of origin/2.x ({tip})")
+    if ancestry.returncode:
+        raise SystemExit("check_authority_drift: cannot verify CPU ancestry against origin/2.x")
+    print(f"check_authority_drift: CPU revision {revision} is an ancestor of origin/2.x ({tip})")
 
 
 def main(argv: list[str] | None = None) -> int:

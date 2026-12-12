@@ -35,6 +35,7 @@ class AuthorityDriftTests(unittest.TestCase):
         self.git("add", "--", ".")
         self.git("commit", "--quiet", "-m", "CPU authority fixture")
         self.revision = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/2.x", self.revision)
 
         self.authority = self.root / "corpus_authority.mjs"
         self.authority.write_text(
@@ -78,6 +79,20 @@ class AuthorityDriftTests(unittest.TestCase):
     def test_matching_checkout_and_payload_pass(self):
         status, output = self.check("--pinned", self.revision, CORPUS)
         self.assertEqual(status, 0, output)
+        self.assertIn(f"{self.revision} is an ancestor of origin/2.x", output)
+
+    def test_identical_payload_at_a_main_only_commit_is_rejected(self):
+        self.git("commit", "--quiet", "--allow-empty", "-m", "Main-only CPU revision")
+        other = self.git("rev-parse", "HEAD").strip()
+        self.assert_rejected("not an ancestor of origin/2.x", revision=other)
+
+    def test_missing_remote_version_branch_is_rejected(self):
+        self.git("update-ref", "-d", "refs/remotes/origin/2.x")
+        self.assert_rejected("missing origin/2.x")
+
+    def test_shallow_history_is_rejected_even_at_the_branch_tip(self):
+        (self.cpu_root / ".git" / "shallow").write_text(self.revision + "\n", encoding="ascii")
+        self.assert_rejected("full CPU history")
 
     def test_matching_bytes_under_the_wrong_commit_are_rejected(self):
         self.assert_rejected("CPU revision", revision="1" * 40)

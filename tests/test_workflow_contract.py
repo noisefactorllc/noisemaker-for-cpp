@@ -169,6 +169,12 @@ class WorkflowContractTests(unittest.TestCase):
                             f"{name} job {job} can run outside main",
                         )
 
+    def test_authority_checkout_fetches_history_on_the_version_branch(self):
+        text = (WORKFLOWS / "authority-drift.yml").read_text(encoding="utf-8")
+        checkout = text.split("repository: noisefactorllc/noisemaker-for-cpu\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("ref: ${{ steps.pins.outputs.cpu }}", checkout)
+        self.assertIn("fetch-depth: ${{ github.ref == 'refs/heads/2.x' && '0' || '1' }}", checkout)
+
     def test_export_kit_config_declares_2_0_series_on_2x(self):
         config = json.loads((ROOT / "export-kit" / "kit.config.json").read_text(encoding="utf-8"))
         self.assertEqual(config["id"], "cpp")

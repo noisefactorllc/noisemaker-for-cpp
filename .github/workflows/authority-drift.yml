@@ -50,6 +50,7 @@ jobs:
         with:
           repository: noisefactorllc/noisemaker-for-cpu
           ref: ${{ steps.pins.outputs.cpu }}
+          fetch-depth: ${{ github.ref == 'refs/heads/2.x' && '0' || '1' }}
           path: cpu-authority
 
       - uses: actions/setup-node@v4
