@@ -1221,32 +1221,32 @@ def _authenticate_newton_lowering(program: TypedProgram):
     if len(roots) != 1:
         raise _error(program, program, "Newton roots declaration identity mismatch")
     root = roots[0]
-    if (_newton_span(root) != (204, 10, 204, 18)
+    if (_newton_span(root) != (212, 10, 212, 18)
             or root.type.display() != "vec2[8]"
             or root.children
-            or root.symbol.id != 108):
+            or root.symbol.id != 110):
         raise _error(program, root, "Newton roots declaration contract mismatch")
     indexes = tuple(item for item in nodes if item.kind == "index"
                     and item.children
                     and item.children[0].kind == "id"
                     and item.children[0].symbol_id == root.symbol.id)
-    expected_indexes = ((208, 9, 208, 17), (272, 29, 272, 37),
-                        (273, 29, 273, 37))
+    expected_indexes = ((216, 9, 216, 17), (280, 29, 280, 37),
+                        (281, 29, 281, 37))
     if (tuple(_newton_span(item) for item in indexes) != expected_indexes
             or any(len(item.children) != 2
                    or item.children[1].kind != "id"
-                   or item.children[1].symbol_id not in {109, 139}
+                   or item.children[1].symbol_id not in {111, 141}
                    for item in indexes)):
         raise _error(program, root, "Newton roots index contract mismatch")
     logs = tuple(item for item in nodes if item.kind == "builtin"
                  and item.callee in {"log", "log2"})
-    expected_logs = ((290, 29, 290, 69, "log2"),
-                     (290, 34, 290, 51, "log"),
-                     (290, 54, 290, 68, "log"))
+    expected_logs = ((298, 29, 298, 69, "log2"),
+                     (298, 34, 298, 51, "log"),
+                     (298, 54, 298, 68, "log"))
     if (tuple((*_newton_span(item), item.callee) for item in logs)
             != expected_logs):
         raise _error(program, program, "Newton log builtin contract mismatch")
-    center_spans = ((176, 29, 176, 55), (177, 29, 177, 55))
+    center_spans = ((184, 29, 184, 55), (185, 29, 185, 55))
     centers = tuple(item for item in nodes
                     if _newton_span(item) in center_spans)
     if (tuple(_newton_span(item) for item in centers) != center_spans
@@ -1312,7 +1312,7 @@ _BUILTIN_NAMES = {
 # authority-double carrier.
 _DOUBLE_VECTOR_UNIFORM_EXCLUDED_NAMES = frozenset({
     "size", "motion", "resolution", "fullResolution", "invFullResolution",
-    "tileOffset",
+    "tileOffset", "viewPosition",
 })
 # See `_is_double_vector_uniform`'s docstring.
 _FROZEN_LEGACY_FACTORY_VECTOR_UNIFORM_EXCLUSION = frozenset({
@@ -1462,7 +1462,6 @@ class _Emitter:
     gabor_effective_depth_contract: GaborEffectiveDepthContract | None = field(
         init=False, default=None)
     runtime_guard_emitted: bool = field(init=False, default=False)
-    emitted_landscape_tan: list[TypedExpression] = field(init=False, default_factory=list)
     runtime_radius_declaration_emitted: bool = field(init=False, default=False)
     function_names: dict[int, str] = field(init=False)
     ordinary_array_return_signatures: set[int] = field(init=False)
@@ -1939,12 +1938,9 @@ class _Emitter:
     authorized_landscape_indexes: tuple[TypedExpression, ...] = field(
         init=False, default=())
     authorized_landscape_samplers: object = field(init=False, default=None)
-    authorized_landscape_perspective_call: TypedExpression | None = field(
+    authorized_landscape_view_call: TypedExpression | None = field(
         init=False, default=None)
-    authorized_landscape_uint_bits_nodes: tuple[TypedExpression, ...] = field(
-        init=False, default=())
-    emitted_landscape_uint_bits_nodes: list[TypedExpression] = field(
-        init=False, default_factory=list)
+    authorized_view: object = field(init=False, default=None)
     emitted_any_relational_reductions: list[TypedExpression] = field(
         init=False, default_factory=list)
     emitted_prng_mixes: list[TypedExpression] = field(
@@ -1982,6 +1978,8 @@ class _Emitter:
         init=False, default=None)
     authorized_newton_roots_declaration: object | None = field(
         init=False, default=None)
+    authorized_newton_pin: tuple[TypedExpression, ...] = field(init=False, default=())
+    emitted_newton_pin: list[TypedExpression] = field(init=False, default_factory=list)
     authorized_newton_root_indexes: tuple[TypedExpression, ...] = field(
         init=False, default=())
     authorized_newton_logs: tuple[TypedExpression, ...] = field(
@@ -2709,9 +2707,8 @@ class _Emitter:
         self.authorized_any_relational_proof = None
         self.authorized_landscape_indexes = ()
         self.authorized_landscape_samplers = None
-        self.authorized_landscape_perspective_call = None
-        self.authorized_landscape_uint_bits_nodes = ()
-        self.emitted_landscape_uint_bits_nodes = []
+        self.authorized_landscape_view_call = None
+        self.authorized_view = None
         self.emitted_any_relational_reductions = []
         self.emitted_any_relational_relationals = []
         self.emitted_prng_relationals = []
@@ -4274,10 +4271,15 @@ class _Emitter:
                 self.authorized_derivative_proof = self.authorized_any_relational_proof
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
+        if self.program.key in {"render/renderLandscape3d:landscape", "render/pointsBillboardRender:depthKeys"}:
+            from .frontend.landscape_volume_profile import view_matrix
+            try:
+                self.authorized_view = view_matrix(self.program, self.source_hash)
+            except ValueError as error:
+                raise _error(self.program, self.program, str(error)) from error
         if self.program.key == "render/renderLandscape3d:landscape":
             from .frontend.landscape_volume_profile import (
-                axis_indexes, borrowed_samplers, perspective_call,
-                relational_nodes, uint_bits_nodes)
+                axis_indexes, borrowed_samplers, view_call, relational_nodes)
             try:
                 self.authorized_any_relational_proof = relational_nodes(
                     self.program, self.source_hash)
@@ -4285,9 +4287,7 @@ class _Emitter:
                     self.program, self.source_hash)
                 self.authorized_landscape_samplers = borrowed_samplers(
                     self.program, self.source_hash)
-                self.authorized_landscape_perspective_call = perspective_call(
-                    self.program, self.source_hash)
-                self.authorized_landscape_uint_bits_nodes = uint_bits_nodes(
+                self.authorized_landscape_view_call = view_call(
                     self.program, self.source_hash)
             except ValueError as error:
                 raise _error(self.program, self.program, str(error)) from error
@@ -4405,6 +4405,8 @@ class _Emitter:
                         self.struct_declaration_profile))
                 self.authorized_struct_materialization = (
                     struct_materialization_contract(self.program.key))
+                from .frontend.struct_declaration_profile import newton_pin_nodes
+                self.authorized_newton_pin = newton_pin_nodes(self.program)
                 (self.authorized_newton_roots_declaration,
                  self.authorized_newton_root_indexes,
                  self.authorized_newton_logs,
@@ -7460,7 +7462,8 @@ class _Emitter:
                 and value is self.audio_uniform_proof.declaration.type):
             return "glsl::AudioUniform128"
         name = value.display()
-        if name == "mat4" and self.authorized_glitch_proof is not None:
+        if name == "mat4" and (self.authorized_glitch_proof is not None
+                               or self.authorized_view is not None):
             return "glsl::Mat4"
         if (name == "POIData"
                 and self.authorized_struct_declaration
@@ -8223,6 +8226,16 @@ class _Emitter:
             self.emitted_emboss_materialization_divisions.append(value)
 
     def expression(self, value: TypedExpression, *, _number_cast: bool = True) -> str:
+        if self.authorized_newton_pin and any(value is node for node in self.authorized_newton_pin):
+            self.emitted_newton_pin.append(value)
+            result, xor, bits, mask = self.authorized_newton_pin
+            if value is result:
+                return f"noisemaker::uint_bits_to_float({self.expression(xor)})"
+            if value is xor:
+                return f"({self.expression(bits)} ^ {self.expression(mask)})"
+            if value is bits:
+                return f"noisemaker::float_bits_to_uint(static_cast<float>({self.expression(bits.children[0])}))"
+            return f"static_cast<std::uint32_t>({self.expression(mask.children[0])})"
         if self._number_storage_enabled and id(value) in self.number_pixel_samples:
             sample, width, count = (f"static_cast<double>({self.expression(item)})"
                                     for item in self.number_pixel_samples[id(value)])
@@ -8933,7 +8946,7 @@ class _Emitter:
                     or len(value.children) != 1
                     or value.member not in {"center", "deg", "maxZoom"}
                     or value.children[0].kind != "id"
-                    or value.children[0].symbol_id != 101):
+                    or value.children[0].symbol_id != 103):
                 raise _error(self.program, value,
                              "unauthenticated Newton struct member")
             if any(value is item for item in self.emitted_newton_members):
@@ -8949,12 +8962,6 @@ class _Emitter:
                 return (f"{self.expression(value.children[0])}"
                         f"[static_cast<std::size_t>({self.expression(value.children[1])})]")
             if any(value is item for item in self.authorized_landscape_indexes):
-                if (len(value.children) != 2
-                        or value.children[0].type.display() not in {"vec3", "ivec3"}
-                        or value.children[1].kind != "id"
-                        or value.children[1].symbol_id not in {175, 183}):
-                    raise _error(self.program, value,
-                                 "malformed bounded Landscape axis index")
                 return (f"{self.expression(value.children[0])}["
                         f"static_cast<std::size_t>({self.expression(value.children[1])})]")
             audio = self.audio_uniform_proof
@@ -9035,9 +9042,9 @@ class _Emitter:
             if any(value is item for item in self.authorized_newton_root_indexes):
                 if (len(value.children) != 2
                         or value.children[0].kind != "id"
-                        or value.children[0].symbol_id != 108
+                        or value.children[0].symbol_id != 110
                         or value.children[1].kind != "id"
-                        or value.children[1].symbol_id not in {109, 139}):
+                        or value.children[1].symbol_id not in {111, 141}):
                     raise _error(self.program, value,
                                  "malformed authenticated Newton roots index")
                 self.emitted_newton_root_indexes.append(value)
@@ -9678,7 +9685,10 @@ class _Emitter:
                 glitch_products = (() if glitch is None else
                                    (*glitch.matrix_products,
                                     *glitch.vector_products))
-                if any(value is item for item in glitch_products):
+                if self.authorized_view is not None and value is self.authorized_view.product:
+                    if (left_type, right_type, value.type.display()) != ("mat4", "vec4", "vec4"):
+                        raise _error(self.program, value, "malformed view matrix product")
+                elif any(value is item for item in glitch_products):
                     if (value.operator != "*"
                             or (left_type, right_type,
                                 value.type.display()) not in {
@@ -10943,20 +10953,7 @@ class _Emitter:
                     self.emitted_cross_sites.append(value)
                     return f"glsl::cross({', '.join(arguments)})"
                 if value.callee == "uintBitsToFloat":
-                    # Emitted only for the exact nodes this emitter itself
-                    # authenticated (dla-bit-ingress-admission-v1, plus the
-                    # landscape profile's pinned binary32-constant sites). The
-                    # authority reinterprets the uint bits through a shared
-                    # Float32Array/Uint32Array view pair; noisemaker::
-                    # uint_bits_to_float is the exact std::bit_cast analog.
-                    landscape_site = any(
-                        value is item
-                        for item in (self.authorized_landscape_uint_bits_nodes
-                                     or ()))
-                    if not (landscape_site
-                            or any(value is item
-                                   for item in (self.authorized_dla_bit_ingress_sites
-                                                or ()))):
+                    if not any(value is item for item in self.authorized_dla_bit_ingress_sites):
                         raise _error(self.program, value,
                                      "unsupported builtin uintBitsToFloat")
                     if len(arguments) != 1:
@@ -10965,35 +10962,13 @@ class _Emitter:
                             or value.children[0].type.display() != "uint"):
                         raise _error(self.program, value,
                                      "malformed authenticated DLA bit-ingress site")
-                    if landscape_site:
-                        if any(value is item
-                               for item in self.emitted_landscape_uint_bits_nodes):
-                            raise _error(
-                                self.program, value,
-                                "authenticated DLA bit-ingress site emitted twice")
-                        self.emitted_landscape_uint_bits_nodes.append(value)
-                    else:
-                        if any(value is item
-                               for item in self.emitted_dla_bit_ingress_sites):
-                            raise _error(
-                                self.program, value,
-                                "authenticated DLA bit-ingress site emitted twice")
-                        self.emitted_dla_bit_ingress_sites.append(value)
+                    if any(value is item for item in self.emitted_dla_bit_ingress_sites):
+                        raise _error(self.program, value,
+                                     "authenticated DLA bit-ingress site emitted twice")
+                    self.emitted_dla_bit_ingress_sites.append(value)
                     return f"noisemaker::uint_bits_to_float({arguments[0]})"
                 if value.callee == "tan":
-                    from .frontend.landscape_volume_profile import tangent_node
-                    try:
-                        authorized = tangent_node(self.program, self.source_hash)
-                    except ValueError as error:
-                        raise _error(self.program, value, str(error)) from error
-                    if value is not authorized or len(arguments) != 1:
-                        raise _error(self.program, value,
-                                     "unauthenticated Landscape tangent site")
-                    if self.emitted_landscape_tan:
-                        raise _error(self.program, value,
-                                     "Landscape tangent site emitted twice")
-                    self.emitted_landscape_tan.append(value)
-                    return f"glsl::tan({arguments[0]})"
+                    raise _error(self.program, value, "unsupported builtin tan")
                 if (self.program.key == ROTATE_KEY
                         and value.callee in {"cos", "sin"}):
                     helper = self.authorized_rotate_helper
@@ -11047,8 +11022,8 @@ class _Emitter:
                 + ([frame_contract_here.instance_name]
                    if frame_contract_here is not None else []))
             if (self.program.key == "render/renderLandscape3d:landscape"
-                    and value.signature_id == 87
-                    and value is self.authorized_landscape_perspective_call):
+                    and value.signature_id == 90
+                    and value is self.authorized_landscape_view_call):
                 prefix += ", fragColor, geoOut"
             arguments = self._lattice_call_arguments(value, arguments)
             prefix += ", " if arguments else ""
@@ -11934,7 +11909,7 @@ class _Emitter:
                         continue
                     if declaration is self.authorized_newton_roots_declaration:
                         if (declaration.type.display() != "vec2[8]"
-                                or declaration.symbol.id != 108
+                                or declaration.symbol.id != 110
                                 or declaration.children):
                             raise _error(
                                 self.program, declaration,
@@ -12300,7 +12275,7 @@ class _Emitter:
             if (self.program.key == "render/renderLandscape3d:landscape"
                     and len(value.expressions) == 1
                     and value.expressions[0].kind == "call"):
-                expected_call = self.authorized_landscape_perspective_call
+                expected_call = self.authorized_landscape_view_call
                 if value.expressions[0] is expected_call:
                     return [f"{indent}{self.expression(expected_call)};"]
             if len(value.expressions) != 1 or value.expressions[0].kind != "assign":
@@ -12790,8 +12765,8 @@ class _Emitter:
         parameters = ["[[maybe_unused]] const State& state",
                       "[[maybe_unused]] const glsl::PixelContext& context"]
         if (self.program.key == "render/renderLandscape3d:landscape"
-                and function is not None and function.name == "renderPerspective"
-                and function.signature.id == 87):
+                and function is not None and function.name == "renderView"
+                and function.signature.id == 90):
             parameters.extend(("glsl::Vec4& fragColor", "glsl::Vec4& geoOut"))
         contract = getattr(self, "authorized_frame_contract", None)
         if contract is not None:
@@ -16454,6 +16429,8 @@ def render_typed_cpp(program: TypedProgram, program_key: str, source_hash: str,
         expected_members = emitter.authorized_struct_declaration[2]
         if (not _same_object_sequence(emitter.emitted_newton_centers,
                                       emitter.authorized_newton_centers)
+                or not _same_object_sequence(emitter.emitted_newton_pin,
+                                             emitter.authorized_newton_pin)
                 or emitter.emitted_newton_struct_count != 1
                 or tuple(emitter.emitted_newton_struct_constructors)
                 != expected_constructors
@@ -17200,16 +17177,6 @@ def render_typed_cpp(program: TypedProgram, program_key: str, source_hash: str,
                 not any(value is item for item in emitted) for value in expected):
             raise _error(program, program,
                          "authenticated any-relational emission mismatch")
-    if program.key == "render/renderLandscape3d:landscape":
-        from .frontend.landscape_volume_profile import tangent_node
-        try:
-            expected_tan = tangent_node(program, source_hash)
-        except ValueError as error:
-            raise _error(program, program, str(error)) from error
-        if (len(emitter.emitted_landscape_tan) != 1
-                or emitter.emitted_landscape_tan[0] is not expected_tan):
-            raise _error(program, program,
-                         "authenticated Landscape tangent emission mismatch")
     if emitter.authorized_struct_frontier is not None:
         record = emitter.authorized_struct_frontier
         if (len(emitter.emitted_frontier_struct_constructors)

@@ -182,6 +182,16 @@ _WIND = _Profile(
     ),
 )
 
+# Both view modes feed the same world-space ray calculation.
+_LANDSCAPE = _Profile(
+    raw_sha256="fcddc7f09299f53715432bae73e861066e3ac55eed5c1aeea258692ae9a9ca41",
+    raw_bytes=16888,
+    hoists=(
+        _Hoist("vec3", "viewRay", "#if VIEW_MODE == 2", 0, 2),
+        _Hoist("vec3", "worldOrigin", "#if VIEW_MODE == 2", 0, 2),
+    ),
+)
+
 PROFILES: dict[str, _Profile] = {
     "classicNoisedeck/cellRefract:cellRefract": _CELL_REFRACT,
     "classicNoisedeck/kaleido:kaleido": _KALEIDO,
@@ -191,6 +201,7 @@ PROFILES: dict[str, _Profile] = {
     "filter/oilPaint:oilFlatten": _OIL_FLATTEN,
     "filter/texture:texture": _TEXTURE,
     "filter/wind:wind": _WIND,
+    "render/renderLandscape3d:landscape": _LANDSCAPE,
 }
 
 
@@ -227,8 +238,8 @@ def transform_source(source: str, program_key: str) -> str:
     unchanged if it carries none."""
     if program_key == "render/pointsBillboardRender:depthKeys":
         raw = source.encode("utf-8")
-        if (len(raw) != 1161 or hashlib.sha256(raw).hexdigest()
-                != "70435ced4eaad1f78853ff17996a72d3b212330f3c95dc32503221f061f44fa9"
+        if (len(raw) != 1670 or hashlib.sha256(raw).hexdigest()
+                != "1b502635b3035566ef85892e01ffbe0c2e1afcaa9145e31688653d4439898ca1"
                 or source.count("const int viewMode = VIEW_MODE;") != 1
                 or source.count("if (viewMode == 1") != 1):
             raise HoistError(f"{program_key}: pinned pass-define source mismatch")

@@ -113,6 +113,9 @@ result.flythrough = [[0, 3], [1, 11]].flatMap(([noiseType, seed]) => {
     volumeCache.data[o + 3] = 1
     analyticalGeo.data[o + 3] = (x + y + z) >= 4 ? f(0.8) : f(0.1)
   }
+  const { ViewContext } = await load('src/runtime/view-context.js')
+  const context = new ViewContext().latch(7, 5)
+  const view = context.writeGlobals({}, 'webgl2')
   result.landscape = []
   for (const [viewMode, filtering] of [[1, 0], [1, 1], [2, 0], [2, 1]]) {
     const uniforms = {
@@ -120,7 +123,9 @@ result.flythrough = [[0, 3], [1, 11]].flatMap(([noiseType, seed]) => {
       fullResolution: new Float32Array([7, 5]), tileOffset: new Float32Array([0, 0]), volumeSize: side,
       threshold: 0.4, zoom: 1, panX: 0.05, panY: -0.03, lightDirection: [f(-0.4), f(0.85), f(0.6)],
       ambient: 0.35, diffuseIntensity: 0.85, specularIntensity: 0.12, bgColor: [f(0.025), f(0.045), f(0.075)],
-      bgAlpha: 1, rotateX: 0.3, rotateY: 0.2, rotateZ: 0.1, viewScale: 0.8, posX: 0, posY: 0, posZ: 0, fieldOfView: 60,
+      bgAlpha: 1, rotation: [0.3, 0.2, 0.1], translation: [0, 0, 0],
+      viewMatrix: new Float32Array(view.viewMatrix), viewPosition: new Float32Array(view.viewPosition),
+      viewTanHalfFov: f(view.viewTanHalfFov), viewOrthoHeight: f(view.viewOrthoHeight),
     }
     const out = mrt('render/renderLandscape3d:landscape', 7, 5, 2,
       { tileOffset: uniforms.tileOffset, fullResolution: uniforms.fullResolution, uniforms,

@@ -4,7 +4,7 @@
 - Authority: unmodified public canonicalFactory273 from immutable CPU snapshot.
 - Source: 18131 bytes, SHA-256 `410a98f0d4ec80acde225cb5366a3bbaf752e5743f99bcd651a2c3cbb6cc3274`.
 - Factory: canonicalFactory273, SHA-256 `5732fcffe8b03da089bf19bd7091961184418c75da2d49f82e563a1a2e283afb`.
-- Import closure: exactly 27 literal files with pinned paths and hashes.
+- Import closure: exactly 34 literal files with pinned paths and hashes.
 - Comparison: zero tolerance, complete f32 words and RGBA8 bytes; signed zero and NaN payloads significant.
 - Runtime controls: repeatability, distinct output data objects/backing buffers, public/direct identity, input immutability, and input lifetime executed.
 

@@ -387,13 +387,14 @@ def probe_program(key: str, source_bytes: bytes, effect: dict[str, Any]) -> dict
             validate_metadata(effect)
         except ValueError as error:
             return {"stage": "corpus.parameter_uniform", "diagnostic": _diagnostic(error)}
+    dynamic_source = key in {DEPTH_KEYS_KEY, "render/renderLandscape3d:landscape"}
     typed_source = (generate_typed_slice.transform_generic_dynamic_source(source, key)
-                    if key == DEPTH_KEYS_KEY else source)
+                    if dynamic_source else source)
     typed_defines = ({"FILTERING": "int", "VIEW_MODE": "int"}
                      if key == "render/renderLandscape3d:landscape" else
                      {"VIEW_MODE": "int"} if key == DEPTH_KEYS_KEY else defaults)
     parsed = parse_program(typed_source, key, typed_defines)
-    if key == DEPTH_KEYS_KEY:
+    if dynamic_source:
         parsed["raw_source"] = source
     typed = analyze_program(parsed, key,
                             source_global_literal_int_profile=source_global_literal_int_profile)

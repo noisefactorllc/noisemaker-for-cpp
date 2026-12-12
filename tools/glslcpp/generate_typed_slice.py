@@ -4218,12 +4218,11 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 f"{typed.key}: runtime-loop-bound profile metadata mismatch")
     elif runtime_loop_bound_profile is not None:
         raise GeneratorError(f"{typed.key}: runtime-loop-bound carrier on foreign key")
-    authorized_landscape_tan = None
-    visited_landscape_tan: list[TypedExpression] = []
-    if typed.key == "render/renderLandscape3d:landscape":
-        from tools.glslcpp.frontend.landscape_volume_profile import tangent_node
+    authorized_view = None
+    if typed.key in {"render/renderLandscape3d:landscape", "render/pointsBillboardRender:depthKeys"}:
+        from tools.glslcpp.frontend.landscape_volume_profile import view_matrix
         try:
-            authorized_landscape_tan = tangent_node(typed, source_hash)
+            authorized_view = view_matrix(typed, source_hash)
         except ValueError as error:
             raise GeneratorError(f"{typed.key}: {error}") from error
     gabor_effective_depth_contract = None
@@ -4394,6 +4393,8 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     visited_median_array_indexes: list[TypedExpression] = []
     visited_median_whiles: list[TypedStatement] = []
     authorized_newton_roots_declaration = None
+    authorized_newton_pin: tuple[TypedExpression, ...] = ()
+    visited_newton_pin: list[TypedExpression] = []
     authorized_newton_root_indexes: tuple[TypedExpression, ...] = ()
     authorized_newton_logs: tuple[TypedExpression, ...] = ()
     visited_newton_root_indexes: list[TypedExpression] = []
@@ -4493,9 +4494,15 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
         if (typed.key == STRUCT_DECLARATION_NEWTON_KEY
                 and (len(candidates) != 1
                 or candidates[0].type.display() != "vec2[8]"
-                or candidates[0].symbol.id != 108)):
+                or candidates[0].symbol.id != 110)):
             raise GeneratorError(
                 f"{typed.key}: Newton roots declaration identity mismatch")
+        if typed.key == STRUCT_DECLARATION_NEWTON_KEY:
+            from tools.glslcpp.frontend.struct_declaration_profile import newton_pin_nodes
+            try:
+                authorized_newton_pin = newton_pin_nodes(typed)
+            except ValueError as error:
+                raise GeneratorError(f"{typed.key}: {error}") from error
         authorized_newton_roots_declaration = candidates[0]
         nodes = tuple(
             value for function in typed.functions
@@ -4504,7 +4511,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
         authorized_newton_root_indexes = tuple(
             value for value in nodes if value.kind == "index"
             and value.children and value.children[0].kind == "id"
-            and value.children[0].symbol_id == 108)
+            and value.children[0].symbol_id == 110)
         authorized_newton_logs = tuple(
             value for value in nodes
             if value.kind == "builtin" and value.callee in {"log", "log2"})
@@ -4512,14 +4519,14 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 and (tuple((item.span.start_line, item.span.start_column,
                    item.span.end_line, item.span.end_column)
                   for item in authorized_newton_root_indexes)
-                != ((208, 9, 208, 17), (272, 29, 272, 37),
-                    (273, 29, 273, 37))
+                != ((216, 9, 216, 17), (280, 29, 280, 37),
+                    (281, 29, 281, 37))
                 or tuple((item.span.start_line, item.span.start_column,
                           item.span.end_line, item.span.end_column,
                           item.callee) for item in authorized_newton_logs)
-                != ((290, 29, 290, 69, "log2"),
-                    (290, 34, 290, 51, "log"),
-                    (290, 54, 290, 68, "log")))):
+                != ((298, 29, 298, 69, "log2"),
+                    (298, 34, 298, 51, "log"),
+                    (298, 54, 298, 68, "log")))):
             raise GeneratorError(
                 f"{typed.key}: Newton lowering identity mismatch")
     elif typed.key in STRUCT_DECLARATION_KEYS and typed.key != JULIA_KEY:
@@ -4564,8 +4571,6 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     visited_cross_sites: list[TypedExpression] = []
     authorized_dla_bit_ingress_sites: tuple[TypedExpression, ...] = ()
     visited_dla_bit_ingress_sites: list[TypedExpression] = []
-    authorized_landscape_uint_bits: tuple[TypedExpression, ...] = ()
-    visited_landscape_uint_bits: list[TypedExpression] = []
     authorized_dla_bit_ingress_parameters: tuple[object, ...] = ()
     visited_dla_bit_ingress_parameters: list[object] = []
     authorized_points_float_bits_ingresses: tuple[TypedExpression, ...] = ()
@@ -6023,13 +6028,12 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     if typed.key == "render/renderLandscape3d:landscape":
         from tools.glslcpp.frontend.landscape_volume_profile import (
             axis_indexes, borrowed_samplers, exposed_face_parameter,
-            relational_nodes, uint_bits_nodes)
+            relational_nodes)
         try:
             authorized_any_relational_proof = relational_nodes(typed, source_hash)
             authorized_landscape_indexes = axis_indexes(typed, source_hash)
             authorized_landscape_samplers = borrowed_samplers(typed, source_hash)
             authorized_landscape_parameter = exposed_face_parameter(typed, source_hash)
-            authorized_landscape_uint_bits = uint_bits_nodes(typed, source_hash)
         except ValueError as error:
             raise GeneratorError(f"{typed.key}: {error}") from error
     if struct_frontier_profile is not None:
@@ -7201,6 +7205,8 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             raise GeneratorError(
                 f"{location(value)}: unsupported typed type {typ.display()}")
         if typ.display() == "mat4":
+            if authorized_view is not None and any(value is item for item in authorized_view.objects):
+                return
             nodes = (() if authorized_glitch_proof is None
                      else authorized_glitch_proof.consumed_objects)
             if any(value is item for item in nodes):
@@ -7903,6 +7909,8 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             visited_testpattern_array_constructors.append(declaration.initializer)
         reject_type(declaration.type, declaration)
         if (declaration.type.kind == "matrix"
+                and not (authorized_view is not None
+                         and declaration is authorized_view.objects[0])
                 and not (declaration.symbol.storage == "uniform"
                          and typed.key in SOURCE_GLOBAL_LITERAL_INT_KEYS)
                 and declaration.symbol.id not in admitted_globals):
@@ -8007,6 +8015,13 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 f"{typed.key}: authenticated varying-uv admission "
                 "visitation mismatch")
     def expression(value, context: str = "rvalue") -> None:
+        if authorized_newton_pin and any(value is node for node in authorized_newton_pin):
+            if context != "rvalue":
+                raise GeneratorError(f"{location(value)}: Newton pin requires a value")
+            visited_newton_pin.append(value)
+            for child in value.children:
+                expression(child)
+            return
         if local_vec4_proof is not None and any(value is node for node in local_vec4_proof.indexes):
             for child in value.children:
                 expression(child)
@@ -8490,7 +8505,10 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 glitch_products = (() if authorized_glitch_proof is None else
                                    (*authorized_glitch_proof.matrix_products,
                                     *authorized_glitch_proof.vector_products))
-                if any(value is item for item in glitch_products):
+                if authorized_view is not None and value is authorized_view.product:
+                    if (left_type, right_type, value.type.display()) != ("mat4", "vec4", "vec4"):
+                        raise GeneratorError(f"{location(value)}: malformed view matrix product")
+                elif any(value is item for item in glitch_products):
                     if (value.operator != "*"
                             or (left_type, right_type,
                                 value.type.display()) not in {
@@ -8652,10 +8670,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                         f"{location(value)}: unsupported builtin {value.callee}")
                 visited_curl_nodes.append(value)
             elif value.callee == "tan":
-                if value is not authorized_landscape_tan:
-                    raise GeneratorError(
-                        f"{location(value)}: unsupported builtin tan")
-                visited_landscape_tan.append(value)
+                raise GeneratorError(f"{location(value)}: unsupported builtin tan")
             elif value.callee == "floatBitsToUint":
                 # Admitted only for candidate-owned nodes authenticated by
                 # the exact Caustic or Scanline Error identity profile. It
@@ -9042,16 +9057,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                         f"{typed.key}: authenticated cross site visited twice")
                 visited_cross_sites.append(value)
             elif value.callee == "uintBitsToFloat":
-                # Admitted only for the exact nodes authenticated by
-                # dla-bit-ingress-admission-v1 (agent's bit-cast closure) and
-                # the landscape profile's pinned binary32-constant sites, by
-                # object identity. Like round/tanh/floatBitsToUint, these
-                # never enter the frozen 44-entry capability vocabulary.
-                landscape_site = any(value is item
-                                     for item in authorized_landscape_uint_bits)
-                if not (landscape_site
-                        or any(value is item
-                               for item in authorized_dla_bit_ingress_sites)):
+                if not any(value is item for item in authorized_dla_bit_ingress_sites):
                     raise GeneratorError(
                         f"{location(value)}: unsupported builtin {value.callee}")
                 if (len(value.children) != 1
@@ -9059,16 +9065,10 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                         or value.children[0].type.display() != "uint"):
                     raise GeneratorError(
                         f"{location(value)}: malformed authenticated DLA bit-ingress site")
-                if landscape_site:
-                    if any(value is item for item in visited_landscape_uint_bits):
-                        raise GeneratorError(
-                            f"{typed.key}: authenticated DLA bit-ingress site visited twice")
-                    visited_landscape_uint_bits.append(value)
-                else:
-                    if any(value is item for item in visited_dla_bit_ingress_sites):
-                        raise GeneratorError(
-                            f"{typed.key}: authenticated DLA bit-ingress site visited twice")
-                    visited_dla_bit_ingress_sites.append(value)
+                if any(value is item for item in visited_dla_bit_ingress_sites):
+                    raise GeneratorError(
+                        f"{typed.key}: authenticated DLA bit-ingress site visited twice")
+                visited_dla_bit_ingress_sites.append(value)
             elif value.callee == "degrees" and typed.key in {"filter/hatch:hatch", "filter/strokes:stkSmear"}:
                 from tools.glslcpp.frontend.hatch_degrees_profile import authenticate
                 try:
@@ -9136,6 +9136,8 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             else:
                 raise GeneratorError(f"{location(value)}: unsupported unary operator {value.operator}")
         elif value.kind == "index":
+            landscape_index_valid = any(
+                value is item for item in authorized_landscape_indexes)
             runtime_color_index_valid = (
                 authorized_runtime_color_hash is not None
                 and any(value is item for item
@@ -9159,7 +9161,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             if (len(value.children) != 2
                     or (value.children[0].kind != "id"
                         and not color_lab_index_valid and not dither_index_valid
-                        and not runtime_color_index_valid)):
+                        and not runtime_color_index_valid and not landscape_index_valid)):
                 raise GeneratorError(f"{location(value)}: unsupported typed expression index")
             base, index = value.children
             historic_index_valid = (
@@ -9306,8 +9308,6 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 and isinstance(index.literal_value, int))
             newton_root_index_valid = any(
                 value is item for item in authorized_newton_root_indexes)
-            landscape_index_valid = any(
-                value is item for item in authorized_landscape_indexes)
             if color_lab_index_valid:
                 pass
             elif runtime_color_index_valid:
@@ -9375,12 +9375,10 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             elif newton_root_index_valid:
                 visited_newton_root_indexes.append(value)
             elif landscape_index_valid:
-                if (context not in {"lvalue", "rvalue"}
-                        or base.type.display() not in {"vec3", "ivec3"}
-                        or index.kind != "id"
-                        or index.symbol_id not in {175, 183}):
+                if context not in {"lvalue", "rvalue"} or (
+                        index.kind == "literal" and context != "rvalue"):
                     raise GeneratorError(
-                        f"{location(value)}: malformed bounded axis index")
+                        f"{location(value)}: malformed bounded axis or view index")
             elif (authorized_stipple is not None
                     and value is authorized_stipple.table_index):
                 # fbm's one `M[k]` read of the function-local const table.
@@ -9514,7 +9512,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                     used.add("uint-vector-bitwise")
             used.add("assign")
         if value.kind == "index":
-            if color_lab_index_valid:
+            if color_lab_index_valid or (landscape_index_valid and index.kind == "literal"):
                 expression(value.children[0])
             expression(value.children[1])
         elif value.kind == "assign":
@@ -9866,6 +9864,9 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                        for value in authorized_out_inout_calls)):
             raise GeneratorError(
                 f"{typed.key}: authenticated out/inout call visitation mismatch")
+    if (len(visited_newton_pin) != len(authorized_newton_pin)
+            or any(a is not b for a, b in zip(visited_newton_pin, authorized_newton_pin))):
+        raise GeneratorError(f"{typed.key}: authenticated Newton pin traversal mismatch")
     if authorized_newton_root_indexes:
         if tuple(visited_newton_root_indexes) != authorized_newton_root_indexes:
             raise GeneratorError(
@@ -9956,11 +9957,6 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     if (authorized_dla_bit_ingress_sites
             and tuple(visited_dla_bit_ingress_sites)
             != authorized_dla_bit_ingress_sites):
-        raise GeneratorError(
-            f"{typed.key}: authenticated DLA bit-ingress traversal mismatch")
-    if (authorized_landscape_uint_bits
-            and tuple(visited_landscape_uint_bits)
-            != authorized_landscape_uint_bits):
         raise GeneratorError(
             f"{typed.key}: authenticated DLA bit-ingress traversal mismatch")
     if (authorized_points_float_bits_ingresses
@@ -10341,10 +10337,6 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
             raise GeneratorError(
                 f"{typed.key}: authenticated const-global nine-table "
                 "read traversal mismatch")
-    if authorized_landscape_tan is not None and (
-            len(visited_landscape_tan) != 1
-            or visited_landscape_tan[0] is not authorized_landscape_tan):
-        raise GeneratorError(f"{typed.key}: authenticated tangent traversal mismatch")
     missing = sorted(used - set(capabilities))
     if missing: raise GeneratorError(f"{typed.key}: missing capabilities {', '.join(missing)}")
 

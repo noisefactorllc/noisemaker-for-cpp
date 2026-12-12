@@ -15,15 +15,8 @@
 // implementation each, reused by every C++ adapter file, so no two ports of
 // the same JS function can silently drift apart from each other.
 //
-// Every function here operates in plain IEEE double precision, exactly like
-// its JS source: none of `fract`/`texelFetchAgent`/`scatterPointPixel`/
-// `computeClipCenter` ever calls `Math.fround` (grep-verified against
-// points-deposit.js) -- so nothing here narrows to float32 either, except
-// where reading directly from a `Surface`'s already-float32 storage
-// (`texel_fetch_agent`, which is exactly `data[offset]` in JS: a read, not a
-// round-tripping store).
-//
-// Transcendentals (`Math.cos`/`Math.sin`/`Math.tan` in `computeClipCenter`)
+// The adapter does the arithmetic in double with the renderer's float32
+// view globals. Transcendentals (Math.cos and Math.sin in computeClipCenter)
 // go through `noisemaker::fdlibm` (V8-exact), never `std::` -- see
 // noisemaker/fdlibm.hpp.
 
@@ -104,26 +97,12 @@ inline constexpr double kGoldenRatioConjugate = 0.618033988749895;
                                                               std::int64_t dest_width,
                                                               std::int64_t dest_height) noexcept;
 
-// The `uniforms` fields `computeClipCenter` reads, pre-resolved by the
-// caller (adapters differ in which of these a pass actually binds; e.g.
-// `posZ` is JS `uniforms.posZ ?? 0` -- the CALLER applies that fallback via
-// `get_number_or` below before populating this struct, not this function).
+// The renderer passes rotation in radians and translation in world units.
 struct ClipCenterUniforms {
   double view_mode = 0.0;
-  double rotate_x = 0.0;
-  double rotate_y = 0.0;
-  double rotate_z = 0.0;
-  double pos_x = 0.0;
-  double pos_y = 0.0;
-  double pos_z = 0.0;
-  double view_scale = 0.0;
-  // Only read when the resolved viewMode == 2 (perspective). Unlike
-  // `pos_z`, JS reads `uniforms.fieldOfView` with NO `?? default` -- the
-  // CALLER must pass NaN (not 0) here when the pass leaves it unbound, to
-  // mirror `Math.max(undefined, 10)` coercing to NaN. Do not default this
-  // field to 0.0 anywhere upstream (a real, caught divergence -- see
-  // points_render.cpp's and points_billboard_render.cpp's own comments).
-  double field_of_view = 0.0;
+  glsl::DVec3 rotation{};
+  glsl::DVec3 translation{};
+  double zoom = 1.0;
 };
 
 struct ClipCenter {
@@ -134,12 +113,8 @@ struct ClipCenter {
   double projected_scale = 0.0;
 };
 
-// `computeClipCenter(x, y, z, uniforms, destWidth, destHeight)`
-// (points-deposit.js:108-170): shared clip-space CENTER computation, byte-
-// identical between `render/pointsRender/glsl/deposit.vert` and `render/
-// pointsBillboardRender/glsl/deposit.vert`. Returns `std::nullopt` exactly
-// when the JS reference returns `null` (perspective view, at-or-behind the
-// near plane).
+// Shared normalized center before imageToClip. Perspective culls points at
+// and behind the depth cutoff.
 [[nodiscard]] std::optional<ClipCenter> compute_clip_center(double x, double y, double z,
                                                              const ClipCenterUniforms& uniforms,
                                                              std::int64_t dest_width,

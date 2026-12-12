@@ -640,22 +640,22 @@ TEST(graph_heightmap_terrain_keeps_top_down_frame_proportions_and_colors) {
   // UV colors and their orientation as well as the transparent margins.
   struct Case {
     std::size_t width, height;
-    int camera_z;
+    int translation_z;
     std::array<std::size_t,4> bounds;
     std::string_view rgba;
   };
   const Case cases[] = {
-    {128,128,-40,{20,107,20,107},"9ee2baa98364b62c424366280d4ec679c45fe336d2435909f354d45b79a69ad4"},
-    {256,128,-40,{84,171,42,85},"8af4d304770d49e3f104b2aee213b28edc0b6dcff6edd8c050020e155de2a5b5"},
-    {128,256,-120,{42,85,84,171},"81ab4ce8a8529ad1fec64e65989856c504791ae75f500fe0f3c29098c80ddb56"},
+    {128,128,2,{20,107,20,107},"9ee2baa98364b62c424366280d4ec679c45fe336d2435909f354d45b79a69ad4"},
+    {256,128,2,{84,171,42,85},"8af4d304770d49e3f104b2aee213b28edc0b6dcff6edd8c050020e155de2a5b5"},
+    {128,256,0,{42,85,84,171},"81ab4ce8a8529ad1fec64e65989856c504791ae75f500fe0f3c29098c80ddb56"},
   };
   Renderer renderer;
   for (const auto& c : cases) {
     const auto source = "search synth, synth3d, render\n"
         "heightmap3d(heightTex: solid(color: #ffffff), tex: testPattern(pattern: uvMap), "
-        "volumeSize: x16, heightScale: 1).renderLandscape3d(viewMode: perspective, rotateX: 1.5708, posZ: " +
-        std::to_string(c.camera_z) +
-        ", bgAlpha: 0, ambient: 1, diffuseIntensity: 0, specularIntensity: 0).write(o0)\nrender(o0)";
+        "volumeSize: x16, heightScale: 1).renderLandscape3d(viewMode: perspective, rotation: vec3(90.0002, 0, 0), "
+        "translation: vec3(0, 0, " + std::to_string(c.translation_z) +
+        "), zoom: 0.8, bgAlpha: 0, ambient: 1, diffuseIntensity: 0, specularIntensity: 0).write(o0)\nrender(o0)";
     const auto bytes = renderer.render(renderer.compile(source),options(c.width,c.height,0,1)).to_rgba8();
     std::array<std::size_t,4> bounds{c.width,0,c.height,0};
     for (std::size_t y=0; y<c.height; ++y) {

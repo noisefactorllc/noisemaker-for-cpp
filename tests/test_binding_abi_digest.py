@@ -110,10 +110,17 @@ class BindingAbiDigestTest(unittest.TestCase):
         entries = re.findall(r'^\s*\{"([^"]+)",((?:\s*"[^"]*",)+)\s*&', block, re.MULTILINE)
         # Whole-pass Mesh has no fragment binder; its independent route
         # descriptor carries the same five ABI anchors in a separate header.
+        rolling, marker, archive = MESH_CONTRACT.read_text(encoding="utf-8").partition("namespace v1_5_46 {")
+        self.assertTrue(marker)
+        frozen = [line for line in archive.splitlines(keepends=True)
+                  if line.startswith("inline const graph::FactoryRouteDescriptor route{")]
+        self.assertEqual(1, len(frozen))
+        self.assertEqual("2618d5d5613dc6fb83174651dbdc193f3a1ab8f02e43904f08ac8035aa4e9d78",
+                         hashlib.sha256(frozen[0].encode()).hexdigest())
         whole_pass_entries = re.findall(
             r'^inline const graph::FactoryRouteDescriptor route\{"([^"]+)",'
             r'((?:\s*"[^"]*",)+)\s*nullptr\};$',
-            MESH_CONTRACT.read_text(encoding="utf-8"), re.MULTILINE)
+            rolling, re.MULTILINE)
         self.assertEqual([key for key, _ in whole_pass_entries], ["render/meshRender:render"])
         self.assertEqual({key for key, _ in whole_pass_entries},
                          {key for key, row in rows.items()

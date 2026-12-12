@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "noisemaker/fdlibm.hpp"
+#include "../default_view.hpp"
 
 namespace noisemaker::scatter::points_deposit {
 
@@ -65,7 +66,7 @@ std::optional<ClipCenter> compute_clip_center(double x, double y, double z, cons
                                                std::int64_t dest_width, std::int64_t dest_height) noexcept {
   const std::int32_t view_mode = to_int32_or_zero(uniforms.view_mode);
   if (view_mode == 0) {
-    return ClipCenter{x * 2.0 - 1.0, y * 2.0 - 1.0, 80.0, 0.0, 1.0};
+    return ClipCenter{x * 2.0 - 1.0, y * 2.0 - 1.0, 0.0, 0.0, 1.0};
   }
 
   const bool is_2d_system =
@@ -79,47 +80,44 @@ std::optional<ClipCenter> compute_clip_center(double x, double y, double z, cons
     pz = 0.0;
   }
 
-  const double cos_x = fdlibm::cos(uniforms.rotate_x);
-  const double sin_x = fdlibm::sin(uniforms.rotate_x);
+  px /= 40.0;
+  py /= 40.0;
+  pz /= 40.0;
+  const double cos_x = fdlibm::cos(uniforms.rotation[0]);
+  const double sin_x = fdlibm::sin(uniforms.rotation[0]);
   const double x1 = px;
   const double y1 = py * cos_x - pz * sin_x;
   const double z1 = py * sin_x + pz * cos_x;
 
-  const double cos_y = fdlibm::cos(uniforms.rotate_y);
-  const double sin_y = fdlibm::sin(uniforms.rotate_y);
+  const double cos_y = fdlibm::cos(uniforms.rotation[1]);
+  const double sin_y = fdlibm::sin(uniforms.rotation[1]);
   const double x2 = x1 * cos_y + z1 * sin_y;
   const double y2 = y1;
   const double z2 = -x1 * sin_y + z1 * cos_y;
 
-  const double cos_z = fdlibm::cos(uniforms.rotate_z);
-  const double sin_z = fdlibm::sin(uniforms.rotate_z);
-  double fx = x2 * cos_z - y2 * sin_z;
-  double fy = x2 * sin_z + y2 * cos_z;
-  const double fz = z2 + uniforms.pos_z;
-
-  fx += uniforms.pos_x;
-  fy += uniforms.pos_y;
-
-  const double camera_depth = 80.0 - fz;
-  const double camera_distance = std::sqrt(fx * fx + fy * fy + camera_depth * camera_depth);
+  const double cos_z = fdlibm::cos(uniforms.rotation[2]);
+  const double sin_z = fdlibm::sin(uniforms.rotation[2]);
+  const double vx = x2 * cos_z - y2 * sin_z + uniforms.translation[0];
+  const double vy = x2 * sin_z + y2 * cos_z + uniforms.translation[1];
+  const double vz = z2 + uniforms.translation[2] - default_view::eye_z;
+  const double camera_depth = -vz;
+  const double camera_distance = std::sqrt(vx * vx + vy * vy + vz * vz);
+  const double aspect = static_cast<float>(static_cast<double>(dest_width) / static_cast<double>(dest_height));
   double projected_scale = 1.0;
-  double clip_x;
-  double clip_y;
+  double ndc_x;
+  double ndc_y;
   if (view_mode == 2) {
-    if (camera_depth <= 0.1) return std::nullopt;
-    const double focal_length = 1.0 / fdlibm::tan(js_min(js_max(uniforms.field_of_view, 10.0), 150.0) * 0.00872664626);
-    clip_x = ((fx * focal_length * uniforms.view_scale) / camera_depth) *
-             (static_cast<double>(dest_height) / static_cast<double>(dest_width));
-    clip_y = (fy * focal_length * uniforms.view_scale) / camera_depth;
-    projected_scale = (80.0 * focal_length * uniforms.view_scale) / (1.732050808 * camera_depth);
-  } else if (is_2d_system) {
-    clip_x = fx * 3.5 * uniforms.view_scale;
-    clip_y = fy * 3.5 * uniforms.view_scale;
+    if (camera_depth <= 0.0025) return std::nullopt;
+    ndc_x = vx / (camera_depth * default_view::view_tan * aspect);
+    ndc_y = vy / (camera_depth * default_view::view_tan);
+    projected_scale = (2.0 * uniforms.zoom) / (default_view::view_tan * 1.732050808 * camera_depth);
   } else {
-    clip_x = (fx / 40.0) * uniforms.view_scale;
-    clip_y = (fy / 40.0) * uniforms.view_scale;
+    const double view_x = is_2d_system ? vx * 140.0 : vx;
+    const double view_y = is_2d_system ? vy * 140.0 : vy;
+    ndc_x = (2.0 * view_x) / (default_view::ortho_height * aspect);
+    ndc_y = (2.0 * view_y) / default_view::ortho_height;
   }
-  return ClipCenter{clip_x, clip_y, camera_depth, camera_distance, projected_scale};
+  return ClipCenter{ndc_x * uniforms.zoom, ndc_y * uniforms.zoom, camera_depth, camera_distance, projected_scale};
 }
 
 double get_number_or(const glsl::Bindings& bindings, std::string_view name, double fallback) {

@@ -61,13 +61,13 @@ from tools.glslcpp.frontend.semantic import analyze_program
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "src/effects/generated/backend_compatibility.json"
-UPSTREAM_REVISION = "0c96a71abdf2808309865741390d8dec71b87ba4"
-UPSTREAM_TREE = "6d0414db69ef06de823e1270a53da764850b0036"
-SOURCE_LOCK_SHA256 = "498eed221eadeeeb8712af2027f90f0c793062d1caa7bd9c8b77eb26572b2a8f"
+UPSTREAM_REVISION = "15e79dca902a194f26ce4fd2f2fc78da602f5c1b"
+UPSTREAM_TREE = "153e17305ed7596acd7e464d3602f0d6620b495c"
+SOURCE_LOCK_SHA256 = "e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db"
 CPU_PACKAGE_SHA256 = "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807"
 CPU_LOCK_SHA256 = "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d"
-UPSTREAM_PACKAGE_SHA256 = "f4f3631825c68351c5b47d6e71f94da7cea030e7e1b84cdcd4306ba82b6466e5"
-UPSTREAM_LOCK_SHA256 = "b7aa419cfd1b161e86cd6eb5708f02d959aa354e4c511463ec9a57da9a9d39cb"
+UPSTREAM_PACKAGE_SHA256 = "8bf0d97ca7976949faef2e8eefd7c42319489959aa27aa8b66e088d57d50cfff"
+UPSTREAM_LOCK_SHA256 = "4388ab96735b6819775d16ad05a91367e262b53faff8a7f6a1378e2a0a119a31"
 CORPUS_REVISION = check_corpus.REVISION
 SCATTER_KEY = "filter/wormhole:deposit"
 # Particle-family deposit programs executed through registered C++ scatter
@@ -122,25 +122,23 @@ _SCATTER_CONTRACTS: dict[str, dict[str, Any]] = {
         "count": "input", "input_texture": "xyzTex",
         "samplers": ["xyzTex", "rgbaTex"], "output_route": "global_points_trail",
         "output_routes": ["global_points_trail"],
-        "uniforms": ["density", "viewMode", "rotateX", "rotateY", "rotateZ",
-                     "posX", "posY", "posZ", "viewScale", "fieldOfView"],
+        "uniforms": ["density", "viewMode", "rotation", "translation", "zoom"],
         "source_sha256": "340def672386279e0407bb56630bd37b78e6bdacd348d942737dfc268de6b72f",
         "pass_count": 3,
-        "pass_sha256": "5cdf6352144300d9d8b2d2904867d98f2bbb21b32e6b5b508ef105424032807e",
+        "pass_sha256": "84a9baab9c15dc91a540e72d496c94ee3d95dd4850b9f0a071efc10ee45a3160",
     },
     "render/pointsBillboardRender:deposit": {
         "adapter": "noisemaker::scatter::points_billboard_render::adapter",
         "draw_mode": "billboards", "count": "input", "input_texture": "xyzTex",
         "samplers": ["xyzTex", "rgbaTex", "orderTex", "spriteTex", "spriteMeanTex"],
         "output_route": "defocus", "output_routes": ["defocus", "global_billboard_trail"],
-        "uniforms": ["density", "viewMode", "rotateX", "rotateY", "rotateZ",
-                     "posX", "posY", "posZ", "viewScale", "fieldOfView",
+        "uniforms": ["density", "viewMode", "rotation", "translation", "zoom",
                      "shapeMode", "blendMode", "blurLayer", "depositOpacity", "seed",
                      "sizeVariation", "rotationVar", "pointSize", "sizeDistance",
                      "brightnessDistance", "aperture", "focalDistance"],
         "source_sha256": "c6981a708d7d9771eacd8e945c4d18b9f811795a4203fb91618b105719221ff1",
         "pass_count": 8,
-        "pass_sha256": "84cf4bc42a8f15d306181fb4fd6d22ef497aa9b851244d5eaefe46b216c0c13b",
+        "pass_sha256": "5bd620d5ba27145a7890f8b93f36d3e1f62e29cf36726c57aa0a2901e17cd1c3",
     },
 }
 for _key, _contract in _SCATTER_CONTRACTS.items():
@@ -149,11 +147,22 @@ for _key, _contract in _SCATTER_CONTRACTS.items():
     _contract["destination_mutation"] = "in_place_accumulate"
     _contract["blend"] = True
     _contract["dimensionality"] = "image"
-    _contract["uniforms"] = [{"name": name, "cpp_type": "double", "source": "effect_parameter"}
-                             for name in _contract["uniforms"]]
+    _contract["uniforms"] = [
+        {"name": name, "cpp_type": "glsl::DVec3" if name in {"rotation", "translation"} else "double",
+         "source": "effect_parameter"}
+        for name in _contract["uniforms"]
+    ]
+VIEW_UNIFORMS = {
+    "render/renderLandscape3d:landscape": {
+        "viewMatrix": "mat4", "viewPosition": "vec3", "viewTanHalfFov": "float", "viewOrthoHeight": "float",
+    },
+    "render/pointsBillboardRender:depthKeys": {"viewMatrix": "mat4"},
+}
+VIEW_NAMES = frozenset(name for program in VIEW_UNIFORMS.values() for name in program)
 RESERVED_RUNTIME = frozenset({
     "resolution", "fullResolution", "invFullResolution", "aspectInv",
     "renderScale", "tileOffset", "time",
+    *VIEW_NAMES,
     "frame", "seed", "deltaTime", "audioWaveform", "audioSpectrum", "midiClockCount",
 })
 # These uniforms are supplied by the canonical CPU binding layer rather than
@@ -269,7 +278,7 @@ CLASSIC_NOISEDECK_DOUBLE_PALETTE_CARRIERS = frozenset(
 # widen.
 DOUBLE_VECTOR_UNIFORM_EXCLUDED_NAMES = frozenset({
     "size", "motion", "resolution", "fullResolution", "invFullResolution",
-    "tileOffset",
+    "tileOffset", "viewPosition",
 })
 # `synth/solid:solid`'s `color` is an ordinary effect-parameter vec3
 # uniform, but this port's frozen, hand-written
@@ -643,6 +652,8 @@ def _canonical_token_hash(source: str) -> str:
 _FROUNDED_SCALAR_UNIFORMS = frozenset({
     ("time", "reserved_runtime_state"),
     ("renderScale", "reserved_runtime_state"),
+    ("viewTanHalfFov", "reserved_runtime_state"),
+    ("viewOrthoHeight", "reserved_runtime_state"),
     ("seed", "effect_parameter"),
     ("aspect", "pass_derived"),
     ("centerLoX", "pass_derived"),
@@ -666,6 +677,9 @@ _LEGACY_FACTORY_FLOAT_UNIFORMS = frozenset({
 
 def _cpp_type(display: str, name: str | None = None, source: str | None = None,
              program_key: str | None = None) -> str:
+    if (display == "mat4" and name == "viewMatrix" and source == "reserved_runtime_state"
+            and program_key in VIEW_UNIFORMS):
+        return "glsl::Mat4"
     if (display == "mat3" and name == "cubeBasis"
             and source == "effect_parameter"
             and program_key in DOUBLE_CUBEMAP_BASIS_SOURCES):
@@ -878,6 +892,10 @@ def _binding_abi(effect: dict[str, Any], current_pass: dict[str, Any], typed_rec
             source = None
             source_name = mapped
         program_key = typed_record.get("program_key")
+        if name in VIEW_NAMES or source_name in VIEW_NAMES or typ == "mat4":
+            if (VIEW_UNIFORMS.get(program_key, {}).get(name) != typ or source_name != name
+                    or source != "reserved_runtime_state"):
+                raise CompatibilityError(f"{program_key}: invalid default view binding {name}")
         if (program_key == "synth3d/noise3d:precompute" and name == "seed"
                 and typed_record.get("source_sha256") !=
                 "60ce97d188bf78bc84176c063943f29c25371e4325f13cedbb4eec889c905727"):
@@ -1836,6 +1854,8 @@ def validate_document(document: dict[str, Any], *, expected_source_hashes: dict[
         registered = _SCATTER_CONTRACTS[key]
         if "pass_sha256" not in registered:
             continue
+        if item.get("uniforms") != registered["uniforms"]:
+            raise CompatibilityError(f"{key}: scatter pose uniform contract differs from authority")
         effect = metadata["effects"].get(key.split(":", 1)[0])
         if not isinstance(effect, dict):
             raise CompatibilityError(f"{key}: scatter effect metadata missing")

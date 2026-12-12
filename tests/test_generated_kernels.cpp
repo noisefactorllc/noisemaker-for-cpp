@@ -28,6 +28,7 @@
 #include <variant>
 #include <vector>
 
+#include "noisemaker/effects/legacy_edition.hpp"
 #include "noisemaker/effects/median.hpp"
 #include "noisemaker/effects/remap.hpp"
 #include "noisemaker/generated/catalog.hpp"
@@ -50,6 +51,7 @@
 #include "oracles/lightleak192_expected.inc"
 #include "oracles/mandelbrot_expected.inc"
 #include "oracles/newton_expected.inc"
+#include "oracles/newton_current_expected.inc"
 #include "oracles/noise_expected.inc"
 #include "oracles/osd_expected.inc"
 #include "oracles/historic_palette_expected.inc"
@@ -24800,7 +24802,17 @@ void newton_native_integration_require_comparer_self_tests() {
 void newton_native_integration_require_parity() {
   REQUIRE(newton_oracle::kProgramKey == "synth/newton:newton");
   REQUIRE(newton_oracle::kCases.size() == 8U);
-  for (const auto& fixture : newton_oracle::kCases) {
+  const auto legacy = noisemaker::effects::resolve_bundled_legacy_edition("1.5.46");
+  REQUIRE(legacy.has_value());
+  const auto route = std::find_if(legacy->routes.begin(), legacy->routes.end(),
+                                  [](const auto& entry) { return entry.key == newton_oracle::kProgramKey; });
+  REQUIRE(route != legacy->routes.end());
+  REQUIRE(route->bind != nullptr);
+  REQUIRE(newton_current_oracle::kCases.size() == newton_oracle::kCases.size());
+  for (std::size_t index = 0; index < newton_oracle::kCases.size(); ++index) {
+    const auto& fixture = newton_oracle::kCases[index];
+    const auto& current = newton_current_oracle::kCases[index];
+    REQUIRE(current.name == fixture.name);
     const std::size_t lanes = newton_checked_lane_count(fixture.width, fixture.height);
     REQUIRE(fixture.input.size() == lanes);
     REQUIRE(fixture.expected.size() == lanes);
@@ -24830,8 +24842,12 @@ void newton_native_integration_require_parity() {
     const auto public_output = noisemaker::run_pass(public_kernel, fixture.width, fixture.height);
     const auto direct_output = noisemaker::run_pass(direct_kernel, fixture.width, fixture.height);
     const auto repeat_output = noisemaker::run_pass(repeat_kernel, fixture.width, fixture.height);
+    const auto archived = route->bind(newton_bindings(fixture.bindings));
+    newton_require_exact(noisemaker::run_pass(archived, fixture.width, fixture.height),
+                         NewtonExpectedSurface{fixture.width, fixture.height, fixture.expected, fixture.rgba8},
+                         std::string(fixture.name) + " legacy");
     const NewtonExpectedSurface expected{fixture.width, fixture.height,
-                                         fixture.expected, fixture.rgba8};
+                                         current.expected, current.rgba8};
     newton_require_exact(public_output, expected, std::string(fixture.name) + " public");
     newton_require_exact(direct_output, expected, std::string(fixture.name) + " direct");
     newton_require_exact(repeat_output, expected, std::string(fixture.name) + " repeat");

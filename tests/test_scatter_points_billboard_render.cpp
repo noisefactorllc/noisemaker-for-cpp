@@ -54,7 +54,7 @@ noisemaker::scatter::points_billboard_render::Uniforms base_uniforms() {
   noisemaker::scatter::points_billboard_render::Uniforms u;
   u.density = 100;
   u.view_mode = 0;
-  u.view_scale = 1;
+  u.zoom = 1;
   u.shape_mode = 0;
   u.blend_mode = 0;
   u.deposit_opacity = 100;
@@ -124,12 +124,9 @@ TEST(scatter_points_billboard_render_via_registry_matches_js_oracle_premultiplie
   const auto uniforms = base_uniforms();
   bindings.set_uniform("density", uniforms.density);
   bindings.set_uniform("viewMode", uniforms.view_mode);
-  bindings.set_uniform("rotateX", uniforms.rotate_x);
-  bindings.set_uniform("rotateY", uniforms.rotate_y);
-  bindings.set_uniform("rotateZ", uniforms.rotate_z);
-  bindings.set_uniform("posX", uniforms.pos_x);
-  bindings.set_uniform("posY", uniforms.pos_y);
-  bindings.set_uniform("viewScale", uniforms.view_scale);
+  bindings.set_uniform("rotation", uniforms.rotation);
+  bindings.set_uniform("translation", uniforms.translation);
+  bindings.set_uniform("zoom", uniforms.zoom);
   bindings.set_uniform("shapeMode", uniforms.shape_mode);
   bindings.set_uniform("blendMode", uniforms.blend_mode);
   bindings.set_uniform("depositOpacity", uniforms.deposit_opacity);

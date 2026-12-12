@@ -9,9 +9,10 @@ import unittest
 from tools.glslcpp.check_corpus import REVISION as CORPUS_REVISION
 from tools.glslcpp import corpus_ratchet
 from tools.glslcpp.frontend import parse_program
+from tools.glslcpp.frontend.dynamic_define_hoist import HoistError, transform_source
 from tools.glslcpp.frontend.landscape_volume_profile import (
     KEY, RAW_SHA256, authenticate, axis_indexes, borrowed_samplers,
-    perspective_call, relational_nodes, tangent_node)
+    DEPTH_KEYS, DEPTH_RAW_SHA256, view_matrix, view_call, relational_nodes)
 from tools.glslcpp.frontend.runtime_loop_bound_profile import apply_runtime_loop_bound
 from tools.glslcpp.frontend.semantic import analyze_program
 from tools.glslcpp.frontend.struct_frontier_profile import (
@@ -35,8 +36,10 @@ def source_and_effect():
 
 
 def typed_program(raw):
-    typed = analyze_program(parse_program(
-        raw.decode(), KEY, {"FILTERING": "int", "VIEW_MODE": "int"}), KEY)
+    parsed = parse_program(transform_source(raw.decode(), KEY), KEY,
+                           {"FILTERING": "int", "VIEW_MODE": "int"})
+    parsed["raw_source"] = raw.decode()
+    typed = analyze_program(parsed, KEY)
     return apply_runtime_loop_bound(typed, RAW_SHA256, "runtime-loop-bound-v1")
 
 
@@ -49,19 +52,42 @@ class LandscapeVolumeProfileTests(unittest.TestCase):
         self.assertEqual((contract.seed.maximum, contract.uniform_maximum), (256, 256))
         self.assertEqual((typed.counted_loop_proof.loop_count,
                           typed.counted_loop_proof.unproved_loop_count,
-                          typed.counted_loop_proof.entrypoint_charge), (6, 0, 9990))
+                          typed.counted_loop_proof.entrypoint_charge), (5, 0, 9990))
         structs = authenticate_struct_frontier(typed, RAW_SHA256, LANDSCAPE_PROFILE)
         self.assertEqual((len(structs.structs), len(structs.locals),
-                          len(structs.members), len(structs.constructors)), (2, 4, 12, 5))
+                          len(structs.members), len(structs.constructors)), (2, 3, 7, 5))
         relations = relational_nodes(typed, RAW_SHA256)
         self.assertEqual((len(relations.reductions), len(relations.relationals),
-                          len(relations.declarations), len(relations.swizzles)), (5, 7, 2, 10))
+                          len(relations.declarations), len(relations.swizzles)), (4, 5, 1, 8))
         self.assertEqual((len(axis_indexes(typed, RAW_SHA256)),
                           len(borrowed_samplers(typed, RAW_SHA256).parameters),
-                          len(borrowed_samplers(typed, RAW_SHA256).uses)), (19, 3, 10))
-        self.assertEqual(tangent_node(typed, RAW_SHA256).callee, "tan")
-        self.assertEqual(perspective_call(typed, RAW_SHA256).callee, "renderPerspective")
+                          len(borrowed_samplers(typed, RAW_SHA256).uses)), (37, 3, 10))
+        matrix = view_matrix(typed, RAW_SHA256)
+        self.assertIsNone(matrix.product)
+        self.assertEqual(len(matrix.objects), 11)
+        self.assertEqual(view_call(typed, RAW_SHA256).callee, "renderView")
+        self.assertEqual(typed.source.count("vec3 viewRay;"), 1)
+        self.assertEqual(typed.source.count("vec3 worldOrigin;"), 1)
+        self.assertEqual(typed.raw_source, raw.decode())
         self.assertIsNone(corpus_ratchet.probe_program(KEY, raw, effect))
+
+    def test_billboard_view_product_requires_the_authentic_matrix_and_tree(self):
+        raw = (CORPUS / "sources/render/pointsBillboardRender/depthKeys.glsl").read_text()
+        parsed = parse_program(transform_source(raw, DEPTH_KEYS), DEPTH_KEYS, {"VIEW_MODE": "int"})
+        parsed["raw_source"] = raw
+        typed = analyze_program(parsed, DEPTH_KEYS)
+        matrix = view_matrix(typed, DEPTH_RAW_SHA256)
+        self.assertIs(matrix.product.children[0], matrix.objects[-1])
+        self.assertEqual(matrix.product.operator, "*")
+        self.assertEqual(matrix.product.children[1].type.display(), "vec4")
+        for candidate, source_hash in (
+            (typed, RAW_SHA256),
+            (dataclasses.replace(typed, raw_source=raw + "\n"), DEPTH_RAW_SHA256),
+            (dataclasses.replace(typed, declarations=typed.declarations[:-1]), DEPTH_RAW_SHA256),
+            (dataclasses.replace(typed, functions=()), DEPTH_RAW_SHA256),
+        ):
+            with self.subTest(source_hash=source_hash), self.assertRaises(ValueError):
+                view_matrix(candidate, source_hash)
 
     def test_source_tree_variant_and_metadata_mutations_fail_closed(self):
         raw, effect = source_and_effect()
@@ -82,8 +108,9 @@ class LandscapeVolumeProfileTests(unittest.TestCase):
         self.assertEqual(result["stage"], "corpus.parameter_uniform")
         mutated = raw.replace(b"volumeSize * 4", b"volumeSize * 5")
         self.assertNotEqual(mutated, raw)
-        changed = analyze_program(parse_program(
-            mutated.decode(), KEY, {"FILTERING": "int", "VIEW_MODE": "int"}), KEY)
+        with self.assertRaises(HoistError):
+            transform_source(mutated.decode(), KEY)
+        changed = dataclasses.replace(typed, raw_source=mutated.decode())
         with self.assertRaises(ValueError):
             authenticate(changed, hashlib.sha256(mutated).hexdigest())
 

@@ -84,6 +84,48 @@ class UnboundSamplerCompatibilityTests(unittest.TestCase):
         self.assertEqual("requiredTex", samplers[0]["resource"])
 
 
+class ViewCompatibilityTests(unittest.TestCase):
+    def test_view_uniforms_require_the_declared_program_and_carrier(self):
+        landscape = "render/renderLandscape3d:landscape"
+        depth = "render/pointsBillboardRender:depthKeys"
+
+        def binding(key, name, typ, params=None):
+            typed = {"program_key": key, "typed_abi": {
+                "uniforms": [{"name": name, "type": typ}], "samplers": []}}
+            _, uniforms, _ = generator._binding_abi({"params": params or {}}, {}, typed)
+            return uniforms[0]
+
+        for key in (landscape, depth):
+            row = binding(key, "viewMatrix", "mat4")
+            self.assertEqual((row["source"], row["cpp_type"]), ("reserved_runtime_state", "glsl::Mat4"))
+        for name, typ, carrier in (("viewPosition", "vec3", "glsl::Vec3"),
+                                   ("viewTanHalfFov", "float", "float"),
+                                   ("viewOrthoHeight", "float", "float")):
+            self.assertEqual(binding(landscape, name, typ)["cpp_type"], carrier)
+            with self.assertRaises(generator.CompatibilityError):
+                binding(depth, name, typ)
+        with self.assertRaises(generator.CompatibilityError):
+            binding("fixture/unrelated:pass", "viewMatrix", "mat4")
+        with self.assertRaises(generator.CompatibilityError):
+            binding(depth, "viewMatrix", "mat3")
+        with self.assertRaises(generator.CompatibilityError):
+            binding(landscape, "viewPosition", "vec3", {"viewPosition": {"type": "vec3"}})
+
+    def test_point_pose_bindings_reject_narrowed_or_missing_vectors(self):
+        for key in ("render/pointsRender:deposit", "render/pointsBillboardRender:deposit"):
+            for name in ("rotation", "translation"):
+                document = json.loads((ROOT / "src/effects/generated/backend_compatibility.json").read_bytes())
+                row = next(item for item in document["scatter_contracts"] if item["program_key"] == key)
+                pose = next(item for item in row["uniforms"] if item["name"] == name)
+                self.assertEqual(pose["cpp_type"], "glsl::DVec3")
+                if name == "rotation":
+                    pose["cpp_type"] = "double"
+                else:
+                    row["uniforms"].remove(pose)
+                with self.assertRaisesRegex(generator.CompatibilityError, "scatter pose"):
+                    generator.validate_document(document)
+
+
 class BackendCompatibilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -120,8 +162,8 @@ class BackendCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual("filter/wormhole:deposit", document["scatter"]["program_key"])
         self.assertEqual(CORPUS_REVISION, document["authority"]["upstream_revision"])
-        self.assertEqual("6d0414db69ef06de823e1270a53da764850b0036", document["authority"]["upstream_tree"])
-        self.assertEqual("498eed221eadeeeb8712af2027f90f0c793062d1caa7bd9c8b77eb26572b2a8f", document["authority"]["source_lock_sha256"])
+        self.assertEqual("153e17305ed7596acd7e464d3602f0d6620b495c", document["authority"]["upstream_tree"])
+        self.assertEqual("e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db", document["authority"]["source_lock_sha256"])
         self.assertEqual(corpus_census.vendored_count(), document["counts"]["raw_exact"])
         self.assertEqual(0, document["counts"]["semantic_exact"])
         self.assertEqual([], document["counts"]["incompatible_keys"])

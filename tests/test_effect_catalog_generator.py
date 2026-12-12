@@ -166,7 +166,7 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
             self.assertEqual(16, provenance["counts"]["scatter_passes"])
             self.assertEqual(210, provenance["counts"]["executable_definitions"])
             self.assertEqual(0, provenance["counts"]["incomplete_definitions"])
-            self.assertEqual("9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1", provenance["normalized_record_stream_sha256"])
+            self.assertEqual("261bfca06b3489d0f79944c0ac3786ac349e075c20700cc75287f2b0b4e2d857", provenance["normalized_record_stream_sha256"])
             self.assertIn("generated_payload_sha256", provenance)
             payload_hash = provenance["generated_payload_sha256"]
             marker = f'c.provenance.generated_payload_sha256 = "{payload_hash}";'.encode()

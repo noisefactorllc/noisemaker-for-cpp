@@ -31,7 +31,7 @@ step pin compatibility sha in consumers
 new=$(shasum -a 256 src/effects/generated/backend_compatibility.json | cut -d' ' -f1)
 old=$(grep -oE 'COMPATIBILITY_SHA256 = "[0-9a-f]{64}"' tools/dsl/generate_effect_catalog.py | grep -oE '[0-9a-f]{64}')
 if [ "$old" != "$new" ]; then
-  for f in tools/dsl/generate_effect_catalog.py tools/dsl/generate_executable_corpus.mjs tools/dsl/js_frontend_oracle.mjs src/effects/registry.cpp; do
+  for f in tools/dsl/generate_effect_catalog.py tools/dsl/generate_executable_corpus.mjs tools/dsl/js_frontend_oracle.mjs; do
     sed -i '' "s/$old/$new/g" "$f"
   done
 fi

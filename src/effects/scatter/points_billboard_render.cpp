@@ -10,6 +10,7 @@
 #include <string>
 
 #include "noisemaker/effects/scatter/points_deposit_support.hpp"
+#include "../default_view.hpp"
 #include "noisemaker/fdlibm.hpp"
 #include "noisemaker/numeric.hpp"
 #include "noisemaker/sampler.hpp"
@@ -211,17 +212,9 @@ std::size_t adapter(const glsl::Bindings& bindings, const ScatterPass& pass, Sur
   Uniforms uniforms;
   uniforms.density = bindings.get_number("density");
   uniforms.view_mode = bindings.get_number("viewMode");
-  uniforms.rotate_x = bindings.get_number("rotateX");
-  uniforms.rotate_y = bindings.get_number("rotateY");
-  uniforms.rotate_z = bindings.get_number("rotateZ");
-  uniforms.pos_x = bindings.get_number("posX");
-  uniforms.pos_y = bindings.get_number("posY");
-  uniforms.pos_z = pd::get_number_or(bindings, "posZ", 0.0);
-  uniforms.view_scale = bindings.get_number("viewScale");
-  // Same non-`??` fieldOfView read as points_render.cpp -- see that file's
-  // comment. An absent binding must mirror JS `undefined` (-> NaN through
-  // Math.max), not a `0.0` default.
-  uniforms.field_of_view = pd::get_number_or(bindings, "fieldOfView", std::numeric_limits<double>::quiet_NaN());
+  uniforms.rotation = bindings.get_or<glsl::DVec3>("rotation", {});
+  uniforms.translation = bindings.get_or<glsl::DVec3>("translation", {});
+  uniforms.zoom = points_deposit::get_number_or(bindings, "zoom", 1.0);
   uniforms.shape_mode = bindings.get_number("shapeMode");
   uniforms.blend_mode = bindings.get_number("blendMode");
   uniforms.blur_layer = pd::get_number_or(bindings, "blurLayer", 0.0);
@@ -233,7 +226,7 @@ std::size_t adapter(const glsl::Bindings& bindings, const ScatterPass& pass, Sur
   uniforms.size_distance = pd::get_number_or(bindings, "sizeDistance", 0.0);
   uniforms.brightness_distance = pd::get_number_or(bindings, "brightnessDistance", 0.0);
   uniforms.aperture = pd::get_number_or(bindings, "aperture", 0.0);
-  uniforms.focal_distance = pd::get_number_or(bindings, "focalDistance", 80.0);
+  uniforms.focal_distance = pd::get_number_or(bindings, "focalDistance", 2.0);
 
   return run_deposit(xyz_tex, rgba_tex, order_tex, sprite_tex, sprite_mean_tex, uniforms, pass, destination);
 }
@@ -309,11 +302,9 @@ std::size_t run_deposit(const Surface& xyz_tex, const Surface& rgba_tex, const S
   const double aperture = uniforms.aperture;
   const double focal_distance = uniforms.focal_distance;
 
-  const pd::ClipCenterUniforms clip_uniforms{
-      uniforms.view_mode, uniforms.rotate_x, uniforms.rotate_y, uniforms.rotate_z,
-      uniforms.pos_x,     uniforms.pos_y,    uniforms.pos_z,    uniforms.view_scale,
-      uniforms.field_of_view,
-  };
+  const default_view::Projection projection(dest_width_d / dest_height_d);
+  const double scale_x = view_mode == 0 ? 1.0 : projection.x * projection.aspect * default_view::view_tan;
+  const double scale_y = view_mode == 0 ? 1.0 : projection.y * default_view::view_tan;
 
   std::size_t pixels = 0;
 
@@ -344,10 +335,10 @@ std::size_t run_deposit(const Surface& xyz_tex, const Surface& rgba_tex, const S
 
     const Rgba agent_color_f = pd::texel_fetch_agent(rgba_tex, sx, sy);
     const auto clip = pd::compute_clip_center(static_cast<double>(pos[0]), static_cast<double>(pos[1]),
-                                               static_cast<double>(pos[2]), clip_uniforms, dest_width, dest_height);
+                                               static_cast<double>(pos[2]), uniforms, dest_width, dest_height);
     if (!clip.has_value()) continue;
-    const double clip_center_x = clip->clip_x;
-    const double clip_center_y = clip->clip_y;
+    const double clip_center_x = clip->clip_x * scale_x;
+    const double clip_center_y = clip->clip_y * scale_y;
     const double camera_depth = clip->camera_depth;
     const double camera_distance = clip->camera_distance;
     const double projected_scale = clip->projected_scale;
@@ -361,7 +352,7 @@ std::size_t run_deposit(const Surface& xyz_tex, const Surface& rgba_tex, const S
       if (size_distance > 0.0) size_fade = 1.0 - smoothstep_js(0.0, size_distance, camera_distance);
       if (brightness_distance > 0.0) brightness_fade = 1.0 - smoothstep_js(0.0, brightness_distance, camera_distance);
       blur_pixels = pd::js_min(
-          32.0, (aperture * std::fabs(camera_depth - focal_distance)) / pd::js_max(std::fabs(camera_depth), 0.1));
+          32.0, (aperture * std::fabs(camera_depth - focal_distance)) / pd::js_max(std::fabs(camera_depth), 0.0025));
     }
     const double base_size = point_size * size_multiplier * projected_scale;
     const double blur_radius = blur_pixels / pd::js_max(base_size, 0.001);
@@ -389,8 +380,8 @@ std::size_t run_deposit(const Surface& xyz_tex, const Surface& rgba_tex, const S
     const double sin_r = fdlibm::sin(rotation);
 
     const double half_size = final_size * 0.5;
-    const double size_clip_x = half_size * (2.0 / dest_width_d);
-    const double size_clip_y = half_size * (2.0 / dest_height_d);
+    const double size_clip_x = half_size * (2.0 / dest_width_d) * scale_x;
+    const double size_clip_y = half_size * (2.0 / dest_height_d) * scale_y;
     const double uv_scale = 0.5 + blur_padding + support_radius;
 
     double min_pxf = std::numeric_limits<double>::infinity();

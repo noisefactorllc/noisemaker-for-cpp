@@ -29,9 +29,11 @@ if (compilerMode) {
   process.exit(0)
 }
 const EXPECTED_MODULE_SHA256 = new Map([
-  ['src/dsl/parser.js', '7e05488a91bafe5e206c14de9dd373c51468d2f0111db2db2dcf60a5b1b96b45'],
-  ['src/dsl/tokenize.js', '3f19bfa80cb7fb87302d4025c671597e2f7d42384f941690b2e35fe23fa18a2c'],
-  ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b']
+  ['src/dsl/draws.js', '83eb78a4b6c87af3d19cd92e9e4ce436891bb90f3932c15df3e307293b3351b9'],
+  ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b'],
+  ['src/dsl/parser.js', '6ebb8e744a32aae1f573c4a8b3a80a2779c17bd4101949bdf66d96f057e78198'],
+  ['src/dsl/random.js', '3088230c020232a6028cabef5a689553de962ed55d009e2c24bab8f4569688e1'],
+  ['src/dsl/tokenize.js', 'd534ee57371f5df98041b5d1129c270fbb9553585bd75930800e5fa294ebc9b3']
 ])
 if (!cpuRoot || !fixturesPath || !path.isAbsolute(cpuRoot)) usage('explicit absolute --cpu-root is required')
 const requestedRoot = path.resolve(cpuRoot)
@@ -75,6 +77,7 @@ authenticateModule(tokenizePath, 'src/dsl/tokenize.js')
 const parserPath = path.join(realRoot, 'src', 'dsl', 'parser.js')
 if (!fs.existsSync(parserPath)) usage(`validated CPU root lacks ${path.relative(realRoot, parserPath)} (sha256-authenticated closure required)`)
 authenticateModule(parserPath, 'src/dsl/parser.js')
+for (const key of EXPECTED_MODULE_SHA256.keys()) authenticateModule(path.join(realRoot, key), key)
 const fixtures = JSON.parse(fs.readFileSync(fixturesPath, 'utf8'))
 if (!Array.isArray(fixtures)) usage('fixtures must be an array')
 const { parseDsl } = await import(pathToFileURL(parserPath).href)
@@ -191,20 +194,43 @@ else process.stdout.write(text)
 async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath }) {
   function fail(message) { console.error(`js_frontend_oracle: ${message}`); process.exit(2) }
   const FIXTURE_SHA256 = 'cd742778b2e6ced6f55e58d63919671636fed2cf976d1e5c1d8dd9ab30a67e67'
-  const EXPECTED_STREAM_SHA256 = 'f90237d20429bd8058875423721f499cc57f2840ef58643c5a7199ebd37489ac'
+  const EXPECTED_STREAM_SHA256 = 'e26f7aa1e9465379dfc8ea7d966b5f427700e70631f807ed4f463119dcda15fc'
   if (!cpuRoot || (!fixturesPath && !args.includes('--list')) || !path.isAbsolute(cpuRoot)) fail('explicit absolute --cpu-root is required')
   const root = path.resolve(cpuRoot)
   if (!fs.existsSync(root) || !fs.lstatSync(root).isDirectory()) fail('CPU root is not a directory')
   if (fs.realpathSync(root) !== root || fs.lstatSync(root).isSymbolicLink()) fail('CPU root must be a real path, not a symlink')
   const expected = new Map([
-    ['src/dsl/compiler.js', 'a2ea6f27bfd7b6356e52765886396686080249f2aff6a2a12bf2c2e6829dd681'],
+    ['src/dsl/compiler.js', 'c39b2c5ea2423ddbb951f3938cce253d35b49b223f8262d88fe7db8ae6337a75'],
+    ['src/dsl/discrete-int.js', 'da4a84858e1b0e57f5a763154bdb08a76da75eab971b1a3e0a43bb373a733792'],
+    ['src/dsl/draws.js', '83eb78a4b6c87af3d19cd92e9e4ce436891bb90f3932c15df3e307293b3351b9'],
     ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b'],
-    ['src/dsl/parser.js', '7e05488a91bafe5e206c14de9dd373c51468d2f0111db2db2dcf60a5b1b96b45'],
-    ['src/dsl/tokenize.js', '3f19bfa80cb7fb87302d4025c671597e2f7d42384f941690b2e35fe23fa18a2c'],
-    ['src/effects/definition.js', 'a254eb4c4e452462d00bea1e13b79938f299004959a3eda5924498a74b557e7e'],
-    ['src/runtime/automation.js', '7ec5b11a269eae6899a2e2d78a4687d87e82b0e623a8b150d0fa7d8feb09065f'],
+    ['src/dsl/migration-entries.js', '9ff1ff50223ccef66f7b29889503ebdd19110dd6ef1402431ffc733d3c65d85c'],
+    ['src/dsl/parser.js', '6ebb8e744a32aae1f573c4a8b3a80a2779c17bd4101949bdf66d96f057e78198'],
+    ['src/dsl/random.js', '3088230c020232a6028cabef5a689553de962ed55d009e2c24bab8f4569688e1'],
+    ['src/dsl/shaders-pragma.js', '02f3b564567181d6f5736002be19ab1bc1f403fb759ea7741d4bfa9648595070'],
+    ['src/dsl/tokenize.js', 'd534ee57371f5df98041b5d1129c270fbb9553585bd75930800e5fa294ebc9b3'],
+    ['src/effects/adapters/bit-effects-core.js', '8b3771a91d8be31a240e4f2884f3dcff3c1eef25e08203104cc82dff163872da'],
+    ['src/effects/adapters/crt.js', 'c37f70e15b6481b2f870761bf103529cd45cf6e5e714a0a6fd731dbe90c1c73f'],
+    ['src/effects/adapters/f32-color.js', 'b0d2562969029701f44b049dbfa17fc7a13f97758c3750f05ad57a836269b046'],
+    ['src/effects/adapters/fractal.js', '73bb60668d98a142edcd535c146527945af445baa694595da2a19fe0a649e804'],
+    ['src/effects/adapters/julia.js', '0f9cc65f966a358bc4671399e8de49d144d0272a07ef2ae15a0bfb57048eadd5'],
+    ['src/effects/adapters/median.js', 'e82f18d820533993f74c3436addd8bb271a3ef0db8a53c6771ba4eb1e90b0583'],
+    ['src/effects/adapters/palette-core.js', '9a12fa90da9fee9b6063135003cd4959480d539109208f0cf7f17802872de107'],
+    ['src/effects/adapters/remap.js', '91fd829ba2ad68fabab4124f5464994fc267daa097af4f3dd5a7e20f075f9e79'],
+    ['src/effects/adapters/snow.js', '9acaa9c8a612e3b58e5935646bc37540146a52cda6c947cc67d5443d468f041c'],
+    ['src/effects/definition.js', 'adf7a38dfa82b5ea1569e7e40b7792c8a6a278e17d1a6917f52a55a47ae63afa'],
+    ['src/effects/generated/upstream-snapshot.js', '2a39ffbf2917279a8e62119d35e4d0c4794a38ac3a4ed32e36b6cc4b910b1852'],
+    ['src/effects/legacy-1x.js', '7644bcb19303e2d9bf24e87f19c400702172e564b732fe982d66140cdb0606e5'],
+    ['src/effects/legacy-1x/catalog.js', '7b66b4815a3658262b9ba3f181026faa67667810099c2949c77b59749a1323a7'],
+    ['src/effects/legacy-1x/editions.js', 'af8fb31564f893270da7926327aa453b9a1c37bc5d286b3ad48f9ac6adab5621'],
+    ['src/effects/legacy-1x/kernels.js', '29f31172dd59884de8f0830d079c8cf5a6164f06c87bc7655c1250d07d51000d'],
     ['src/effects/registry.js', '8b3eac7fd4df8699bf27995987eb534625adbce5fe7aa432649a83f278af9618'],
-    ['src/effects/generated/upstream-snapshot.js', '50927be219179aae9552f956e3d82d914f87bea059ff43cf62fd01f913f02b23']
+    ['src/runtime/automation.js', 'bd0419d810a141e74a80d6f20cb35fbc757e89459b73c6d5aba30c62453d4978'],
+    ['src/runtime/camera-contract.js', '39fa0cfb10a1802314582e48d545b76eff4a8416fdbd77c9bbbdad1606f63832'],
+    ['src/runtime/camera-math.js', '3fd840dbc7f8ed3fe07d3671121faa169fa3aead5cd85c77336a1107d5a76c35'],
+    ['src/runtime/element-state-keys.js', '639340a71b19345705113d16f5073f8aa8d6b11640cc97b3c47e5f361039997b'],
+    ['src/runtime/state-parameter.js', '8b0f90fff20449ecc455283159b5f29bcc40bed8922513fbd14a47810629f870'],
+    ['src/runtime/state-scope.js', '29739bf990990f362307d2562290017c6b69c39ab602d86bff97442e76b57bc2']
   ])
   const customExpected = new Map([...expected].filter(([key]) => !key.endsWith('upstream-snapshot.js')))
   const fixtureBytes = fs.readFileSync(fixturesPath)
@@ -220,7 +246,9 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
     if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) fail('CPU import closure escapes the CPU root')
     return relative.split(path.sep).join('/')
   }
+  const authenticated = new Set()
   function authenticate(file, key, hashes) {
+    if (authenticated.has(key)) return
     if (!hashes.has(key)) fail(`unexpected CPU import closure module: ${key}`)
     if (!fs.existsSync(file)) fail(`validated CPU root lacks ${key}`)
     const stat = fs.lstatSync(file)
@@ -229,6 +257,7 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
     if (keyOf(file) !== key) fail(`CPU import path mismatch: ${key}`)
     const bytes = fs.readFileSync(file)
     if (crypto.createHash('sha256').update(bytes).digest('hex') !== hashes.get(key)) fail(`CPU import authority sha256 mismatch: ${key}`)
+    authenticated.add(key)
     const imports = [...bytes.toString('utf8').matchAll(/\bimport\s+(?:[^'"\n]+\s+from\s+)?['"]([^'"]+)['"]/g)].map((match) => match[1])
     for (const specifier of imports) {
       // Relative imports only; keyOf() rejects any that leave the CPU root.
@@ -255,7 +284,7 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
   if (snapshot) {
     const compatibilityBytes = fs.readFileSync(compatibilityPath)
     const compatibilityHash = crypto.createHash('sha256').update(compatibilityBytes).digest('hex')
-    if (compatibilityHash !== 'fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4') fail('compatibility manifest sha256 mismatch')
+    if (compatibilityHash !== 'a9dad7c6a6e5d90f2ff4b3b646919915e88f1d2d269d31b70d5232c2568fcf60') fail('compatibility manifest sha256 mismatch')
     compatibility = JSON.parse(compatibilityBytes)
   }
   function customDefinitions() {
@@ -446,7 +475,13 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
     if (value.kind === 'read' || value.kind === 'write') { writer.token(value.kind); writeSurface(writer, surfaceValue(value.surface, value.surfaceLocation ?? value.loc)); writer.token(value.loc.sourceName); writer.size(value.loc.line); writer.size(value.loc.column); writer.size(value.loc.index); return }
     if (value.kind === 'write3d' || value.kind === 'read3d') { writer.token(value.kind); writer.token(value.volume); writer.token(value.geometry); writer.token(value.loc.sourceName); writer.size(value.loc.line); writer.size(value.loc.column); writer.size(value.loc.index); return }
     // A step without chain arguments keeps the original `effect` grammar.
-    writer.token(value.inlineChains ? 'effect+inline' : 'effect'); writer.token(value.effectId); writer.token(value.domain); writer.token(value.effectKind); writer.size(value.snapshotIndex); writer.size(value.params.length); value.params.forEach((item) => { writer.token(item.name); writePlanValue(writer, item.value) }); writer.size(value.explicitParams.length); value.explicitParams.forEach((item) => writer.token(item)); writer.size(value.passes.length); value.passes.forEach((item) => writeAdmission(writer, item)); if (value.inlineChains) { writer.size(value.inlineChains.length); value.inlineChains.forEach((item) => { writer.token(item.surface); writeChain(writer, item.chain) }) } const location = value.loc; writer.token(location.sourceName); writer.size(location.line); writer.size(location.column); writer.size(location.index)
+    writer.token(value.inlineChains ? 'effect+inline' : 'effect'); writer.token(value.effectId); writer.token(value.domain); writer.token(value.effectKind); writer.size(value.snapshotIndex); writer.size(value.params.length); value.params.forEach((item) => { writer.token(item.name); writePlanValue(writer, item.value) }); writer.size(value.explicitParams.length); value.explicitParams.forEach((item) => writer.token(item)); writer.size(value.passes.length); value.passes.forEach((item) => writeAdmission(writer, item)); if (value.inlineChains) { writer.size(value.inlineChains.length); value.inlineChains.forEach((item) => { writer.token(item.surface); writeChain(writer, item.chain) }) }
+    if (value.inlineStarter) {
+      writer.token('inlineStarter')
+      writer.size(value.authoredInputs.length)
+      value.authoredInputs.forEach((name) => writer.token(name))
+    }
+    const location = value.loc; writer.token(location.sourceName); writer.size(location.line); writer.size(location.column); writer.size(location.index)
   }
   function hashPlan(value, renderLocation) { const writer = new CanonicalWriter(); writer.size(value.search.length); value.search.forEach((item) => writer.token(item)); writer.size(value.effects.length); value.effects.forEach((item) => { writeDefinition(writer, item.definition); writer.size(item.admissions.length); item.admissions.forEach((admissionValue) => writeAdmission(writer, admissionValue)) }); writer.size(value.chains.length); value.chains.forEach((chain) => writeChain(writer, chain)); writeSurface(writer, surfaceValue(value.renderSurface, renderLocation)); writer.boolean(value.requireExecutable); writer.boolean(value.executable); writer.size(value.availability.length); value.availability.forEach((item) => writeAdmission(writer, item)); return crypto.createHash('sha256').update(writer.output()).digest('hex') }
 
@@ -613,6 +648,10 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         }
         const result = { kind: 'effect', ...metadata, effectId: step.definition.id, domain: step.definition.domain, effectKind: step.definition.kind, snapshotIndex, params, explicitParams: [...step.explicitParams], passes }
         if (inlineChains.length > 0) result.inlineChains = inlineChains
+        if (step.inlineStarter) {
+          result.inlineStarter = true
+          result.authoredInputs = [...(step.authoredInputs ?? [])]
+        }
         result.loc = loc(step.loc)
         return result
       })
@@ -625,7 +664,7 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         throw Object.assign(new Error(`${step.loc.sourceName}:${step.loc.line}:${step.loc.column}: Effect pass "${unavailable.programKey}" unavailable: ${unavailable.reasons.map((reason) => `${reason.code} (${reason.detail})`).join(': ')}`), { sourceName: step.loc.sourceName, line: step.loc.line, column: step.loc.column })
       }
       const provenance = fixture.registryMode === 'catalog_records'
-        ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: 'fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
+        ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: 'a9dad7c6a6e5d90f2ff4b3b646919915e88f1d2d269d31b70d5232c2568fcf60', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
         : { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'custom', schema: 'noisemaker-cpp.execution-plan.custom', backendSchema: '', corpusRevision: '', generatedPayloadSha256: '', normalizedRecordStreamSha256: 'custom', authorityLock: 'custom', cpuRevision: '', sourceLockSha256: '', cpuPackageSha256: '', cpuPackageLockSha256: '', cpuSourceLockSha256: '', upstreamRevision: '', upstreamTree: '', upstreamPackageSha256: '', upstreamPackageLockSha256: '', compatibilitySha256: 'custom', counts: { definitions: 0, passes: 0, referenceProgramKeys: 0, backendPrograms: 0, compatiblePrograms: 0, incompatiblePrograms: 0, missingPasses: 0, scatterPasses: 0, executableDefinitions: 0, incompleteDefinitions: 0 } }
       const plan = { schema: 'noisemaker-cpp.execution-plan.v1', search: [...compiled.search], effects: snapshots, chains, renderSurface: compiled.renderSurface, requireExecutable: !!fixture.options?.requireExecutable, executable, availability, provenance }
       const renderLocation = compiled.ast?.render?.loc ?? [...chains].reverse().flatMap((chain) => [...chain.steps].reverse()).find((step) => step.kind === 'write')?.surfaceLocation ?? null

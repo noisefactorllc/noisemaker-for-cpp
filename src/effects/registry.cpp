@@ -1,4 +1,5 @@
 #include "noisemaker/effects/registry.hpp"
+#include "default_view.hpp"
 #include "noisemaker/effects/legacy_edition.hpp"
 #include "noisemaker/effects/mesh_render_contract.hpp"
 
@@ -158,6 +159,14 @@ void required_binding_array(const Value& value, const std::string& context, bool
       const auto& cpp_type = required_field(item.object, "cpp_type", ValueKind::string, context).string;
       const auto& source = required_field(item.object, "source", ValueKind::string, context);
       const auto& source_name = required_field(item.object, "source_name", ValueKind::string, context).string;
+      if (name == "viewMatrix" || type.string == "mat4" || cpp_type == "glsl::Mat4") {
+        if ((context != "render/pointsBillboardRender:depthKeys.uniforms" &&
+             context != "render/renderLandscape3d:landscape.uniforms") ||
+            name != "viewMatrix" || type.string != "mat4" || cpp_type != "glsl::Mat4" ||
+            source.string != "reserved_runtime_state" || source_name != name)
+          throw std::invalid_argument("Malformed compatible compatibility row " + context + ": view matrix ABI");
+        continue;
+      }
       // Audio arrays are reserved bindings of these two authenticated programs,
       // not a general array type admitted for other uniform declarations.
       const bool audio_binding = name == "audioWaveform" || name == "audioSpectrum" ||
@@ -189,11 +198,12 @@ void required_binding_array(const Value& value, const std::string& context, bool
   }
 }
 
-void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351 = false) {
+void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351, bool is_v1_5_46) {
   const auto& raw = row.raw;
   const std::string context = row.program_key;
   if (context == mesh_contract::route.program_key) {
     const auto& expected_mesh_row = is_v1_0_351 ? legacy_1_0_351_mesh_contract_expected_row()
+                                  : is_v1_5_46 ? mesh_contract::v1_5_46::expected_row()
                                                 : mesh_contract::expected_row();
     if (!same_value(Value::object_value(raw), Value::object_value(expected_mesh_row)) ||
         row.canonical_factory != mesh_contract::route.canonical_factory ||
@@ -837,7 +847,10 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
     // A float parameter may declare inline choices (the `rotation` parameter
     // of the palette filters); a bare choice name resolves as for `int`.
     if (!parameter.choices.empty()) value = enum_value(parameter, std::move(value), name);
-    if (value.kind != PlanValue::Kind::number || !std::isfinite(value.number)) type_error(name, "must be a finite number");
+    if (!(allow_non_finite_number && value.kind == PlanValue::Kind::null_value) &&
+        (value.kind != PlanValue::Kind::number || (!allow_non_finite_number && !std::isfinite(value.number)))) {
+      type_error(name, "must be a finite number");
+    }
   } else if (parameter.type == "int") {
     if (!choices_for(parameter).empty()) value = enum_value(parameter, std::move(value), name);
     if (legacy_1x) {
@@ -1331,7 +1344,29 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
   const bool is_bundled_legacy = is_bundled_legacy_catalog(&catalog);
   if (!is_rolling_singleton && !is_bundled_legacy)
     throw std::invalid_argument("Production catalog requires the generated singleton");
+  if (is_rolling_singleton && (
+      provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
+      provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
+      provenance_.corpus_revision != "15e79dca902a194f26ce4fd2f2fc78da602f5c1b" ||
+      provenance_.generated_payload_sha256 != "8e89cb7f3d376525373e1cee1c7536fb616aaadd3206fa380a3e2f5265b0e209" ||
+      provenance_.normalized_record_stream_sha256 != "261bfca06b3489d0f79944c0ac3786ac349e075c20700cc75287f2b0b4e2d857" ||
+      provenance_.compatibility_sha256 != "a9dad7c6a6e5d90f2ff4b3b646919915e88f1d2d269d31b70d5232c2568fcf60" ||
+      provenance_.cpu_behavioral_lock != "82a9794330d7e60feeefa53049a218921a8b4151ae2d970687135cafb94f0669" ||
+      provenance_.cpu_behavioral_file_count != 118 ||
+      provenance_.cpu_revision != "82a9794330d7e60feeefa53049a218921a8b4151ae2d970687135cafb94f0669" ||
+      provenance_.source_lock_sha256 != "e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db" ||
+      provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
+      provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
+      provenance_.cpu_source_lock_sha256 != "3f403461ff28b5bebbf48a5cf1e29fc5986b66196b7ae6bafb14dbd813dcdfe4" ||
+      provenance_.upstream_revision != "15e79dca902a194f26ce4fd2f2fc78da602f5c1b" ||
+      provenance_.upstream_tree != "153e17305ed7596acd7e464d3602f0d6620b495c" ||
+      provenance_.upstream_package_sha256 != "8bf0d97ca7976949faef2e8eefd7c42319489959aa27aa8b66e088d57d50cfff" ||
+      provenance_.upstream_package_lock_sha256 != "4388ab96735b6819775d16ad05a91367e262b53faff8a7f6a1378e2a0a119a31" ||
+      provenance_.first_effect_id != "classicNoisedeck/bitEffects" ||
+      provenance_.last_effect_id != "synth3d/shape3d"))
+    throw std::invalid_argument("Production catalog provenance authentication failed");
   const bool matches_v1_5_46 =
+      is_bundled_legacy &&
       provenance_.schema == "noisemaker-cpp.effect-catalog-generator.v1" &&
       provenance_.backend_schema == "noisemaker-cpp.backend-compatibility.v1" &&
       provenance_.corpus_revision == "0c96a71abdf2808309865741390d8dec71b87ba4" &&
@@ -1372,7 +1407,7 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
       provenance_.upstream_package_lock_sha256 == "7bc2eaa3d228d4c69c6e0ef74e37efdd5f18b936297b42877d0efe0d9ae0b520" &&
       provenance_.first_effect_id == "classicNoisedeck/bitEffects" &&
       provenance_.last_effect_id == "synth3d/shape3d";
-  if (!matches_v1_5_46 && !matches_v1_0_351)
+  if (is_bundled_legacy && !matches_v1_5_46 && !matches_v1_0_351)
     throw std::invalid_argument("Production catalog provenance authentication failed");
   manifest_backed_ = true;
   definitions_.reserve(catalog.definitions.size());
@@ -1404,7 +1439,7 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
     for (std::size_t i = 0; i < definition->passes.size(); ++i) if (definition->passes[i].program == row.program) { pass_index = i; break; }
     if (pass_index == definition->passes.size()) throw std::invalid_argument("Canonical compatibility pass is not registered: " + row.program_key);
     if (row.status == "compatible") {
-      validate_compatible_raw(row, matches_v1_0_351);
+      validate_compatible_raw(row, matches_v1_0_351, matches_v1_5_46);
       const auto* raw_effect = field(row.raw, "effect_id");
       const auto* raw_program = field(row.raw, "program");
       const auto* raw_key = field(row.raw, "program_key");
@@ -1581,13 +1616,13 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
       std::any_of(scatter_->uniforms.begin(), scatter_->uniforms.end(), [](const auto& uniform) { return uniform.cpp_type != "double" || uniform.source != "effect_parameter" || uniform.name.empty(); }) ||
       scatter_->reasons != std::vector<std::pair<std::string, std::string>>{{"explicit_scatter_adapter", "filter/wormhole:deposit"}}))
     throw std::invalid_argument("Malformed scatter compatibility contract");
-  static const std::vector<std::tuple<const char*, const char*, const char*, const char*, const char*, const char*, size_t>> expected_contracts{
+  const std::vector<std::tuple<const char*, const char*, const char*, const char*, const char*, const char*, size_t>> expected_contracts{
       {"points/physarum:deposit", "noisemaker::scatter::physarum::adapter", "points", "xyzTex", "input", "global_physarum_pheromone", 1},
       {"points/dla:depositGrid", "noisemaker::scatter::dla::adapter", "points", "xyzTex", "input", "global_dla_grid", 1},
       {"points/lenia:deposit", "noisemaker::scatter::lenia::adapter", "points", "xyzTex", "input", "global_lenia_density", 1},
       {"filter3d/flow3d:deposit", "noisemaker::scatter::flow3d::adapter", "points", "stateTex1", "pass", "global_flow3d_trail", 2},
-      {"render/pointsRender:deposit", "noisemaker::scatter::points_render::adapter", "points", "xyzTex", "input", "global_points_trail", 10},
-      {"render/pointsBillboardRender:deposit", "noisemaker::scatter::points_billboard_render::adapter", "billboards", "xyzTex", "input", "defocus", 22},
+      {"render/pointsRender:deposit", "noisemaker::scatter::points_render::adapter", "points", "xyzTex", "input", "global_points_trail", is_bundled_legacy ? 10U : 5U},
+      {"render/pointsBillboardRender:deposit", "noisemaker::scatter::points_billboard_render::adapter", "billboards", "xyzTex", "input", "defocus", is_bundled_legacy ? 22U : 17U},
   };
   if (scatter_contracts_.size() != expected_contracts.size()) throw std::invalid_argument("Scatter contract cardinality drift");
   for (const auto& [key, adapter, draw_mode, input_texture, count, logical_route, uniform_count] : expected_contracts) {
@@ -1598,7 +1633,10 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
         contract->destination_mutation != "in_place_accumulate" || !contract->blend || contract->uniforms.size() != uniform_count ||
         contract->outputs.size() != 1 || contract->outputs[0].slot != 0 || contract->outputs[0].physical_name != "fragColor" ||
         contract->outputs[0].logical_route != logical_route || contract->outputs[0].cpp_type != "glsl::Vec4" ||
-        std::any_of(contract->uniforms.begin(), contract->uniforms.end(), [](const auto& uniform) { return uniform.cpp_type != "double" || uniform.source != "effect_parameter" || uniform.name.empty(); }) ||
+        std::any_of(contract->uniforms.begin(), contract->uniforms.end(), [&](const auto& uniform) {
+          return uniform.cpp_type != default_view::scatter_type(key, uniform.name) ||
+                 uniform.source != "effect_parameter" || uniform.name.empty();
+        }) ||
         contract->reasons != std::vector<std::pair<std::string, std::string>>{{"explicit_scatter_adapter", key}})
       throw std::invalid_argument("Malformed particle-family scatter contract: " + std::string(key));
   }

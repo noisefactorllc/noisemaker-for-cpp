@@ -1,15 +1,15 @@
 {
   "authority": {
-    "cpu_behavioral_file_count": 98,
-    "cpu_behavioral_lock": "7be4bc58110272c0e8bd35963640ce7441f33244ea91eac687115faa46a6fbce",
+    "cpu_behavioral_file_count": 118,
+    "cpu_behavioral_lock": "82a9794330d7e60feeefa53049a218921a8b4151ae2d970687135cafb94f0669",
     "cpu_package_lock_sha256": "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d",
     "cpu_package_sha256": "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807",
-    "cpu_source_lock_sha256": "a6405abf0a508d4b99c21ee122fda2ba16f42ad43dcdcb3ca433626a26b13d4a",
-    "source_lock_sha256": "498eed221eadeeeb8712af2027f90f0c793062d1caa7bd9c8b77eb26572b2a8f",
-    "upstream_package_lock_sha256": "b7aa419cfd1b161e86cd6eb5708f02d959aa354e4c511463ec9a57da9a9d39cb",
-    "upstream_package_sha256": "f4f3631825c68351c5b47d6e71f94da7cea030e7e1b84cdcd4306ba82b6466e5",
-    "upstream_revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
-    "upstream_tree": "6d0414db69ef06de823e1270a53da764850b0036"
+    "cpu_source_lock_sha256": "3f403461ff28b5bebbf48a5cf1e29fc5986b66196b7ae6bafb14dbd813dcdfe4",
+    "source_lock_sha256": "e02cbc8d5ec55a0ce0266d5f3e60251db55a3f777300da47f703ad0ed3db60db",
+    "upstream_package_lock_sha256": "4388ab96735b6819775d16ad05a91367e262b53faff8a7f6a1378e2a0a119a31",
+    "upstream_package_sha256": "8bf0d97ca7976949faef2e8eefd7c42319489959aa27aa8b66e088d57d50cfff",
+    "upstream_revision": "15e79dca902a194f26ce4fd2f2fc78da602f5c1b",
+    "upstream_tree": "153e17305ed7596acd7e464d3602f0d6620b495c"
   },
   "backend_counts": {
     "definitions": 210,
@@ -30,8 +30,8 @@
     "unique_fragment_keys": 301
   },
   "backend_schema": "noisemaker-cpp.backend-compatibility.v1",
-  "compatibility_sha256": "fe46247379418c04f7affad99b44128ec118f9a0a6d53cf35c803023b85f54e4",
-  "corpus_revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
+  "compatibility_sha256": "a9dad7c6a6e5d90f2ff4b3b646919915e88f1d2d269d31b70d5232c2568fcf60",
+  "corpus_revision": "15e79dca902a194f26ce4fd2f2fc78da602f5c1b",
   "counts": {
     "backend_programs": 308,
     "compatible_programs": 301,
@@ -45,8 +45,8 @@
     "scatter_passes": 16
   },
   "first_effect_id": "classicNoisedeck/bitEffects",
-  "generated_payload_sha256": "2cb41654c9635ace9546e4db13ae0979b338a8b1254e65f14f829ed77789d890",
+  "generated_payload_sha256": "8e89cb7f3d376525373e1cee1c7536fb616aaadd3206fa380a3e2f5265b0e209",
   "last_effect_id": "synth3d/shape3d",
-  "normalized_record_stream_sha256": "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1",
+  "normalized_record_stream_sha256": "261bfca06b3489d0f79944c0ac3786ac349e075c20700cc75287f2b0b4e2d857",
   "schema": "noisemaker-cpp.effect-catalog-generator.v1"
 }

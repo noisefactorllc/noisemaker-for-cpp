@@ -4974,14 +4974,14 @@ TEST(typed_landscape_matches_authority_volume_mrt) {
   }
   struct Case { std::int32_t view_mode, filtering; std::string_view frag, geo; };
   const std::array<Case, 4> cases = {{{
-      1, 0, "5d6961a93ce249291201d47b86a1a8090c249bd308375c7e69fb3918d74ceb1f",
-            "250f548d53f85f8ca473742edc5e68aee0fec02f0dfac02e7a2bdc240406fb46"},
-      {1, 1, "18b882bb672820dc647241b8ba33fb71351a6161b5d592a9f8893fa696560393",
-             "d8df301d4b356671703f2ce605deacfb632a9de0ea77569f17b958fc275c96c7"},
-      {2, 0, "8ff3e2231cd6d2772d24f8b9d569142ce3ec53d255c7ca7707956362b8740b3f",
-             "51d9fa7ea7db4ce3909162771662bed929d19bb4ab7542241d45f304baaea583"},
-      {2, 1, "68a0a39edb47917ad77640ef7a62a29b10c615cc6b874300ef49c069af44a79f",
-             "c7f9c2d016f22f57314a0b3a5cbdd3a03d255cee60a6fa4f1c103647efc26192"}}};
+      1, 0, "f4d14746914c78b4a10e77c86b7bcbe77929764a5c75f9d4765b1cab285d48ca",
+            "aad55b263656d83b74e0f19645907562d5093425b061a5c4e12dd2cea31fe2db"},
+      {1, 1, "659e9a5b5955c02981aacd80ad6952112397194e040cadc17a79eb26bf07975b",
+             "7b19c9ae5e94090f2b5ef91f761018a4e6ea0a514651675117349aac712f0d13"},
+      {2, 0, "689227774c43bba7addca46d7f4aedbe4a5f0f305acef1bfe787340537177d81",
+             "e056dad3798510dd3b6b286d623b2a6117e104b8c8d371eb9de8b9863d81b8df"},
+      {2, 1, "7232770c079bbc97330fd2df72a67fd613a3c2cf9ee860f92324998d46ef66f7",
+             "460e49a84f5e15d2d3708a1b865128ec60b8838497e7ad322066653eea970229"}}};
   for (const auto& item : cases) {
     noisemaker::glsl::Bindings bindings;
     bindings.set_uniform("FILTERING", item.filtering);
@@ -5004,14 +5004,14 @@ TEST(typed_landscape_matches_authority_volume_mrt) {
     bindings.set_uniform("bgColor", noisemaker::glsl::DVec3(
         noisemaker::f32(0.025), noisemaker::f32(0.045), noisemaker::f32(0.075)));
     bindings.set_uniform("bgAlpha", 1.0);
-    bindings.set_uniform("rotateX", 0.3);
-    bindings.set_uniform("rotateY", 0.2);
-    bindings.set_uniform("rotateZ", 0.1);
-    bindings.set_uniform("viewScale", 0.8);
-    bindings.set_uniform("posX", 0.0);
-    bindings.set_uniform("posY", 0.0);
-    bindings.set_uniform("posZ", 0.0);
-    bindings.set_uniform("fieldOfView", 60.0);
+    bindings.set_uniform("rotation", noisemaker::glsl::DVec3(0.3, 0.2, 0.1));
+    bindings.set_uniform("translation", noisemaker::glsl::DVec3{});
+    auto view = noisemaker::glsl::Mat4(1.0F);
+    view[3] = noisemaker::glsl::Vec4(-0.0F, -0.0F, -5.0F, 1.0F);
+    bindings.set_uniform("viewMatrix", view);
+    bindings.set_uniform("viewPosition", noisemaker::glsl::Vec3(0, 0, 5));
+    bindings.set_uniform("viewTanHalfFov", 0.5773502691896257F);
+    bindings.set_uniform("viewOrthoHeight", 2.0F);
     const auto outputs = noisemaker::run_mrt_pass(
         noisemaker::generated::bind_render_renderLandscape3d_landscape(bindings), width, height);
     REQUIRE(outputs.size() == 2U);

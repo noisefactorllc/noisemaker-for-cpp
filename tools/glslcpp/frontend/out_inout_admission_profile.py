@@ -1,58 +1,14 @@
 """Exact identity profiles for **``out`` parameter admission**.
 
-``synth/newton:newton`` is the first ``out``-parameter carrier of the
-struct-parity bucket (``docs/port-engineering/struct-parity/
-struct-design.md`` §0.5/§3.4/§4.2; every figure re-measured this session
-against the pinned corpus with this repo's own
-``parse_program``/``analyze_program`` -- measure, never transcribe). The
-program carries **two** functions with ``out`` parameters, four parameters
-in total::
+The Newton profile authenticates the output parameters and call sites of
+``df64_cmul`` and ``transformCoords_df64`` against the current typed tree.
+The frozen records below carry the source locations and symbol identities.
+Each output is a write-only whole vector assigned once by its owner.
+The corresponding argument is a plain local vector at a bare call in
+``main``, so the emitter must bind it by reference. Admitting a value copy
+would discard the result. This profile excludes ``inout`` parameters.
 
-     98|void df64_cmul(vec2 ar, vec2 ai, vec2 br, vec2 bi,
-     99|                out vec2 rr, out vec2 ri)
-    107|void transformCoords_df64(vec2 fragCoord, vec2 cX_df, vec2 cY_df,
-    108|    float z_zoom, float rot, out vec2 re_df, out vec2 im_df)
-
-(the spans above are the normalized-source locations the frozen records
-carry: ``df64_cmul`` 98:1-101:2 with ``rr`` at 98:52-98:63 and ``ri`` at
-98:65-98:76; ``transformCoords_df64`` 107:1-119:2 with ``re_df`` at
-108:38-108:52 and ``im_df`` at 108:54-108:68).
-
-The validator's first rejecting site for this mechanism is
-``98:52 unsupported parameter direction out`` (the design's §4.1 rung 1);
-the emitter, independently, has **no direction gate at all** -- an ``out``
-parameter that reached it would be emitted **by value with no gate**
-(compiles, runs, silently wrong). That silent-pass hazard is why this
-module exists as its own carrier with its own direction contract, and why
-the contract freezes the emission shape (``glsl::Vec2&`` reference) as
-*data the emitter must consume*, alongside the identity census.
-
-Frozen census (all measured):
-
-* **4 out parameters** -- the two above per function, ordinals 4/5 in
-  ``df64_cmul`` and 5/6 in ``transformCoords_df64``; every one ``vec2``,
-  every one ``out``.
-* **Zero ``inout`` parameters** -- newton has none; the frozen empty
-  census has no switch to loosen. (``filter/watercolor:wcSimplify``'s
-  ``inout vec3`` swap is a different carrier,
-  ``inout_vec3_swap_profile``; newton's row must not carry it.)
-* **Write-once-in-owner shape** -- each out parameter's *only* reference
-  in its owning function is the whole left-hand side of a plain ``=``
-  assign that is the sole expression of a top-level ``expr`` statement:
-  ``rr`` at 99:5, ``ri`` at 100:5, ``re_df`` at 117:5, ``im_df`` at
-  118:5. No reads, no compound operators, no partial targets.
-* **3 call sites**, every one in ``main``, every one a **bare void-call
-  statement** (the documented wcSimplify class): ``transformCoords_df64``
-  at 197:5-198:55 (7 args) and ``df64_cmul`` at 230:13-230:54 and
-  237:9-237:52 (6 args each). At every site the out arguments are the
-  **last two** arguments and are bare ``id`` nodes naming **plain local
-  vec2 variables** (``re_df``/``im_df``; ``tr``/``ti``; ``znr``/``zni``)
-  -- exactly the shape that lowers soundly to a C++ reference bound to
-  the caller's local.
-
-JavaScript authority (quote-verified this session against the frozen
-snapshot's ``canonicalFactory264``): the transpiler keeps the helpers
-value-returning and copies results into the caller's arrays --
+The CPU implementation writes into the caller's arrays.
 
 * body tail: ``df64_sub(df64_mul(ar, br), df64_mul(ai,
   bi)).reduce((res,el,i)=>(res[i] = el, res), rr);`` then
@@ -1372,74 +1328,74 @@ def _mechanism_census_holds(program: TypedProgram, lock: dict) -> bool:
 # --- frozen per-key records (all measured this session) ----------------------
 
 _OUT_PARAMETERS = (
-    OutParameterRecord(62, "df64_cmul", "98:1-101:2",
-                       48, "rr", "vec2", "out", 4,
-                       "98:52-98:63",
-                       "2eb649a97a3ce8dc01fa6d53d008096534e7a95baa9ffe71a6c5117f7ebe94f6"),
-    OutParameterRecord(62, "df64_cmul", "98:1-101:2",
-                       49, "ri", "vec2", "out", 5,
-                       "98:65-98:76",
-                       "f65105af7c0c2ff6fe40d266bf0ddaead3171a3a2a6cd8de30f895b9d56b8634"),
-    OutParameterRecord(73, "transformCoords_df64", "107:1-119:2",
-                       55, "re_df", "vec2", "out", 5,
-                       "108:38-108:52",
-                       "6dba9d714bc3c3561fe5b5c350ef7159b64de4e70e820f285b08935ccc460e89"),
-    OutParameterRecord(73, "transformCoords_df64", "107:1-119:2",
-                       56, "im_df", "vec2", "out", 6,
-                       "108:54-108:68",
-                       "4984a38a81750b607634f6815c5fdf90ca2642766f4c013f64069d9e6c747186"),
+    OutParameterRecord(63, "df64_cmul", "106:1-109:2",
+                       49, "rr", "vec2", "out", 4,
+                       "106:52-106:63",
+                       "04ccdbf1a2f20ee83cb6090fdcf02996703c0174ccfff586b20bcbc67a59b8d7"),
+    OutParameterRecord(63, "df64_cmul", "106:1-109:2",
+                       50, "ri", "vec2", "out", 5,
+                       "106:65-106:76",
+                       "0b411df3800defbc18df5aa91f8959f27c493fa837fff92f376a5b88c2d9f24c"),
+    OutParameterRecord(75, "transformCoords_df64", "115:1-127:2",
+                       56, "re_df", "vec2", "out", 5,
+                       "116:38-116:52",
+                       "af7cc210b0a891905acfd8c8857f1cb30dbf296c6caf22b5458fc8cef6fae46f"),
+    OutParameterRecord(75, "transformCoords_df64", "115:1-127:2",
+                       57, "im_df", "vec2", "out", 6,
+                       "116:54-116:68",
+                       "7a5b6a27834e1d7bd326e93a803179f81d6f497ce0d819365765e66333c83364"),
 )
 
 _OUT_STORES = (
-    OutStoreRecord(48, "99:5-99:7",
-                   "65b07a50ad0883e5a2a8ebce786fbbe140770ecf77b2edb179b89158b01a868c",
-                   "99:5-99:54",
-                   "ad032a7144eac5581f7eae8f97f8ead5a9d49bb56f0fa35a77621ed2cf2ed8ef",
-                   "=", 0, "expr", "99:5-99:55"),
-    OutStoreRecord(49, "100:5-100:7",
-                   "e7abc259bc24d2872c0858fe2e362443ab258c63aa20177683def444c4a321c9",
-                   "100:5-100:54",
-                   "4fc889461880c04b6584b73d581ef6225ca682670e0fd084ec0bfb2531aecdba",
-                   "=", 1, "expr", "100:5-100:55"),
-    OutStoreRecord(55, "117:5-117:10",
-                   "d5f4eae190f5028291bf3bad1cc23dd991e691930d081ca468980760ec5b78a2",
-                   "117:5-117:38",
-                   "e2b946d73995c97fdef80372e68bbdbd959fb7aa5c2984b267062cb07cb9bf85",
-                   "=", 8, "expr", "117:5-117:39"),
-    OutStoreRecord(56, "118:5-118:10",
-                   "206b26d8bf44c10e0ae0a3641fcf13eccb41c3500cc00ce97345a854a73e97ef",
-                   "118:5-118:38",
-                   "236d26b5e293e4baf3c38680091f73d24a8a7480579b95f8890f16c2113a109c",
-                   "=", 9, "expr", "118:5-118:39"),
+    OutStoreRecord(49, "107:5-107:7",
+                   "b359ef4f55c1a83d4c9aada3eb45ac16202d9d17810f5f0fe0f91a9869d43f8a",
+                   "107:5-107:54",
+                   "94b952f79b6213961b8e46f87fc982e4ed9b01a4d274281d4552e19e752ef067",
+                   "=", 0, "expr", "107:5-107:55"),
+    OutStoreRecord(50, "108:5-108:7",
+                   "6bc001e3ff6428952903d6ef77aae7ed82cb7c644a87713e1dd4d270f9b3b7d0",
+                   "108:5-108:54",
+                   "93b4492f34a2ffc82d6eb1a422b57f43a0f7b32cfd20e874cca7b94b4b7987b3",
+                   "=", 1, "expr", "108:5-108:55"),
+    OutStoreRecord(56, "125:5-125:10",
+                   "60925fe4c5917e745ff1790888fe32e438a96f64a57af297c53863d7ef65497a",
+                   "125:5-125:38",
+                   "4c20d246e21caea1360081af6c249a97890ce76dd06d29165f303b82d578b45c",
+                   "=", 8, "expr", "125:5-125:39"),
+    OutStoreRecord(57, "126:5-126:10",
+                   "982956c481415a925c02db6fa9a05c9b50afa3564b0ad1e6c0ceb86df4385237",
+                   "126:5-126:38",
+                   "f254649d0de7d448f01cae0c3a8cd4d36629b851744bebda0025c74096818a9b",
+                   "=", 9, "expr", "126:5-126:39"),
 )
 
 _OUT_CALLS = (
     OutCallSiteRecord(
-        "main", "transformCoords_df64", 73, "197:5-198:55",
-        "0b9bdcaf64c42b39838deac3163c845907f6dd0b0e3efa9f5b53b2d31fe5cb2a",
+        "main", "transformCoords_df64", 75, "205:5-206:55",
+        "657ce8dc1eb86b3d0b11ffdcaaa0e6023a26a607e1c70ae6a49ccb797cb0d865",
         7, (5, 6),
-        ((104, "re_df", "local", "vec2", "198:42-198:47"),
-         (105, "im_df", "local", "vec2", "198:49-198:54")),
-        "expr", "197:5-198:56",
-        "792505d1f2d9dec94e2a3c14fbaa09ecd8f2ada41e560ff1aa678c7dc6e57a6e",
+        ((106, "re_df", "local", "vec2", "206:42-206:47"),
+         (107, "im_df", "local", "vec2", "206:49-206:54")),
+        "expr", "205:5-206:56",
+        "e0831881117ca854bab9f012b5ed7a2ae151f577949b166c558fe8825ae82e88",
         "void", 15),
     OutCallSiteRecord(
-        "main", "df64_cmul", 62, "230:13-230:54",
-        "4fd77ca7ef31b7347ee540f3e022e357c46e6934d94110aba30e67d5a5f27140",
+        "main", "df64_cmul", 63, "238:13-238:54",
+        "706d02b6c611f449f93490bab20800ae830e2e581b977d396c3d13aa5a1cd276",
         6, (4, 5),
-        ((121, "tr", "local", "vec2", "230:47-230:49"),
-         (122, "ti", "local", "vec2", "230:51-230:53")),
-        "expr", "230:13-230:55",
-        "5ff3b4343c1055667e0a7ebfd1556fbf968777eba15590ba1eb0b1af0a7bf7fe",
+        ((123, "tr", "local", "vec2", "238:47-238:49"),
+         (124, "ti", "local", "vec2", "238:51-238:53")),
+        "expr", "238:13-238:55",
+        "d12f0a1b61aac6ad01643be2c70f721bbbc82575ab030f933645f41a8b785a7d",
         "void", 26),
     OutCallSiteRecord(
-        "main", "df64_cmul", 62, "237:9-237:52",
-        "6688cba4637b605c3be7bee80218208eb0d271c6d5ab617a6202588ec3aa2fa6",
+        "main", "df64_cmul", 63, "245:9-245:52",
+        "762b15c756a156ac49b4d9f9bfd82f933e526bb4ba03ef9af9e1ac77b23a1f0a",
         6, (4, 5),
-        ((123, "znr", "local", "vec2", "237:43-237:46"),
-         (124, "zni", "local", "vec2", "237:48-237:51")),
-        "expr", "237:9-237:53",
-        "0d2f0ddc43cd75510e3931f5f835773717fe0b5284df1d259345133828eab358",
+        ((125, "znr", "local", "vec2", "245:43-245:46"),
+         (126, "zni", "local", "vec2", "245:48-245:51")),
+        "expr", "245:9-245:53",
+        "ef3c28bafbecf9a290c617f9c923eca5ee1ea9fedcccb95d4c229509ce9a3083",
         "void", 26),
 )
 
@@ -2135,18 +2091,13 @@ _LOCKS = {
     NEWTON_KEY: {
         "profile": NEWTON_PROFILE,
         "source_path": NEWTON_SOURCE_PATH,
-        "raw_bytes": 10325,
-        "raw_sha256": ("603090e299ccb08fd4db4bf54a2aa6668ed81be9"
-                       "71a84a8b679c7f560e5c27ac"),
-        "normalized_bytes": 7747,
-        "normalized_sha256": ("c021c2f8c0e8df9b0fe92b97d24d532a5d3ccf"
-                              "e44c0e8a75bba4a11cabcc5af8"),
-        "functions_sha256": ("c81810c4b619c47bfbcb12cee741a8996f2827"
-                             "1dee6ff7185af445ac921770e0"),
-        "whole_sha256": ("c5bbd5f6e8d86e104ec2f19276c238d7455ca92c1"
-                         "2447a83665ae1c3aec91932"),
-        "interface_sha256": ("8b3eca5d9b6ab9805718d5de7073457480b765"
-                             "ca82c3acb09923fcead024f935"),
+        "raw_bytes": 10819,
+        "raw_sha256": ("24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd"),
+        "normalized_bytes": 7959,
+        "normalized_sha256": ("bce00bb87288dc8eb0e6fd807490b04dbac2b51ee5c43e350e979138fbdc9b11"),
+        "functions_sha256": ("8bfc5db761dd9e182ca8acf381ae0f6c619a3ca65ba9e6af278c3155c9236340"),
+        "whole_sha256": ("eaf2e61d6dde9150ee7140627fde09cd64272cbcfc3ed658d268bcb9a4f96e48"),
+        "interface_sha256": ("6a94d997744c4ccbf94795e8d9787c12c65ee6844efe42e3e960077ed6c005e2"),
         "defines": (),
         "declaration_count": 26,
         "declaration_inventory": (
@@ -2177,47 +2128,48 @@ _LOCKS = {
             (26, "TAU", "float", "const", False, True, "30:1-30:33"),
             (27, "PHI", "float", "const", False, True, "31:1-31:32"),
         ),
-        "function_count": 13,
+        "function_count": 14,
         "function_inventory": (
-            (61, "df64_add", "vec2",
-             ((34, "a", "vec2", "in"), (35, "b", "vec2", "in")),
-             "64:1-68:2"),
-            (62, "df64_cmul", "void",
-             ((44, "ar", "vec2", "in"), (45, "ai", "vec2", "in"),
-              (46, "br", "vec2", "in"), (47, "bi", "vec2", "in"),
-              (48, "rr", "vec2", "out"), (49, "ri", "vec2", "out")),
-             "98:1-101:2"),
-            (63, "df64_from", "vec2", ((42, "a", "float", "in"),),
-             "86:1-88:2"),
-            (64, "df64_mul", "vec2",
-             ((38, "a", "vec2", "in"), (39, "b", "vec2", "in")),
-             "74:1-78:2"),
-            (65, "df64_mul_f", "vec2",
-             ((40, "a", "vec2", "in"), (41, "b", "float", "in")),
-             "80:1-84:2"),
-            (66, "df64_quick_two_sum", "vec2",
-             ((28, "a", "float", "in"), (29, "b", "float", "in")),
-             "39:1-43:2"),
-            (67, "df64_sub", "vec2",
-             ((36, "a", "vec2", "in"), (37, "b", "vec2", "in")),
-             "70:1-72:2"),
-            (68, "df64_to_float", "float", ((43, "a", "vec2", "in"),),
-             "90:1-92:2"),
-            (69, "df64_two_prod", "vec2",
-             ((32, "a", "float", "in"), (33, "b", "float", "in")),
-             "52:1-62:2"),
-            (70, "df64_two_sum", "vec2",
-             ((30, "a", "float", "in"), (31, "b", "float", "in")),
-             "45:1-50:2"),
-            (71, "getPOI", "POIData", ((60, "idx", "int", "in"),),
-             "131:1-142:2"),
-            (72, "main", "void", (), "148:1-314:2"),
-            (73, "transformCoords_df64", "void",
-             ((50, "fragCoord", "vec2", "in"), (51, "cX_df", "vec2", "in"),
-              (52, "cY_df", "vec2", "in"), (53, "z_zoom", "float", "in"),
-              (54, "rot", "float", "in"), (55, "re_df", "vec2", "out"),
-              (56, "im_df", "vec2", "out")),
-             "107:1-119:2"),
+            (62, "df64_add", "vec2",
+             ((35, "a", "vec2", "in"), (36, "b", "vec2", "in")),
+             "72:1-76:2"),
+            (63, "df64_cmul", "void",
+             ((45, "ar", "vec2", "in"), (46, "ai", "vec2", "in"),
+              (47, "br", "vec2", "in"), (48, "bi", "vec2", "in"),
+              (49, "rr", "vec2", "out"), (50, "ri", "vec2", "out")),
+             "106:1-109:2"),
+            (64, "df64_from", "vec2", ((43, "a", "float", "in"),),
+             "94:1-96:2"),
+            (65, "df64_mul", "vec2",
+             ((39, "a", "vec2", "in"), (40, "b", "vec2", "in")),
+             "82:1-86:2"),
+            (66, "df64_mul_f", "vec2",
+             ((41, "a", "vec2", "in"), (42, "b", "float", "in")),
+             "88:1-92:2"),
+            (67, "df64_quick_two_sum", "vec2",
+             ((29, "a", "float", "in"), (30, "b", "float", "in")),
+             "47:1-51:2"),
+            (68, "df64_sub", "vec2",
+             ((37, "a", "vec2", "in"), (38, "b", "vec2", "in")),
+             "78:1-80:2"),
+            (69, "df64_to_float", "float", ((44, "a", "vec2", "in"),),
+             "98:1-100:2"),
+            (70, "df64_two_prod", "vec2",
+             ((33, "a", "float", "in"), (34, "b", "float", "in")),
+             "60:1-70:2"),
+            (71, "df64_two_sum", "vec2",
+             ((31, "a", "float", "in"), (32, "b", "float", "in")),
+             "53:1-58:2"),
+            (72, "getPOI", "POIData", ((61, "idx", "int", "in"),),
+             "139:1-150:2"),
+            (73, "main", "void", (), "156:1-322:2"),
+            (74, "pin", "float", ((28, "x", "float", "in"),), "43:1-45:2"),
+            (75, "transformCoords_df64", "void",
+             ((51, "fragCoord", "vec2", "in"), (52, "cX_df", "vec2", "in"),
+              (53, "cY_df", "vec2", "in"), (54, "z_zoom", "float", "in"),
+              (55, "rot", "float", "in"), (56, "re_df", "vec2", "out"),
+              (57, "im_df", "vec2", "out")),
+             "115:1-127:2"),
         ),
         "resources": (
             ("resolution", "tileOffset", "fullResolution", "time", "degree",
@@ -2226,13 +2178,12 @@ _LOCKS = {
              "degreeSpeed", "degreeRange", "relaxSpeed", "relaxRange",
              "rotation", "outputMode", "invert"),
             (), ("fragColor",), False, False),
-        "call_edge_count": 22,
-        "call_graph_sha256": ("86f43677708455b85aae302ce62d5e7b1b4b61378"
-                              "8e7d06a354fe2ee80594381"),
-        "reachable": (61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73),
+        "call_edge_count": 25,
+        "call_graph_sha256": ("338f16807761b8bb4acf40569348311acbe87b8f96efd5b5f6f35e3321580c4f"),
+        "reachable": (62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75),
         "unreachable": (),
         "counted_loop_proof": (4, 0, 2, 4000, 8008, True),
-        "total_nodes": 804,
+        "total_nodes": 838,
         "total_assigns": 34,
         "out_parameters": _OUT_PARAMETERS,
         "out_stores": _OUT_STORES,
@@ -2488,9 +2439,9 @@ def authenticate_out_inout_admission(
             raise _profile_fail(
                 NEWTON_PROFILE,
                 "program key is not an admitted out/inout admission carrier; "
-                f"{NEWTON_KEY} df64_cmul out vec2 rr at 98:52 and ri at "
-                "98:65, and transformCoords_df64 out vec2 re_df at 108:38 "
-                "and im_df at 108:54; "
+                f"{NEWTON_KEY} df64_cmul out vec2 rr at 106:52 and ri at "
+                "106:65, and transformCoords_df64 out vec2 re_df at 116:38 "
+                "and im_df at 116:54; "
                 f"{LIGHTLEAK_KEY} voronoiCell out vec3 cell_color at 60:50 "
                 "and out float cell_dist at 60:71; "
                 f"{MANDELBROT_KEY} getPOI out vec2 cX_df/cY_df at 117:24/"

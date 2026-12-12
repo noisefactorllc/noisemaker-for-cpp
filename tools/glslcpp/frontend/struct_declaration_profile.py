@@ -1,65 +1,14 @@
 """Exact identity profiles for **struct declarations** and their
 function-scope plumbing.
 
-``synth/newton:newton`` is the first carrier of the struct-declaration
-bucket (``docs/port-engineering/struct-parity/struct-design.md``; every
-figure below was re-measured this session against the pinned corpus
-``a024dc3a960cc44af454abc7aebce50456c194e6`` with this repo's own
-``parse_program``/``analyze_program`` -- measure, never transcribe). The
-program's single struct is the first-blocker site the validator reports as
-``125:1 unsupported struct declaration``::
+Newton constructs ``POIData`` inside ``getPOI`` and returns it to a local in
+``main``. The frozen records below identify the declarations, constructors,
+return type, member reads and swizzles in the current typed program.
+Only the ``xy`` and ``zw`` swizzles read the center. The scalar members
+``deg`` and ``maxZoom`` are read directly. Struct parameters and whole-vector
+member reads belong to other profiles.
 
-    125|struct POIData {
-    126|    vec4 center;
-    127|    float deg;
-    128|    float maxZoom;
-    129|};
-
-Sub-shape census frozen here (the design's S1/S2/S4/S6/S9/S10 column for
-newton, all re-derived):
-
-* **S1 declaration** -- exactly one struct, ``POIData`` (id 1), three fields
-  ``center`` vec4 (57) / ``deg`` float (58) / ``maxZoom`` float (59).
-* **S2 constructors** -- exactly 7 ``construct`` nodes whose
-  ``constructor_type.kind == "struct"``, all in ``getPOI`` statements 0-6
-  (``135:26``-``141:12``), every one with children
-  ``(vec4, float, float)``. The first six build their ``vec4`` from 4
-  literal lanes; the default ``return POIData(vec4(0.0), 3.0, 7.0)`` uses
-  the single-lane splat form (lane counts ``(4,1,1)`` x6 then ``(1,1,1)``).
-* **S4 struct-typed return** -- ``getPOI`` (id 71, ``131:1-142:2``) returns
-  ``POIData`` and takes one ``in int idx`` (60).
-* **S6 struct local from a call** -- ``POIData p = getPOI(poiIdx)``,
-  symbol 101, declaration node ``175:17-175:35`` inside ``main``.
-* **S9 member + swizzle chains** -- ``p.center.xy`` (``176:15-176:26``) and
-  ``p.center.zw`` (``177:15-177:26``), both ``swizzle`` over ``member
-  center`` over the ``id`` ``p``, both producing ``vec2``.
-* **S10 scalar-member reads** -- ``p.deg`` (``178:21-178:26``, consumed by
-  an assign) and ``p.maxZoom`` (``179:39-179:48``, consumed by the ``min``
-  builtin).
-
-And the named-empty absent-sets: **zero** whole-vec member reads (S8), and
-**zero** struct-typed parameters anywhere in the program (S5) -- the
-palette family's shapes are a different record lane and must not ride on
-this one.
-
-Measured divergences from the design, recorded rather than absorbed:
-
-* The design (§3.5/M6) counts the ``log``/``log2`` sites as "2 sites"
-  (``290:29`` log2, ``290:34`` log). The measured census is **three**
-  ``builtin`` nodes: ``log2`` at ``290:29-290:69`` and ``log`` at
-  ``290:34-290:51`` **and** ``290:54-290:68`` (the ``log(tolerance)``
-  denominator of ``log2(log(convergeDist) / log(tolerance))``). The design
-  under-counted by the second ``log``. Those nodes are the integration
-  lane's M6 carriers, not this module's census; the finding is recorded
-  here so the M6 slice budgets three identities, not two.
-* Everything else in the design's §2.1/§3.1 newton column re-measured
-  **identical**: raw/normalized bytes+SHA, 26 declarations, 13 functions
-  (ids 61-73), 804 nodes / 34 assigns, all-13 reachability, counted-loop
-  proof ``(4, 0, 2, 4000, 8008)``, resources, and every span above.
-
-JavaScript authority (quote-verified this session against the frozen
-snapshot's ``canonicalFactory264``, registered at
-``canonical-kernels.js:36444``): the struct materializes as a **plain
+The JavaScript authority materializes each struct as a **plain
 object literal with typed members** -- ``center: new
 $runtime.PooledFloat32Array([0.25, 0.4330126941204071, 0,
 7.771800092370995e-9]), deg: 3, maxZoom: 14`` -- the vec4 member is a
@@ -839,73 +788,73 @@ def _materialization_contract_holds(contract: StructMaterialization,
 # --- frozen per-key records (all measured this session) ----------------------
 
 _STRUCT_FIELDS = (
-    StructFieldRecord(57, "center", "vec4", "126:5-126:16",
-                      "1613b941fbb51802fee43f697d0191907b3673ede400671eb4827394c31f2a66"),
-    StructFieldRecord(58, "deg", "float", "127:5-127:14",
-                      "15377f7f892138e1a4e7179f380baad45a5f22d527deedee8a6f7b6db8272796"),
-    StructFieldRecord(59, "maxZoom", "float", "128:5-128:18",
-                      "692dec66dff69d1c568635959ee2008f33d402ace09988e656e00b4d11d56692"),
+    StructFieldRecord(58, "center", "vec4", "134:5-134:16",
+                      "325449708c285b8cdd277db6df423ac5fe63cd209b5d4b95b2ebead3a194d82f"),
+    StructFieldRecord(59, "deg", "float", "135:5-135:14",
+                      "734f0223238c6e4d5dd7d574fdf2867e8f54e8d9599d4ec149b74f7226cbdf81"),
+    StructFieldRecord(60, "maxZoom", "float", "136:5-136:18",
+                      "632db20a336ce2b3d988bc1ce9d3966a38c91492ac64e94c394bf2ed3a9a5675"),
 )
 
 _CONSTRUCTORS = (
     ConstructorRecord(
-        "135:26-135:69",
-        "7c8ea921f1ac02dbe74355da06a5ee6d40eb3c9beb18a4abcf93bab35b9ec71a",
+        "143:26-143:69",
+        "2b07e76f2684d1fca6782cadc9d4e76b743f44d95154b99309ea137a6aab21bf",
         0, ("vec4", "float", "float"), (4, 1, 1),
         ((0.0, 0.0, 0.0, 0.0), 3.0, 7.0)),
     ConstructorRecord(
-        "136:26-136:92",
-        "b9316ad04e53a885c2501818c3fed58f39250b05eb9e5d68270af4a70fee5316",
+        "144:26-144:92",
+        "5e77bf4e536b3a02c4ee40a88c6b980869b11c51dc2fea84262de9482fa2d925",
         1, ("vec4", "float", "float"), (4, 1, 1),
         ((0.25, 0.4330126941204071, 0.0, 7.7718e-09), 3.0, 14.0)),
     ConstructorRecord(
-        "137:26-137:69",
-        "3cf013d6d1a1baad3b5f5da6b96a52cc5e0a7e60815218d0882f779ee98ed197",
+        "145:26-145:69",
+        "d24f619cd7f97b4fbb19f3f32fac2ee68accb36a06c792bbc47e596c91b28867",
         2, ("vec4", "float", "float"), (4, 1, 1),
         ((0.0, 0.0, 0.0, 0.0), 5.0, 7.0)),
     ConstructorRecord(
-        "138:26-138:113",
-        "d9cd14afcf23020a4508c8935de5f3cda25e4b8990f4653cc1a72860c7028994",
+        "146:26-146:113",
+        "f39c28dc88fe3acbf2ee433357be6b4a73e32e50715e13cd7e96f85a68f86dcf",
         3, ("vec4", "float", "float"), (4, 1, 1),
         ((0.6545084714889526, 0.4755282700061798, 2.5699e-08, -1.1859e-08),
          5.0, 14.0)),
     ConstructorRecord(
-        "139:26-139:69",
-        "810006f3ceb2dde192f36e5a8f031c5611143b5da6a39582e42b4120a863308f",
+        "147:26-147:69",
+        "e53144b13f46f0dd648c0abcbe5b6f7ed0d2ff97b15cdaf1007e44e40ad2a511",
         4, ("vec4", "float", "float"), (4, 1, 1),
         ((0.0, 0.0, 0.0, 0.0), 6.0, 7.0)),
     ConstructorRecord(
-        "140:26-140:69",
-        "cc10dca8dfee54e25a30d2a4faabaf9040ce394643cc6dd8a57f1aa848f012be",
+        "148:26-148:69",
+        "b5d1549f76b0a4b5663a78af05058fd997fecdfc4ef5214697fe43a70fc4c6db",
         5, ("vec4", "float", "float"), (4, 1, 1),
         ((0.0, 0.0, 0.0, 0.0), 8.0, 7.0)),
     ConstructorRecord(
-        "141:12-141:40",
-        "f88828533aba894bca50da580f91fc4f06f11124a315d66c06b1acf9b4ba97da",
+        "149:12-149:40",
+        "7185ac899fd61c6779ad6c20e8f6f643582d1d462ce607381fc2216c325e9f05",
         6, ("vec4", "float", "float"), (1, 1, 1),
         ((0.0,), 3.0, 7.0)),
 )
 
 _MEMBERS = (
     MemberSiteRecord(
-        "center", 101, "POIData", "vec4", "swizzled",
-        "176:15-176:23", "a9b16d3959cd35562800cd1fe4c5aa1595a19f2f6aacb6993ad3d8763c21c64b",
-        "xy", "176:15-176:26",
-        "94711a009ac5a2dedefa3bdb85b78cb47bf04b65924f40f2994913cce4bb5c6a",
+        "center", 103, "POIData", "vec4", "swizzled",
+        "184:15-184:23", "dd2155b5fb79f6a2b0f4bc472a34a1a800d6777c5df942848eec99023a5df8dd",
+        "xy", "184:15-184:26",
+        "b1f49da8d7712be92190b5d3ff02c88e2850ea69069c1195dfc7e0606369e57a",
         "vec2", "swizzle"),
     MemberSiteRecord(
-        "center", 101, "POIData", "vec4", "swizzled",
-        "177:15-177:23", "2267e0e27006c623c1993d3511ad6ef529c4b9031f3bf430243da6ecdcd1133f",
-        "zw", "177:15-177:26",
-        "3ca3221677043241c886526fac90a92f035e4f6ad0876d3f61bd470c82fb236c",
+        "center", 103, "POIData", "vec4", "swizzled",
+        "185:15-185:23", "cb003fb8235f6469b0e5eb73828d326a9062b3eb988041469de4f3e6ead27923",
+        "zw", "185:15-185:26",
+        "c5aeee7bc7827ddf54537fdecd29fa41a88e2e667e4c985e9ade89140e51c7b7",
         "vec2", "swizzle"),
     MemberSiteRecord(
-        "deg", 101, "POIData", "float", "scalar-read",
-        "178:21-178:26", "01b82f1276a05c2783bc3aa93737a99faddd9fbae324a4d039d4aee0b86978df",
+        "deg", 103, "POIData", "float", "scalar-read",
+        "186:21-186:26", "b11607b1055e1d05bb6311485906956237a2716084fcab68e0e48542d87c57e0",
         None, None, None, None, "assign"),
     MemberSiteRecord(
-        "maxZoom", 101, "POIData", "float", "scalar-read",
-        "179:39-179:48", "7b194d58c3b76185b8ca4ef05115c3ece8f404b23657d7e166b101104780926d",
+        "maxZoom", 103, "POIData", "float", "scalar-read",
+        "187:39-187:48", "8b6696ca568fe30efb73b42e3c8840a732474e4adc2708cdb28c7647d2514991",
         None, None, None, None, "builtin"),
 )
 
@@ -931,18 +880,13 @@ _LOCKS = {
     NEWTON_KEY: {
         "profile": NEWTON_PROFILE,
         "source_path": NEWTON_SOURCE_PATH,
-        "raw_bytes": 10325,
-        "raw_sha256": ("603090e299ccb08fd4db4bf54a2aa6668ed81be9"
-                       "71a84a8b679c7f560e5c27ac"),
-        "normalized_bytes": 7747,
-        "normalized_sha256": ("c021c2f8c0e8df9b0fe92b97d24d532a5d3ccf"
-                              "e44c0e8a75bba4a11cabcc5af8"),
-        "functions_sha256": ("c81810c4b619c47bfbcb12cee741a8996f2827"
-                             "1dee6ff7185af445ac921770e0"),
-        "whole_sha256": ("c5bbd5f6e8d86e104ec2f19276c238d7455ca92c1"
-                         "2447a83665ae1c3aec91932"),
-        "interface_sha256": ("8b3eca5d9b6ab9805718d5de7073457480b765"
-                             "ca82c3acb09923fcead024f935"),
+        "raw_bytes": 10819,
+        "raw_sha256": ("24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd"),
+        "normalized_bytes": 7959,
+        "normalized_sha256": ("bce00bb87288dc8eb0e6fd807490b04dbac2b51ee5c43e350e979138fbdc9b11"),
+        "functions_sha256": ("8bfc5db761dd9e182ca8acf381ae0f6c619a3ca65ba9e6af278c3155c9236340"),
+        "whole_sha256": ("eaf2e61d6dde9150ee7140627fde09cd64272cbcfc3ed658d268bcb9a4f96e48"),
+        "interface_sha256": ("6a94d997744c4ccbf94795e8d9787c12c65ee6844efe42e3e960077ed6c005e2"),
         "defines": (),
         "declaration_count": 26,
         "declaration_inventory": (
@@ -973,47 +917,48 @@ _LOCKS = {
             (26, "TAU", "float", "const", False, True, "30:1-30:33"),
             (27, "PHI", "float", "const", False, True, "31:1-31:32"),
         ),
-        "function_count": 13,
+        "function_count": 14,
         "function_inventory": (
-            (61, "df64_add", "vec2",
-             ((34, "a", "vec2", "in"), (35, "b", "vec2", "in")),
-             "64:1-68:2"),
-            (62, "df64_cmul", "void",
-             ((44, "ar", "vec2", "in"), (45, "ai", "vec2", "in"),
-              (46, "br", "vec2", "in"), (47, "bi", "vec2", "in"),
-              (48, "rr", "vec2", "out"), (49, "ri", "vec2", "out")),
-             "98:1-101:2"),
-            (63, "df64_from", "vec2", ((42, "a", "float", "in"),),
-             "86:1-88:2"),
-            (64, "df64_mul", "vec2",
-             ((38, "a", "vec2", "in"), (39, "b", "vec2", "in")),
-             "74:1-78:2"),
-            (65, "df64_mul_f", "vec2",
-             ((40, "a", "vec2", "in"), (41, "b", "float", "in")),
-             "80:1-84:2"),
-            (66, "df64_quick_two_sum", "vec2",
-             ((28, "a", "float", "in"), (29, "b", "float", "in")),
-             "39:1-43:2"),
-            (67, "df64_sub", "vec2",
-             ((36, "a", "vec2", "in"), (37, "b", "vec2", "in")),
-             "70:1-72:2"),
-            (68, "df64_to_float", "float", ((43, "a", "vec2", "in"),),
-             "90:1-92:2"),
-            (69, "df64_two_prod", "vec2",
-             ((32, "a", "float", "in"), (33, "b", "float", "in")),
-             "52:1-62:2"),
-            (70, "df64_two_sum", "vec2",
-             ((30, "a", "float", "in"), (31, "b", "float", "in")),
-             "45:1-50:2"),
-            (71, "getPOI", "POIData", ((60, "idx", "int", "in"),),
-             "131:1-142:2"),
-            (72, "main", "void", (), "148:1-314:2"),
-            (73, "transformCoords_df64", "void",
-             ((50, "fragCoord", "vec2", "in"), (51, "cX_df", "vec2", "in"),
-              (52, "cY_df", "vec2", "in"), (53, "z_zoom", "float", "in"),
-              (54, "rot", "float", "in"), (55, "re_df", "vec2", "out"),
-              (56, "im_df", "vec2", "out")),
-             "107:1-119:2"),
+            (62, "df64_add", "vec2",
+             ((35, "a", "vec2", "in"), (36, "b", "vec2", "in")),
+             "72:1-76:2"),
+            (63, "df64_cmul", "void",
+             ((45, "ar", "vec2", "in"), (46, "ai", "vec2", "in"),
+              (47, "br", "vec2", "in"), (48, "bi", "vec2", "in"),
+              (49, "rr", "vec2", "out"), (50, "ri", "vec2", "out")),
+             "106:1-109:2"),
+            (64, "df64_from", "vec2", ((43, "a", "float", "in"),),
+             "94:1-96:2"),
+            (65, "df64_mul", "vec2",
+             ((39, "a", "vec2", "in"), (40, "b", "vec2", "in")),
+             "82:1-86:2"),
+            (66, "df64_mul_f", "vec2",
+             ((41, "a", "vec2", "in"), (42, "b", "float", "in")),
+             "88:1-92:2"),
+            (67, "df64_quick_two_sum", "vec2",
+             ((29, "a", "float", "in"), (30, "b", "float", "in")),
+             "47:1-51:2"),
+            (68, "df64_sub", "vec2",
+             ((37, "a", "vec2", "in"), (38, "b", "vec2", "in")),
+             "78:1-80:2"),
+            (69, "df64_to_float", "float", ((44, "a", "vec2", "in"),),
+             "98:1-100:2"),
+            (70, "df64_two_prod", "vec2",
+             ((33, "a", "float", "in"), (34, "b", "float", "in")),
+             "60:1-70:2"),
+            (71, "df64_two_sum", "vec2",
+             ((31, "a", "float", "in"), (32, "b", "float", "in")),
+             "53:1-58:2"),
+            (72, "getPOI", "POIData", ((61, "idx", "int", "in"),),
+             "139:1-150:2"),
+            (73, "main", "void", (), "156:1-322:2"),
+            (74, "pin", "float", ((28, "x", "float", "in"),), "43:1-45:2"),
+            (75, "transformCoords_df64", "void",
+             ((51, "fragCoord", "vec2", "in"), (52, "cX_df", "vec2", "in"),
+              (53, "cY_df", "vec2", "in"), (54, "z_zoom", "float", "in"),
+              (55, "rot", "float", "in"), (56, "re_df", "vec2", "out"),
+              (57, "im_df", "vec2", "out")),
+             "115:1-127:2"),
         ),
         "resources": (
             ("resolution", "tileOffset", "fullResolution", "time", "degree",
@@ -1022,44 +967,43 @@ _LOCKS = {
              "degreeSpeed", "degreeRange", "relaxSpeed", "relaxRange",
              "rotation", "outputMode", "invert"),
             (), ("fragColor",), False, False),
-        "call_edge_count": 22,
-        "call_graph_sha256": ("86f43677708455b85aae302ce62d5e7b1b4b61378"
-                              "8e7d06a354fe2ee80594381"),
-        "reachable": (61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73),
+        "call_edge_count": 25,
+        "call_graph_sha256": ("338f16807761b8bb4acf40569348311acbe87b8f96efd5b5f6f35e3321580c4f"),
+        "reachable": (62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75),
         "unreachable": (),
         "counted_loop_proof": (4, 0, 2, 4000, 8008, True),
-        "total_nodes": 804,
+        "total_nodes": 838,
         "total_assigns": 34,
         "struct": StructDeclarationRecord(
-            1, "POIData", "POIData", "struct", "125:1-129:3",
-            "7d06be8f15f590c49ace8b0ce212b3a2a60c7c374cfc77d543a9ea352693523b",
+            1, "POIData", "POIData", "struct", "133:1-137:3",
+            "d560e45050c70166e163d43768308c3b16488c6db354b0833b3686aaf073e721",
             _STRUCT_FIELDS),
         "constructors": _CONSTRUCTORS,
         "getpoi": StructReturnFunctionRecord(
-            71, "getPOI", "POIData", ((60, "idx", "int", "in"),),
-            "131:1-142:2",
-            "2e2af8b794794aefd3e993bbe6687094ae5a9dbdee98aee3aec066232aefbcd6",
-            (("if", "135:5-135:70"),
-             ("if", "136:5-136:93"),
-             ("if", "137:5-137:70"),
-             ("if", "138:5-138:114"),
-             ("if", "139:5-139:70"),
-             ("if", "140:5-140:70"),
-             ("return", "141:5-141:41"))),
+            72, "getPOI", "POIData", ((61, "idx", "int", "in"),),
+            "139:1-150:2",
+            "3fd4497614685c1007b69a9c668bee339c7736f869c2eb712efb23967ab04f59",
+            (("if", "143:5-143:70"),
+             ("if", "144:5-144:93"),
+             ("if", "145:5-145:70"),
+             ("if", "146:5-146:114"),
+             ("if", "147:5-147:70"),
+             ("if", "148:5-148:70"),
+             ("return", "149:5-149:41"))),
         "struct_local": StructLocalRecord(
-            101, "p", "POIData",
-            "175:17-175:35",
-            "0751a948f2fc6ffa361445252ff8ec45196a938e0aabf3a0e186503968fe60ed",
-            "decl", "175:9-175:36",
-            "2c297191f4aebcc18e455ee9ccd5262122f503c99969b30d56f029a77e80101a",
-            3, "block", "174:21-180:6",
-            "call", "getPOI", 71, "175:21-175:35",
-            "548fb6c75f3b9321b5702ede805086df007a50c39f1436634cd36c8304a57cc4",
-            "175:17-175:35",
-            "098f78b22f7ab78cb221b0f90f737dbd03b6d90af84db611fd4fcfca709fbc58"),
+            103, "p", "POIData",
+            "183:17-183:35",
+            "27e3689ab6bff1973f5fb86ecc6017b0895c12a812864ab6d7b06cd1311c6519",
+            "decl", "183:9-183:36",
+            "14c1ab67899559a2c443cea37b6f68917c8df1d774cad6a102339ea3bc681ca6",
+            3, "block", "182:21-188:6",
+            "call", "getPOI", 72, "183:21-183:35",
+            "e0abb87922628452a93903912db6f69d4dbe4549e031b6dc54af965574132357",
+            "183:17-183:35",
+            "d628950cf8697eb08745fe812ea58319ca6577cd86341b8b2e9c75d64ed8af20"),
         "members": _MEMBERS,
         "materialization": _MATERIALIZATION,
-        "main": (72, "main", "148:1-314:2"),
+        "main": (73, "main", "156:1-322:2"),
     },
 }
 
@@ -1215,6 +1159,22 @@ def _find_struct_local(program: TypedProgram, lock: dict):
     return None
 
 
+def newton_pin_nodes(program: TypedProgram) -> tuple[TypedExpression, ...]:
+    """Return the exact scalar bit round trip in Newton's arithmetic helper."""
+    helpers = tuple(fn for fn in program.functions if fn.name == "pin")
+    if (program.key != NEWTON_KEY or len(helpers) != 1 or _sha(helpers[0])
+            != "42dbdd8994914e45261dcfe42aaa0fd49334553be0db22ec5b4163b482bc704b"):
+        raise _profile_fail(NEWTON_PROFILE, "Newton pin helper mismatch")
+    result = helpers[0].body[0].expressions[0]
+    xor = result.children[0]
+    bits, mask = xor.children
+    if (result.callee != "uintBitsToFloat" or xor.operator != "^"
+            or bits.callee != "floatBitsToUint" or mask.kind != "construct"
+            or mask.type.display() != "uint" or mask.children[0].type.display() != "bool"):
+        raise _profile_fail(NEWTON_PROFILE, "Newton pin bit operations mismatch")
+    return result, xor, bits, mask
+
+
 def authenticate_struct_declaration(
         program: TypedProgram, source_hash: str | None,
         profile: str | None) -> tuple:
@@ -1237,8 +1197,8 @@ def authenticate_struct_declaration(
             raise _profile_fail(
                 NEWTON_PROFILE,
                 "program key is not an admitted struct-declaration carrier; "
-                f"{NEWTON_KEY} struct POIData at 125:1-129:3 (fields "
-                "center vec4 126:5, deg float 127:5, maxZoom float 128:5) "
+                f"{NEWTON_KEY} struct POIData at 133:1-137:3 (fields "
+                "center vec4 134:5, deg float 135:5, maxZoom float 136:5) "
                 "is the sole admitted declaration")
         return ()
     lock = _LOCKS[program.key]

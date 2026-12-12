@@ -5,7 +5,7 @@
   "effect_key": "synth/noise",
   "runtime_key": "synth/noise:noise",
   "corpus_revision": "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3",
-  "upstream_revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
+  "upstream_revision": "15e79dca902a194f26ce4fd2f2fc78da602f5c1b",
   "defines": {
     "NOISE_TYPE": 10,
     "LOOP_OFFSET": 300
@@ -89,11 +89,11 @@
     "import_closure": [
       {
         "relative_path": "src/csl/glsl-kernel.js",
-        "sha256": "f5664e2c90289c82f7109cea910fb5de71ae08f5c2204fb569299a9c49a645ff"
+        "sha256": "a90211b7ed0c28620700f187c26cccffd0a5d2f5987e10b612643d321046a376"
       },
       {
         "relative_path": "src/csl/glsl-runtime.js",
-        "sha256": "f3e1fd5d4222643661c2d1270788cd4371179179ca842e5a4bcebf6466fdbfe1"
+        "sha256": "9cdd097687081129b2209058235126f244c6365fbc8ca6c5a28191547151c37c"
       },
       {
         "relative_path": "src/csl/metal-division.js",
@@ -112,8 +112,16 @@
         "sha256": "a34ac04d63bb0865081ad3964b1ff5a427664a80e35f43c1761d91b0ea8e7dee"
       },
       {
+        "relative_path": "src/dsl/discrete-int.js",
+        "sha256": "da4a84858e1b0e57f5a763154bdb08a76da75eab971b1a3e0a43bb373a733792"
+      },
+      {
+        "relative_path": "src/effects/adapters/bit-effects-core.js",
+        "sha256": "8b3771a91d8be31a240e4f2884f3dcff3c1eef25e08203104cc82dff163872da"
+      },
+      {
         "relative_path": "src/effects/adapters/bit-effects.js",
-        "sha256": "5044fc318e69deb1e03330f977af1f8a76376c69936ebf0a6d33fe350379d7c7"
+        "sha256": "394f939a6c06b6aa17fb07d4ea3b7a715ac6968c12dd39eaa093c3468466565b"
       },
       {
         "relative_path": "src/effects/adapters/crt.js",
@@ -140,8 +148,12 @@
         "sha256": "e82f18d820533993f74c3436addd8bb271a3ef0db8a53c6771ba4eb1e90b0583"
       },
       {
+        "relative_path": "src/effects/adapters/palette-core.js",
+        "sha256": "9a12fa90da9fee9b6063135003cd4959480d539109208f0cf7f17802872de107"
+      },
+      {
         "relative_path": "src/effects/adapters/palette.js",
-        "sha256": "8b7c83ea52c3be218866570517335141f9203905115fc90d2e69b1d8cba54452"
+        "sha256": "931d2b5673040f5101ed80f0d065899bbe98038be04c524fe73b2154fc4cd42d"
       },
       {
         "relative_path": "src/effects/adapters/remap.js",
@@ -157,7 +169,7 @@
       },
       {
         "relative_path": "src/effects/definition.js",
-        "sha256": "a254eb4c4e452462d00bea1e13b79938f299004959a3eda5924498a74b557e7e"
+        "sha256": "adf7a38dfa82b5ea1569e7e40b7792c8a6a278e17d1a6917f52a55a47ae63afa"
       },
       {
         "relative_path": "src/effects/generated/canonical-adapter-data.js",
@@ -165,7 +177,7 @@
       },
       {
         "relative_path": "src/effects/generated/canonical-kernels.js",
-        "sha256": "63c1dea4ae83a4e7a983a2f4b8f1ae8cb0b2671ee0def7b954ad52ca6d1e504d"
+        "sha256": "8fae3f04b91661b0ff54f1b3fe625790bf4cc53925240cecd0fd2ef65ed3d472"
       },
       {
         "relative_path": "src/effects/generated/kernels.js",
@@ -173,7 +185,7 @@
       },
       {
         "relative_path": "src/effects/generated/upstream-snapshot.js",
-        "sha256": "50927be219179aae9552f956e3d82d914f87bea059ff43cf62fd01f913f02b23"
+        "sha256": "2a39ffbf2917279a8e62119d35e4d0c4794a38ac3a4ed32e36b6cc4b910b1852"
       },
       {
         "relative_path": "src/effects/registry.js",
@@ -181,7 +193,15 @@
       },
       {
         "relative_path": "src/runtime/automation.js",
-        "sha256": "7ec5b11a269eae6899a2e2d78a4687d87e82b0e623a8b150d0fa7d8feb09065f"
+        "sha256": "bd0419d810a141e74a80d6f20cb35fbc757e89459b73c6d5aba30c62453d4978"
+      },
+      {
+        "relative_path": "src/runtime/camera-contract.js",
+        "sha256": "39fa0cfb10a1802314582e48d545b76eff4a8416fdbd77c9bbbdad1606f63832"
+      },
+      {
+        "relative_path": "src/runtime/camera-math.js",
+        "sha256": "3fd840dbc7f8ed3fe07d3671121faa169fa3aead5cd85c77336a1107d5a76c35"
       },
       {
         "relative_path": "src/runtime/pass-runner.js",
@@ -192,8 +212,16 @@
         "sha256": "5a3e494e79f431605fecd682fd9fe6fc8437dde1332f1dc872632af59d0eeaf5"
       },
       {
+        "relative_path": "src/runtime/state-parameter.js",
+        "sha256": "8b0f90fff20449ecc455283159b5f29bcc40bed8922513fbd14a47810629f870"
+      },
+      {
         "relative_path": "src/runtime/surface.js",
         "sha256": "0cd69c920a710f636a5208e05b49633fc2747cdc2f5fc61113433ceb9ec8ba59"
+      },
+      {
+        "relative_path": "src/runtime/view-context.js",
+        "sha256": "44f4526ef0e78149ca410a47a87a9880e0958b1242fd2e9c61cc7fb1c5a10147"
       }
     ]
   },
@@ -205,11 +233,11 @@
     },
     "generator": {
       "relative_path": "docs/port-engineering/noise-parity/noise_oracle_generator.mjs",
-      "sha256": "b3b54878d2d2df934f0edb22f474ac61d66def419ecd564bf46bf558f018e92d"
+      "sha256": "a36299fbabb22d845a7e6716c52c7308fd3dd18deb77d1cb92cbb69d1ce94b87"
     },
     "materializer": {
       "relative_path": "tools/glslcpp/generate_noise_native_oracle_include.py",
-      "sha256": "22373b749a93341aa781f5a1251f566dd9c8606999b65eb7f7ed835451193310"
+      "sha256": "31a61b4cff23ee1486e5bd264e5f9041eef12cb36dc7f1358fa0217e7f23f609"
     },
     "cpu_root": "<immutable-cpu-snapshot-root>"
   },

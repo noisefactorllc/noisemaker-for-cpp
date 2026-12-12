@@ -1,6 +1,7 @@
 #include "test_harness.hpp"
 
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 #include "noisemaker/effects/scatter/catalog.hpp"
@@ -32,6 +33,31 @@ TEST(scatter_points_render_registers_under_the_canonical_key) {
   REQUIRE(noisemaker::scatter::resolve_scatter_adapter("render/pointsRender:deposit") != nullptr);
 }
 
+TEST(scatter_points_render_uses_the_default_view_and_world_space_pose) {
+  using noisemaker::scatter::points_deposit::compute_clip_center;
+  noisemaker::scatter::points_render::Uniforms uniforms;
+  uniforms.density = 100;
+  uniforms.view_mode = 2;
+  uniforms.rotation = noisemaker::glsl::DVec3(std::numbers::pi / 2, 0, 0);
+  uniforms.translation = noisemaker::glsl::DVec3(0.15, -0.2, 0);
+  uniforms.zoom = 0.8;
+  const auto center = compute_clip_center(8, -4, 10, uniforms, 17, 11);
+  REQUIRE(center.has_value());
+  REQUIRE(center->camera_depth == 5.1);
+  REQUIRE(center->clip_x == 0.061530758162579524);
+  REQUIRE(center->clip_y == -0.12226241214043249);
+  REQUIRE(center->projected_scale == 0.31372549574880726);
+  noisemaker::Surface point(1, 1, std::vector<float>{8, -4, 10, 1});
+  noisemaker::Surface color(1, 1, std::vector<float>{1, 0, 0, 1});
+  noisemaker::Surface target(17, 11);
+  REQUIRE(noisemaker::scatter::points_render::run_deposit(point, color, uniforms, target) == 1U);
+  REQUIRE(target.data()[444] == 1.0F);
+  uniforms.rotation = {};
+  uniforms.translation = {};
+  REQUIRE(!compute_clip_center(0, 0, 199.91, uniforms, 17, 11).has_value());
+  REQUIRE(compute_clip_center(0, 0, 199.89, uniforms, 17, 11).has_value());
+}
+
 // oracle case index 0: flat view, alive agent centered -> lands in the
 // destination's row-2/col-0 pixel (bottom-up -> top-down row flip).
 TEST(scatter_points_render_direct_call_matches_js_oracle_flat_view) {
@@ -50,7 +76,7 @@ TEST(scatter_points_render_direct_call_matches_js_oracle_flat_view) {
   noisemaker::scatter::points_render::Uniforms uniforms;
   uniforms.density = 100;
   uniforms.view_mode = 0;
-  uniforms.view_scale = 1;
+  uniforms.zoom = 1;
 
   const std::size_t pixels =
       noisemaker::scatter::points_render::run_deposit(xyz_tex, rgba_tex, uniforms, destination);
@@ -81,7 +107,7 @@ TEST(scatter_points_render_repeated_call_accumulates_nonzero_state) {
   noisemaker::scatter::points_render::Uniforms uniforms;
   uniforms.density = 100;
   uniforms.view_mode = 0;
-  uniforms.view_scale = 1;
+  uniforms.zoom = 1;
 
   REQUIRE(noisemaker::scatter::points_render::run_deposit(xyz_tex, rgba_tex, uniforms, destination) == 1U);
   REQUIRE(noisemaker::scatter::points_render::run_deposit(xyz_tex, rgba_tex, uniforms, destination) == 1U);
@@ -103,7 +129,7 @@ TEST(scatter_points_render_direct_call_skips_dead_agent) {
   noisemaker::scatter::points_render::Uniforms uniforms;
   uniforms.density = 100;
   uniforms.view_mode = 0;
-  uniforms.view_scale = 1;
+  uniforms.zoom = 1;
 
   const std::size_t pixels =
       noisemaker::scatter::points_render::run_deposit(xyz_tex, rgba_tex, uniforms, destination);
@@ -127,7 +153,7 @@ TEST(scatter_points_render_density_cull_rounds_the_sequence_product_to_float32) 
   noisemaker::Surface rgba_tex(2, 1, bits_to_floats(rgba_bits));
   noisemaker::scatter::points_render::Uniforms uniforms;
   uniforms.view_mode = 0;
-  uniforms.view_scale = 1;
+  uniforms.zoom = 1;
 
   noisemaker::Surface below(1, 1);
   uniforms.density = 61.8034;
@@ -141,7 +167,7 @@ TEST(scatter_points_render_density_cull_rounds_the_sequence_product_to_float32) 
 }
 
 // oracle case index 8: 6x6 agents -> 2x2 destination, flat view but with
-// non-default density/viewScale (density affects the golden-ratio cull,
+// non-default density/zoom (density affects the golden-ratio cull,
 // NOT the flat-view clip transform) -- forces real overlapping
 // accumulation, via the registry dispatch path.
 TEST(scatter_points_render_via_registry_matches_js_oracle_6x6_overlap) {
@@ -207,13 +233,9 @@ TEST(scatter_points_render_via_registry_matches_js_oracle_6x6_overlap) {
   bindings.set_texture("rgbaTex", rgba_tex);
   bindings.set_uniform("density", 94.05653338879347);
   bindings.set_uniform("viewMode", 0.0);
-  bindings.set_uniform("rotateX", -0.6213113386183977);
-  bindings.set_uniform("rotateY", -8.79800230730325);
-  bindings.set_uniform("rotateZ", 4.843989317305386);
-  bindings.set_uniform("posX", 25.746853766031563);
-  bindings.set_uniform("posY", 40.36204724106938);
-  bindings.set_uniform("viewScale", -4.993762378580868);
-  bindings.set_uniform("fieldOfView", -36.26306701917201);
+  bindings.set_uniform("rotation", noisemaker::glsl::DVec3(-0.6213113386183977, -8.79800230730325, 4.843989317305386));
+  bindings.set_uniform("translation", noisemaker::glsl::DVec3(25.746853766031563, 40.36204724106938, 0.0));
+  bindings.set_uniform("zoom", -4.993762378580868);
 
   const noisemaker::scatter::ScatterPass pass;
   const std::size_t pixels = adapter(bindings, pass, destination);

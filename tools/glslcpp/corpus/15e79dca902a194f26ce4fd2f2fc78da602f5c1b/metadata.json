@@ -19040,7 +19040,7 @@
         },
         "brightnessDistance": {
           "default": 0,
-          "max": 500,
+          "max": 12.5,
           "min": 0,
           "type": "float",
           "uniform": "brightnessDistance"
@@ -19059,17 +19059,10 @@
           "type": "float",
           "uniform": "depositOpacity"
         },
-        "fieldOfView": {
-          "default": 60,
-          "max": 150,
-          "min": 10,
-          "type": "float",
-          "uniform": "fieldOfView"
-        },
         "focalDistance": {
-          "default": 80,
-          "max": 500,
-          "min": 1,
+          "default": 2,
+          "max": 12.5,
+          "min": 0,
           "type": "float",
           "uniform": "focalDistance"
         },
@@ -19101,47 +19094,16 @@
           "type": "float",
           "uniform": "pointSize"
         },
-        "posX": {
-          "default": 0,
-          "max": 50,
-          "min": -50,
-          "type": "float",
-          "uniform": "posX"
-        },
-        "posY": {
-          "default": 0,
-          "max": 50,
-          "min": -50,
-          "type": "float",
-          "uniform": "posY"
-        },
-        "posZ": {
-          "default": 0,
-          "max": 200,
-          "min": -200,
-          "type": "float",
-          "uniform": "posZ"
-        },
-        "rotateX": {
-          "default": 0.3,
-          "max": 6.283185,
+        "rotation": {
+          "default": [
+            17.1887,
+            0,
+            0
+          ],
+          "max": 360,
           "min": 0,
-          "type": "float",
-          "uniform": "rotateX"
-        },
-        "rotateY": {
-          "default": 0,
-          "max": 6.283185,
-          "min": 0,
-          "type": "float",
-          "uniform": "rotateY"
-        },
-        "rotateZ": {
-          "default": 0,
-          "max": 6.283185,
-          "min": 0,
-          "type": "float",
-          "uniform": "rotateZ"
+          "type": "vec3",
+          "uniform": "rotation"
         },
         "rotationVar": {
           "default": 0,
@@ -19176,7 +19138,7 @@
         },
         "sizeDistance": {
           "default": 0,
-          "max": 500,
+          "max": 12.5,
           "min": 0,
           "type": "float",
           "uniform": "sizeDistance"
@@ -19192,6 +19154,17 @@
           "default": "none",
           "type": "surface"
         },
+        "translation": {
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "max": 100,
+          "min": -100,
+          "type": "vec3",
+          "uniform": "translation"
+        },
         "viewMode": {
           "choices": {
             "flat": 0,
@@ -19204,12 +19177,12 @@
           "type": "int",
           "uniform": "viewMode"
         },
-        "viewScale": {
+        "zoom": {
           "default": 0.8,
-          "max": 10,
-          "min": 0.1,
+          "max": 100,
+          "min": 0.01,
           "type": "float",
-          "uniform": "viewScale"
+          "uniform": "zoom"
         }
       },
       "passes": [
@@ -19246,9 +19219,8 @@
           "program": "depthKeys",
           "type": "compute",
           "uniforms": {
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
+            "rotation": "rotation",
+            "translation": "translation",
             "viewMode": "viewMode"
           }
         },
@@ -19285,9 +19257,8 @@
           "program": "depthKeys",
           "type": "compute",
           "uniforms": {
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
+            "rotation": "rotation",
+            "translation": "translation",
             "viewMode": "viewMode"
           }
         },
@@ -20074,22 +20045,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20143,22 +20109,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20231,22 +20192,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20290,22 +20246,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20349,22 +20300,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20411,22 +20357,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20473,22 +20414,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20535,22 +20471,17 @@
             "brightnessDistance": "brightnessDistance",
             "density": "density",
             "depositOpacity": "depositOpacity",
-            "fieldOfView": "fieldOfView",
             "focalDistance": "focalDistance",
             "pointSize": "pointSize",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
             "rotationVar": "rotationVar",
             "seed": "seed",
             "shapeMode": "shapeMode",
             "sizeDistance": "sizeDistance",
             "sizeVariation": "sizeVariation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20758,13 +20689,6 @@
           "type": "float",
           "uniform": "density"
         },
-        "fieldOfView": {
-          "default": 60,
-          "max": 150,
-          "min": 10,
-          "type": "float",
-          "uniform": "fieldOfView"
-        },
         "inputIntensity": {
           "default": 10.15,
           "max": 100,
@@ -20793,47 +20717,27 @@
           "type": "float",
           "uniform": "matteOpacity"
         },
-        "posX": {
-          "default": 0,
-          "max": 50,
-          "min": -50,
-          "type": "float",
-          "uniform": "posX"
-        },
-        "posY": {
-          "default": 0,
-          "max": 50,
-          "min": -50,
-          "type": "float",
-          "uniform": "posY"
-        },
-        "posZ": {
-          "default": 0,
-          "max": 200,
-          "min": -200,
-          "type": "float",
-          "uniform": "posZ"
-        },
-        "rotateX": {
-          "default": 0.3,
-          "max": 6.283185,
+        "rotation": {
+          "default": [
+            17.1887,
+            0,
+            0
+          ],
+          "max": 360,
           "min": 0,
-          "type": "float",
-          "uniform": "rotateX"
+          "type": "vec3",
+          "uniform": "rotation"
         },
-        "rotateY": {
-          "default": 0,
-          "max": 6.283185,
-          "min": 0,
-          "type": "float",
-          "uniform": "rotateY"
-        },
-        "rotateZ": {
-          "default": 0,
-          "max": 6.283185,
-          "min": 0,
-          "type": "float",
-          "uniform": "rotateZ"
+        "translation": {
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "max": 100,
+          "min": -100,
+          "type": "vec3",
+          "uniform": "translation"
         },
         "viewMode": {
           "choices": {
@@ -20847,12 +20751,12 @@
           "type": "int",
           "uniform": "viewMode"
         },
-        "viewScale": {
+        "zoom": {
           "default": 0.8,
-          "max": 10,
-          "min": 0.1,
+          "max": 100,
+          "min": 0.01,
           "type": "float",
-          "uniform": "viewScale"
+          "uniform": "zoom"
         }
       },
       "passes": [
@@ -20908,15 +20812,10 @@
           "program": "deposit",
           "uniforms": {
             "density": "density",
-            "fieldOfView": "fieldOfView",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20946,15 +20845,10 @@
           "program": "deposit",
           "uniforms": {
             "density": "density",
-            "fieldOfView": "fieldOfView",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -20984,15 +20878,10 @@
           "program": "deposit",
           "uniforms": {
             "density": "density",
-            "fieldOfView": "fieldOfView",
-            "posX": "posX",
-            "posY": "posY",
-            "posZ": "posZ",
-            "rotateX": "rotateX",
-            "rotateY": "rotateY",
-            "rotateZ": "rotateZ",
+            "rotation": "rotation",
+            "translation": "translation",
             "viewMode": "viewMode",
-            "viewScale": "viewScale"
+            "zoom": "zoom"
           }
         },
         {
@@ -21330,13 +21219,6 @@
           "type": "float",
           "uniform": "diffuseIntensity"
         },
-        "fieldOfView": {
-          "default": 60,
-          "max": 150,
-          "min": 10,
-          "type": "float",
-          "uniform": "fieldOfView"
-        },
         "filtering": {
           "choices": {
             "isosurface": 0,
@@ -21348,9 +21230,9 @@
         },
         "lightDirection": {
           "default": [
-            -0.4,
-            0.85,
-            0.6
+            -0.634361,
+            0.549373,
+            0.543852
           ],
           "max": 1,
           "min": -1,
@@ -21371,47 +21253,16 @@
           "type": "float",
           "uniform": "panY"
         },
-        "posX": {
-          "default": 0,
-          "max": 50,
-          "min": -50,
-          "type": "float",
-          "uniform": "posX"
-        },
-        "posY": {
-          "default": 0,
-          "max": 50,
-          "min": -50,
-          "type": "float",
-          "uniform": "posY"
-        },
-        "posZ": {
-          "default": 0,
-          "max": 200,
-          "min": -200,
-          "type": "float",
-          "uniform": "posZ"
-        },
-        "rotateX": {
-          "default": 0.3,
-          "max": 6.283185,
+        "rotation": {
+          "default": [
+            45,
+            324.73561,
+            330
+          ],
+          "max": 360,
           "min": 0,
-          "type": "float",
-          "uniform": "rotateX"
-        },
-        "rotateY": {
-          "default": 0,
-          "max": 6.283185,
-          "min": 0,
-          "type": "float",
-          "uniform": "rotateY"
-        },
-        "rotateZ": {
-          "default": 0,
-          "max": 6.283185,
-          "min": 0,
-          "type": "float",
-          "uniform": "rotateZ"
+          "type": "vec3",
+          "uniform": "rotation"
         },
         "specularIntensity": {
           "default": 0.12,
@@ -21427,6 +21278,17 @@
           "type": "float",
           "uniform": "threshold"
         },
+        "translation": {
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "max": 100,
+          "min": -100,
+          "type": "vec3",
+          "uniform": "translation"
+        },
         "viewMode": {
           "choices": {
             "ortho": 1,
@@ -21436,22 +21298,15 @@
           "define": "VIEW_MODE",
           "type": "int"
         },
-        "viewScale": {
-          "default": 0.8,
-          "max": 10,
-          "min": 0.1,
-          "type": "float",
-          "uniform": "viewScale"
-        },
         "volumeSize": {
           "default": 64,
           "type": "int",
           "uniform": "volumeSize"
         },
         "zoom": {
-          "default": 1,
-          "max": 4,
-          "min": 0.25,
+          "default": 0.567012,
+          "max": 100,
+          "min": 0.01,
           "type": "float",
           "uniform": "zoom"
         }
@@ -27173,6 +27028,6 @@
     ],
     "snapshot": "noisemaker-for-python bundle metadata"
   },
-  "revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
+  "revision": "15e79dca902a194f26ce4fd2f2fc78da602f5c1b",
   "schema": 1
 }

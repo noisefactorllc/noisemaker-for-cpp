@@ -4,17 +4,20 @@ import {resolve, dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 // The complete relative-import closure of the four modules this capture drives,
-// at noisemaker-for-cpu 5a7ea2c022e58d960005086fad8b7a7e0a7ad658.
+// at noisemaker-for-cpu 7716c01b087f53bbeb119b35036cad54cbbb181a.
 const hashes = {
-  'src/effects/generated/canonical-kernels.js': '63c1dea4ae83a4e7a983a2f4b8f1ae8cb0b2671ee0def7b954ad52ca6d1e504d',
-  'src/csl/glsl-kernel.js': 'f5664e2c90289c82f7109cea910fb5de71ae08f5c2204fb569299a9c49a645ff',
-  'src/csl/glsl-runtime.js': 'f3e1fd5d4222643661c2d1270788cd4371179179ca842e5a4bcebf6466fdbfe1',
+  'src/effects/generated/canonical-kernels.js': '8fae3f04b91661b0ff54f1b3fe625790bf4cc53925240cecd0fd2ef65ed3d472',
+  'src/csl/glsl-kernel.js': 'a90211b7ed0c28620700f187c26cccffd0a5d2f5987e10b612643d321046a376',
+  'src/csl/glsl-runtime.js': '9cdd097687081129b2209058235126f244c6365fbc8ca6c5a28191547151c37c',
   'src/csl/metal-division.js': '104cda4fda758fcdfd20f69264a92c1190830102814aec8aa9706058642ce2a8',
   'src/csl/metal-reciprocal-data.js': '08905259e72a066e77675f98b9700d6c3a6467662f5de562d8f8e1e14d082c87',
   'src/csl/metal-reciprocal-grid.js': 'bd6613830c4239ff9b21a4157875a7c92ced898fd706e735527f39552be11e39',
+  'src/runtime/camera-contract.js': '39fa0cfb10a1802314582e48d545b76eff4a8416fdbd77c9bbbdad1606f63832',
+  'src/runtime/camera-math.js': '3fd840dbc7f8ed3fe07d3671121faa169fa3aead5cd85c77336a1107d5a76c35',
   'src/runtime/pass-runner.js': '38e3495669d7ac0376d1941b86cb7dd936fbdb3238b0ff3e78c253df10af9826',
   'src/runtime/sampler.js': '5a3e494e79f431605fecd682fd9fe6fc8437dde1332f1dc872632af59d0eeaf5',
   'src/runtime/surface.js': '0cd69c920a710f636a5208e05b49633fc2747cdc2f5fc61113433ceb9ec8ba59',
+  'src/runtime/view-context.js': '44f4526ef0e78149ca410a47a87a9880e0958b1242fd2e9c61cc7fb1c5a10147',
 };
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const [cpuRoot, casesPath] = process.argv.slice(2);
@@ -69,5 +72,5 @@ try {
     for (let i = 0; i < words.length; ++i) bytes.writeUInt32LE(words[i], i * 4);
     results.push({name: test.name, float32_sha256: sha(bytes), rgba8_sha256: sha(destination.toRgba8())});
   }
-  console.log(JSON.stringify({cpu_revision: '5a7ea2c022e58d960005086fad8b7a7e0a7ad658', source_hashes: hashes, results}));
+  console.log(JSON.stringify({cpu_revision: '7716c01b087f53bbeb119b35036cad54cbbb181a', source_hashes: hashes, results}));
 } finally { await rm(scratch, {recursive: true, force: true}); }

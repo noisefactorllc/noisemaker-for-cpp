@@ -83,11 +83,11 @@ class Authority8ae8e2aCaptureTests(unittest.TestCase):
     def test_capture_provenance_and_coverage(self):
         for name, digest in {
                 "cases.json": "0ff8b1e3a2892b3330ecefa3d5101ee74a6c13131efee5c7baf0ccf18a425bb3",
-                "expected.json": "39d62b5206beed0d3d35d83b86c3d871a08f8fc3f1a9dbeb81fb7913978dbfe4"}.items():
+                "expected.json": "5d89c4e40c044b3c015beae111b8091a8782652bc55ec348cf39810801ab9a2a"}.items():
             self.assertEqual(hashlib.sha256((FIXTURE / name).read_bytes()).hexdigest(), digest, name)
         cases, expected = _load()
-        self.assertEqual("5a7ea2c022e58d960005086fad8b7a7e0a7ad658", expected["cpu_revision"])
-        self.assertEqual(9, len(expected["source_hashes"]))
+        self.assertEqual("7716c01b087f53bbeb119b35036cad54cbbb181a", expected["cpu_revision"])
+        self.assertEqual(12, len(expected["source_hashes"]))
         self.assertEqual(
             {"classicNoisedeck/coalesce:coalesce", "classicNoisedeck/refract:refract",
              "classicNoisedeck/lensDistortion:lensDistortion", "classicNoisedeck/colorLab:colorLab",

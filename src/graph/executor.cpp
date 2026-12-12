@@ -1,4 +1,5 @@
 #include "noisemaker/graph/executor.hpp"
+#include "../effects/default_view.hpp"
 
 #include "noisemaker/effects/cpu/worm_overlay.hpp"
 #include "noisemaker/effects/catalog.hpp"
@@ -33,6 +34,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -40,6 +42,10 @@
 #include <tuple>
 #include <type_traits>
 #include <unordered_set>
+
+namespace noisemaker::legacy_1x::v1_5_46 {
+std::span<const generated::FactoryRoute> canonical_routes() noexcept;
+}  // namespace noisemaker::legacy_1x::v1_5_46
 
 namespace noisemaker::legacy_1x::v1_0_351 {
 std::span<const generated::FactoryRoute> canonical_routes() noexcept;
@@ -2112,6 +2118,8 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
   return name == "resolution" || name == "fullResolution" ||
          name == "invFullResolution" || name == "aspectInv" ||
          name == "renderScale" || name == "tileOffset" || name == "time" ||
+         name == "viewMatrix" || name == "viewPosition" ||
+         name == "viewTanHalfFov" || name == "viewOrthoHeight" ||
          name == "frame" || name == "seed" || name == "deltaTime" ||
          name == "audioWaveform" || name == "audioSpectrum" || name == "midiClockCount";
 }
@@ -2198,6 +2206,17 @@ void validate_uniform_abi_shape(const EffectStep& step,
   }
   known = known || (abi.type == "ivec2" && abi.cpp_type == "glsl::IVec2") ||
           (abi.type == "vec4[275]" && abi.cpp_type == "vec4[275]");
+  const bool landscape = admission.identity.program_key == "render/renderLandscape3d:landscape";
+  if (abi.name == "viewMatrix" || abi.name == "viewPosition" ||
+      abi.name == "viewTanHalfFov" || abi.name == "viewOrthoHeight") {
+    known = abi.source == "reserved_runtime_state" && abi.name == abi.source_name &&
+            (abi.name == "viewMatrix"
+                 ? default_view::view_shader(admission.identity.program_key) &&
+                       abi.type == "mat4" && abi.cpp_type == "glsl::Mat4"
+                 : landscape && (abi.name == "viewPosition"
+                                     ? abi.type == "vec3" && abi.cpp_type == "glsl::Vec3"
+                                     : abi.type == "float" && abi.cpp_type == "float"));
+  }
   const bool noise3d_number_seed =
       admission.identity.program_key == "synth3d/noise3d:precompute" &&
       admission.source_sha256 ==
@@ -2447,6 +2466,12 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
         if (!is_finite_plan_number(value.array[index])) return fail("vector has an invalid lane");
         d[index] = value.array[index].number;
       }
+      // renderer.js withRotationRadians runs after the pass values resolve.
+      const auto& key = admission.identity.program_key;
+      if (cpp_type == "glsl::DVec3" && binding_name == "rotation" &&
+          (default_view::view_shader(key) || default_view::point_deposit(key))) {
+        for (std::size_t i = 0; i < width; ++i) d[i] = (d[i] * std::numbers::pi) / 180.0;
+      }
       if (cpp_type == "glsl::DVec2") return glsl::DVec2(d[0], d[1]);
       if (cpp_type == "glsl::DVec3") return glsl::DVec3(d[0], d[1], d[2]);
       return glsl::DVec4(d[0], d[1], d[2], d[3]);
@@ -2537,6 +2562,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
                         "runtime inputs are missing");
   }
   const auto& inputs = *context.inputs;
+  if (abi.source_name == "viewMatrix") return default_view::matrix;
+  if (abi.source_name == "viewPosition") return default_view::position;
+  if (abi.source_name == "viewTanHalfFov") return default_view::view_tan;
+  if (abi.source_name == "viewOrthoHeight") return default_view::ortho_height;
   if (abi.source_name == "midiClockCount") {
     return materialize_plan_value(PlanValue::number_value(inputs.midi_state ? inputs.midi_state->clock_count : 0.0),
                                   abi.cpp_type, step, admission, abi.name);
@@ -2844,6 +2873,9 @@ std::vector<FactoryRouteDescriptor> project_factory_routes(
   const auto v10_routes = legacy_1x::v1_0_351::canonical_routes();
   if (!generated_routes.empty() && generated_routes.data() == v10_routes.data()) {
     result.push_back(legacy_1x::v1_0_351::mesh_contract_route());
+  } else if (!generated_routes.empty() &&
+             generated_routes.data() == legacy_1x::v1_5_46::canonical_routes().data()) {
+    result.push_back(effects::mesh_contract::v1_5_46::route);
   } else {
     result.push_back(effects::mesh_contract::route);
   }
@@ -3593,7 +3625,8 @@ void preflight_scatter_pass_abi(const EffectStep& step, const PassAdmission& adm
     // uniform is always an identity `{uniform: "x"}` mapping in the JS
     // source. A future adapter with a real, distinct `source_name` still
     // works: that value wins whenever it is non-empty.
-    if (uniform.cpp_type != "double" || uniform.source != "effect_parameter" ||
+    if (uniform.cpp_type != default_view::scatter_type(admission.identity.program_key, uniform.name) ||
+        uniform.source != "effect_parameter" ||
         uniform.name.empty()) {
       throw binding_error(step, admission, GraphErrorCode::binding_type,
                           "scatter uniform ABI is invalid");
@@ -3763,11 +3796,9 @@ void materialize_sampler_bindings(
 // EVERY declared pass input under its own declared uniform name (the adapter
 // reads the subset its shader documents -- xyzTex, velTex, rgbaTex,
 // stateTex1, inputTex, ...) and `buildScatterBindings` (renderer.js:819-830)
-// adds the scalar context; each uniform here is sourced from an ordinary
-// effect parameter (registry.cpp's construction-time authentication
-// guarantees every scatter uniform is `cpp_type=="double"`/
-// `source=="effect_parameter"`). This is a smaller analog of
-// `materialize_uniform_bindings`/`materialize_sampler_bindings` above, not a
+// adds the scalar context. Point poses use vector parameters and the other
+// scatter parameters are numbers. This is a smaller analog of
+// materialize_uniform_bindings/materialize_sampler_bindings, not a
 // reuse of them, because a scatter admission's own
 // `admission.samplers`/`admission.uniforms` are structurally empty (see
 // registry.cpp's `admission()` early return) -- everything a scatter pass
@@ -3803,6 +3834,10 @@ glsl::Bindings materialize_scatter_bindings(
     if (value == nullptr) {
       throw binding_error(step, admission, GraphErrorCode::missing_binding,
                           "scatter uniform value is missing");
+    }
+    if (uniform.cpp_type == "glsl::DVec3") {
+      bindings.set_uniform(uniform.name, materialize_plan_value(*value, uniform.cpp_type, step, admission, uniform.name));
+      continue;
     }
     const double number_value = plan_number(value);
     if (!std::isfinite(number_value)) {

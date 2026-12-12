@@ -81,13 +81,13 @@ KEY = "synth/newton:newton"
 PROFILE = "out-inout-admission-newton-v1"
 SOURCE_PATH = "synth/newton/newton.glsl"
 SOURCE = CORPUS / SOURCE_PATH
-RAW_SHA256 = "603090e299ccb08fd4db4bf54a2aa6668ed81be971a84a8b679c7f560e5c27ac"
+RAW_SHA256 = "24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd"
 NORMALIZED_SHA256 = (
-    "c021c2f8c0e8df9b0fe92b97d24d532a5d3ccfe44c0e8a75bba4a11cabcc5af8")
+    "bce00bb87288dc8eb0e6fd807490b04dbac2b51ee5c43e350e979138fbdc9b11")
 
-DF64_CMUL_ID = 62
-TRANSFORM_ID = 73
-OUT_PARAM_IDS = (48, 49, 55, 56)
+DF64_CMUL_ID = 63
+TRANSFORM_ID = 75
+OUT_PARAM_IDS = (49, 50, 56, 57)
 CALL_COUNT = 3
 LEDGER = 26
 
@@ -580,8 +580,8 @@ class OutInoutAdmissionTests(unittest.TestCase):
             module.authenticate_out_inout_admission(
                 _foreign(), _hash(FOREIGN_SOURCE), PROFILE)
         message = str(raised.exception)
-        self.assertIn("df64_cmul out vec2 rr at 98:52", message)
-        self.assertIn("transformCoords_df64 out vec2 re_df at 108:38",
+        self.assertIn("df64_cmul out vec2 rr at 106:52", message)
+        self.assertIn("transformCoords_df64 out vec2 re_df at 116:38",
                       message)
         self.assertIn("sole admitted parameters", message)
 
@@ -707,18 +707,18 @@ class OutInoutCensusTests(unittest.TestCase):
                      parameter.direction)
                     for function, ordinal, parameter in census]
         self.assertEqual(
-            [(DF64_CMUL_ID, "df64_cmul", 4, 48, "rr", "vec2", "out"),
-             (DF64_CMUL_ID, "df64_cmul", 5, 49, "ri", "vec2", "out"),
-             (TRANSFORM_ID, "transformCoords_df64", 5, 55, "re_df", "vec2",
+            [(DF64_CMUL_ID, "df64_cmul", 4, 49, "rr", "vec2", "out"),
+             (DF64_CMUL_ID, "df64_cmul", 5, 50, "ri", "vec2", "out"),
+             (TRANSFORM_ID, "transformCoords_df64", 5, 56, "re_df", "vec2",
               "out"),
-             (TRANSFORM_ID, "transformCoords_df64", 6, 56, "im_df", "vec2",
+             (TRANSFORM_ID, "transformCoords_df64", 6, 57, "im_df", "vec2",
               "out")],
             measured)
         spans = [module._span(parameter) for _, _, parameter in census]
-        self.assertEqual(["98:52-98:63", "98:65-98:76",
-                          "108:38-108:52", "108:54-108:68"], spans)
-        self.assertEqual(["98:1-101:2", "98:1-101:2",
-                          "107:1-119:2", "107:1-119:2"],
+        self.assertEqual(["106:52-106:63", "106:65-106:76",
+                          "116:38-116:52", "116:54-116:68"], spans)
+        self.assertEqual(["106:1-109:2", "106:1-109:2",
+                          "115:1-127:2", "115:1-127:2"],
                          [module._span(function)
                           for function, _, _ in census])
 
@@ -757,8 +757,8 @@ class OutInoutCensusTests(unittest.TestCase):
             (function.id, node.symbol_id, index)
             for function, node, _, _, index, _ in stores)
         self.assertEqual(
-            [(DF64_CMUL_ID, 48, 0), (DF64_CMUL_ID, 49, 1),
-             (TRANSFORM_ID, 55, 8), (TRANSFORM_ID, 56, 9)],
+            [(DF64_CMUL_ID, 49, 0), (DF64_CMUL_ID, 50, 1),
+             (TRANSFORM_ID, 56, 8), (TRANSFORM_ID, 57, 9)],
             measured)
 
     def test_the_three_calls_are_bare_void_statements_with_local_out_args(self):
@@ -768,9 +768,9 @@ class OutInoutCensusTests(unittest.TestCase):
             program, frozenset({"df64_cmul", "transformCoords_df64"})))
         self.assertEqual(CALL_COUNT, len(calls))
         expected = [
-            ("transformCoords_df64", 7, (5, 6), (104, 105), "197:5-198:56"),
-            ("df64_cmul", 6, (4, 5), (121, 122), "230:13-230:55"),
-            ("df64_cmul", 6, (4, 5), (123, 124), "237:9-237:53"),
+            ("transformCoords_df64", 7, (5, 6), (106, 107), "205:5-206:56"),
+            ("df64_cmul", 6, (4, 5), (123, 124), "238:13-238:55"),
+            ("df64_cmul", 6, (4, 5), (125, 126), "245:9-245:53"),
         ]
         for (function, node, chain, index), (callee, arity, ordinals,
                                              arg_ids, stmt_span) in (
@@ -989,7 +989,7 @@ class OutInoutLockDeletionTests(unittest.TestCase):
     def test_out_parameter_census_lock_catches_a_direction_flip(self):
         """The design's own mutation list: an out param flipped to in."""
         def mutate(candidate):
-            _, parameter = _parameter(candidate, 48)
+            _, parameter = _parameter(candidate, 49)
             object.__setattr__(parameter, "direction", "in")
         survived = self._delete_and_compare(
             mutate, "_out_parameter_census_holds",
@@ -1000,7 +1000,7 @@ class OutInoutLockDeletionTests(unittest.TestCase):
 
     def test_out_parameter_census_lock_catches_a_retyped_parameter(self):
         def mutate(candidate):
-            _, parameter = _parameter(candidate, 48)
+            _, parameter = _parameter(candidate, 49)
             # retype out vec2 -> float (the `zoom` local's type)
             object.__setattr__(parameter, "type",
                                _fn(candidate, "main").body[12].expressions[0]
@@ -1031,7 +1031,7 @@ class OutInoutLockDeletionTests(unittest.TestCase):
 
     def test_out_write_shape_lock_catches_a_compound_operator(self):
         def mutate(candidate):
-            _, node, parent, _, _ = self._store_node(candidate, 48)
+            _, node, parent, _, _ = self._store_node(candidate, 49)
             object.__setattr__(parent, "operator", "+=")
         survived = self._delete_and_compare(
             mutate, "_out_write_shape_holds",
@@ -1044,7 +1044,7 @@ class OutInoutLockDeletionTests(unittest.TestCase):
         the bare parameter id, so it is not even classified a store."""
         def mutate(candidate):
             function, node, parent, chain, index = self._store_node(
-                candidate, 48)
+                candidate, 49)
             swizzle = dataclasses.replace(
                 node, kind="swizzle", member="x",
                 type=_fn(candidate, "main").body[12].expressions[0].symbol
@@ -1063,7 +1063,7 @@ class OutInoutLockDeletionTests(unittest.TestCase):
         write-once census can see it."""
         def mutate(candidate):
             module = _module()
-            function, node, _, _, _ = self._store_node(candidate, 55)
+            function, node, _, _, _ = self._store_node(candidate, 56)
             planted = dataclasses.replace(node)
             host = _fn(candidate, "transformCoords_df64").body[0]
             object.__setattr__(host, "expressions", (
@@ -1565,7 +1565,7 @@ class LightLeakAdmissionTests(unittest.TestCase):
                 foreign, _hash(FOREIGN_SOURCE), LIGHTLEAK_PROFILE)
         message = str(raised.exception)
         self.assertIn("not an admitted out/inout admission carrier", message)
-        self.assertIn("df64_cmul out vec2 rr at 98:52", message)
+        self.assertIn("df64_cmul out vec2 rr at 106:52", message)
         self.assertIn("voronoiCell out vec3 cell_color at 60:50", message)
         self.assertIn("out float cell_dist at 60:71", message)
         self.assertIn("sole admitted parameters", message)

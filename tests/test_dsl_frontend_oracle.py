@@ -27,8 +27,8 @@ COMPILER_FIXTURES = ROOT / "tests/fixtures/dsl/compiler-cases.json"
 COMPILER_EXPECTED = ROOT / "tests/oracles/dsl_compiler_expected.txt"
 COMPILER_ORACLE_JS = ORACLE_JS
 COMPILER_FIXTURES_SHA256 = "cd742778b2e6ced6f55e58d63919671636fed2cf976d1e5c1d8dd9ab30a67e67"
-COMPILER_EXPECTED_SHA256 = "f90237d20429bd8058875423721f499cc57f2840ef58643c5a7199ebd37489ac"
-CPU_TOKENIZE_SHA256 = "3f19bfa80cb7fb87302d4025c671597e2f7d42384f941690b2e35fe23fa18a2c"
+COMPILER_EXPECTED_SHA256 = "e26f7aa1e9465379dfc8ea7d966b5f427700e70631f807ed4f463119dcda15fc"
+CPU_TOKENIZE_SHA256 = "d534ee57371f5df98041b5d1129c270fbb9553585bd75930800e5fa294ebc9b3"
 
 
 def require_cpu_root(test: unittest.TestCase) -> pathlib.Path:
@@ -118,7 +118,7 @@ class DslFrontendOracleTest(unittest.TestCase):
             self.assertEqual(hash_file(first), hash_file(second))
             cpp_records = []
             for fixture in fixtures:
-                args = [str(cpp), "--name", fixture["name"], "--mode", fixture["registryMode"], "--source-name", fixture["sourceName"], "--source", fixture["source"], "--legacy-1x"]
+                args = [str(cpp), "--name", fixture["name"], "--mode", fixture["registryMode"], "--source-name", fixture["sourceName"], "--source", fixture["source"]]
                 if fixture.get("options", {}).get("requireExecutable"):
                     args.append("--require-executable")
                 result = subprocess.run(args, check=True, capture_output=True, text=True)
@@ -164,11 +164,8 @@ class DslFrontendOracleTest(unittest.TestCase):
         authority_root = require_cpu_root(self)
         with tempfile.TemporaryDirectory(prefix="noisemaker-dsl-compiler-forge-") as temporary:
             root = pathlib.Path(temporary) / "root"
-            # Since 7f47340 src/dsl/compiler.js imports src/runtime/automation.js.
-            for relative in ("src/dsl/compiler.js", "src/dsl/error.js", "src/dsl/parser.js", "src/dsl/tokenize.js", "src/effects/definition.js", "src/runtime/automation.js", "src/effects/registry.js", "src/effects/generated/upstream-snapshot.js"):
-                destination = root / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(authority_root / relative, destination)
+            # Copy the pinned source closure so the forged module is the only change.
+            shutil.copytree(authority_root / "src", root / "src")
             marker = root / "forged-imported"
             definition = root / "src/effects/definition.js"
             definition.write_text("import fs from 'node:fs'\nfs.writeFileSync(" + json.dumps(str(marker)) + ", 'imported')\n", encoding="utf-8")

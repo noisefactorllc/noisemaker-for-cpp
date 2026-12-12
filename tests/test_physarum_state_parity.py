@@ -109,7 +109,7 @@ class PhysarumStateParityTests(unittest.TestCase):
         command = [cache["CMAKE_CXX_COMPILER"], "-std=c++20", "-ffp-contract=off",
                    *shlex.split(cache["CMAKE_CXX_FLAGS"]),
                    *shlex.split(cache[f"CMAKE_CXX_FLAGS_{mode.upper()}"]),
-                   "-I", str(ROOT / "include"), str(source),
+                   "-I", str(ROOT / "include"), "-I", str(ROOT / "src/graph"), str(source),
                    str(ROOT / "tools/benchmark/run_cpp_case.cpp"),
                    str(ROOT / "tools/benchmark/corpus_case.cpp"), str(library),
                    cache["ZLIB_LIBRARY_RELEASE"], "-o", str(cls.captured_driver)]

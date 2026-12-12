@@ -1310,9 +1310,8 @@ TEST(graph_executor_uses_the_declared_dimension_default_without_a_parameter) {
       "shapeMode: 1, tex: none, blendMode: 0, depositOpacity: 20, "
       "pointSize: 8, sizeVariation: 0, rotationVar: 0, seed: 42, "
       "density: 50, intensity: 75, inputIntensity: 10.15, viewMode: 0, "
-      "rotateX: 0.3, rotateY: 0, rotateZ: 0, viewScale: 0.8, "
-      "posX: 0, posY: 0, posZ: 0, fieldOfView: 60, sizeDistance: 0, "
-      "brightnessDistance: 0, aperture: 0, focalDistance: 80, "
+      "rotation: vec3(17.1887, 0, 0), translation: vec3(0, 0, 0), zoom: 0.8, "
+      "sizeDistance: 0, brightnessDistance: 0, aperture: 0, focalDistance: 2, "
       "iterationCount: 60).write(o0)\n"
       "render(o0)\n";
   auto inputs = options(17U, 11U);

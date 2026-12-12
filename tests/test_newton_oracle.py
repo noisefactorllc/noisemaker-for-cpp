@@ -43,6 +43,11 @@ class NewtonOracleTests(unittest.TestCase):
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               check=False)
 
+    def test_current_capture_matches_authenticated_factory(self) -> None:
+        result = current_run(["node", "tests/fixtures/newton_current_reference.mjs"],
+                             cwd=ROOT, capture_output=True, check=True)
+        self.assertEqual(result.stdout, (ROOT / "tests/oracles/newton_current_expected.inc").read_bytes())
+
     def test_package_contract_and_sidecars(self) -> None:
         for path in (GENERATOR, MATERIALIZER, ORACLE, REPORT, INCLUDE):
             self.assertTrue(path.is_file(), path)

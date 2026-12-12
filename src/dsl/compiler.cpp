@@ -419,7 +419,15 @@ struct Diagnostic {
   std::string message;
 };
 
+struct EnumTables {
+  // effect namespace -> object(function -> object(parameter -> object(choice -> value)))
+  std::map<std::string, effects::Value> registered;
+  // table name -> object(member -> value), including the registry's palette
+  std::map<std::string, effects::Value> standard;
+};
+
 struct Scope {
+  mutable std::optional<EnumTables> enums;
   std::map<std::string, InternalBinding> bindings;
   const effects::EffectRegistry* registry = nullptr;
   std::vector<std::string> search;
@@ -432,6 +440,12 @@ struct Scope {
   bool have_unavailable = false;
   bool legacy_1x_oracle = false;
 };
+
+[[noreturn]] void unassigned_variable(const std::string& name, const SourceLocation& loc) {
+  std::string message = "Variable used before assignment";
+  if (message.find(name) == std::string::npos) message += ": '" + name + "'";
+  throw DslError(message, loc, "S003");
+}
 
 [[noreturn]] void value_error(std::string message, const SourceLocation& loc) {
   throw DslError(std::move(message), loc);
@@ -521,13 +535,6 @@ std::optional<std::string> sanitize_enum_name(const std::string& name) {
   return cleaned;
 }
 
-struct EnumTables {
-  // effect namespace -> object(function -> object(parameter -> object(choice -> value)))
-  std::map<std::string, effects::Value> registered;
-  // table name -> object(member -> value), including the registry's palette
-  std::map<std::string, effects::Value> standard;
-};
-
 effects::Value& object_entry(effects::Value& object, const std::string& name) {
   for (auto& member : object.object) {
     if (member.first == name) return member.second;
@@ -536,18 +543,10 @@ effects::Value& object_entry(effects::Value& object, const std::string& name) {
   return object.object.back().second;
 }
 
-// Mirrors the authority's enumsFor: one table set per registry, cached against
-// the registry's effect count so a rebuilt registry gets fresh tables.
+// A compile owns its lookup tables. Registry addresses can be reused by a
+// later compile with different choices, even at the same effect count.
 const EnumTables& enums_for(const Scope& scope) {
-  struct CacheEntry {
-    std::size_t count = 0;
-    std::optional<EnumTables> tables;
-  };
-  static std::map<const effects::EffectRegistry*, CacheEntry> cache;
-  const std::size_t count = scope.registry->list().size();
-  CacheEntry& entry = cache[scope.registry];
-  if (entry.tables.has_value() && entry.count == count) return *entry.tables;
-
+  if (scope.enums) return *scope.enums;
   EnumTables tables;
   for (const auto& [name, members] : static_std_enums()) {
     tables.standard[name] = effects::Value::object_value({members.begin(), members.end()});
@@ -555,7 +554,7 @@ const EnumTables& enums_for(const Scope& scope) {
   if (const auto* palette = scope.registry->get("filter", "palette"); palette != nullptr) {
     for (const auto& parameter : palette->parameters) {
       if (parameter.name != "index") continue;
-      auto& palette_table = tables.standard["palette"];
+      auto& palette_table = tables.standard.try_emplace("palette", effects::Value::object_value({})).first->second;
       for (const auto& [name, value] : parameter.choices) {
         if (!name.empty() && name.back() == ':') continue;
         if (value.kind == effects::ValueKind::null_value) continue;
@@ -566,7 +565,8 @@ const EnumTables& enums_for(const Scope& scope) {
   for (const auto* effect : scope.registry->list()) {
     for (const auto& parameter : effect->parameters) {
       if (parameter.choices.empty() || parameter.enum_name.has_value()) continue;
-      auto& function_object = object_entry(tables.registered[effect->name_space], effect->function);
+      auto& ns = tables.registered.try_emplace(effect->name_space, effects::Value::object_value({})).first->second;
+      auto& function_object = object_entry(ns, effect->function);
       auto& parameter_object = object_entry(function_object, parameter.name);
       for (const auto& [choice_name, value] : parameter.choices) {
         if (!choice_name.empty() && choice_name.back() == ':') continue;
@@ -579,36 +579,34 @@ const EnumTables& enums_for(const Scope& scope) {
       }
     }
   }
-  entry.count = count;
-  entry.tables = std::move(tables);
-  return *entry.tables;
+  return scope.enums.emplace(std::move(tables));
 }
 
 std::optional<effects::Value> resolve_enum_path(const std::vector<std::string>& segments, const Scope& scope) {
   if (segments.empty()) return std::nullopt;
   const EnumTables& tables = enums_for(scope);
   const auto& head = segments.front();
-  std::optional<effects::Value> current;
+  const effects::Value* current = nullptr;
   if (const auto found = tables.registered.find(head); found != tables.registered.end()) {
-    current = found->second;  // the namespace's object tree
+    current = &found->second;  // the namespace's object tree
   } else if (const auto standard_table = tables.standard.find(head); standard_table != tables.standard.end()) {
-    current = standard_table->second;
+    current = &standard_table->second;
   } else {
     return std::nullopt;
   }
   for (std::size_t index = 1; index < segments.size(); ++index) {
-    if (!current.has_value() || current->kind != effects::ValueKind::object) return std::nullopt;
+    if (current->kind != effects::ValueKind::object) return std::nullopt;
     bool member_found = false;
     for (const auto& member : current->object) {
       if (member.first == segments[index]) {
-        current = member.second;
+        current = &member.second;
         member_found = true;
         break;
       }
     }
     if (!member_found) return std::nullopt;
   }
-  return current;
+  return *current;
 }
 
 bool is_oscillator_call(const Call& call);
@@ -645,6 +643,18 @@ PlanValue ignore_input(const Call& call) {
   return PlanValue::null();
 }
 
+std::optional<effects::Value> resolve_dotted_enum(const std::string& name, const Scope& scope) {
+  std::vector<std::string> segments;
+  std::size_t start = 0;
+  while (true) {
+    const auto dot = name.find('.', start);
+    segments.push_back(name.substr(start, dot - start));
+    if (dot == std::string::npos) break;
+    start = dot + 1;
+  }
+  return resolve_enum_path(segments, scope);
+}
+
 // Upstream resolveAutomationEnum(node.oscType, 'oscKind', 0, 0..6, 'osc', 'type'):
 // a number, an enum member path or a bare oscKind name gives the kind it names
 // when that is one of 0 to 6. Anything else gives undefined, and the caller
@@ -655,15 +665,7 @@ std::optional<int> osc_type_of(const PlanValue& raw, const Scope& scope) {
     kind = raw.number;
   } else if (raw.kind == PlanValue::Kind::string) {
     if (raw.string.find('.') != std::string::npos) {
-      std::vector<std::string> segments;
-      std::size_t start = 0;
-      while (true) {
-        const std::size_t dot = raw.string.find('.', start);
-        segments.push_back(raw.string.substr(start, dot == std::string::npos ? std::string::npos : dot - start));
-        if (dot == std::string::npos) break;
-        start = dot + 1;
-      }
-      if (const auto resolved = resolve_enum_path(segments, scope);
+      if (const auto resolved = resolve_dotted_enum(raw.string, scope);
           resolved.has_value() && resolved->kind == effects::ValueKind::number) {
         kind = resolved->number;
       }
@@ -856,7 +858,7 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
       const auto found = scope.bindings.find(identifier.name);
       if (found == scope.bindings.end()) {
         if (std::find(scope.pending_names.begin(), scope.pending_names.end(), identifier.name) != scope.pending_names.end()) {
-          value_error("Variable used before assignment: '" + identifier.name + "'", value.loc);
+          unassigned_variable(identifier.name, value.loc);
         }
         return PlanValue::string_value(identifier.name);
       }
@@ -1170,6 +1172,35 @@ PlanValue resolve_osc_effect_call(const effects::ParameterDefinition* parameter,
   return PlanValue::osc_effect_call();
 }
 
+// The DSL resolves numeric expressions before the registry normalizes arguments.
+// Direct registry calls keep their strict type and range checks.
+PlanValue resolve_numeric_argument(const effects::ParameterDefinition& parameter, PlanValue value,
+                                   const Call& call, const CallArgument& argument, Scope& scope) {
+  const auto& name = parameter.name;
+  if (value.kind == PlanValue::Kind::boolean) {
+    value = PlanValue::number_value(value.boolean ? 1.0 : 0.0);
+  } else if (value.kind == PlanValue::Kind::string && value.string.find('.') != std::string::npos &&
+             bound_expression(argument.value, scope).kind == Value::Kind::identifier) {
+    const auto resolved = resolve_dotted_enum(value.string, scope);
+    if (resolved && resolved->kind == effects::ValueKind::number) value = PlanValue::number_value(resolved->number);
+    else if (resolved && resolved->kind == effects::ValueKind::boolean) value = PlanValue::number_value(resolved->boolean ? 1.0 : 0.0);
+    else throw DslError("Cannot resolve enum value for '" + name + "': '" + value.string + "'", argument.value.loc, "S001");
+  } else if (value.kind == PlanValue::Kind::surface && parameter.default_value) {
+    return resolve_osc_effect_call(&parameter, name, call, argument, scope);
+  }
+  if (parameter.type != "int" && value.kind == PlanValue::Kind::number) {
+    const auto clamp = [&](const auto& limit, bool lower) {
+      if (!limit || limit->kind != effects::ValueKind::number ||
+          !(lower ? value.number < limit->number : value.number > limit->number)) return;
+      scope.diagnostics.push_back({"S002", "warning", "Argument out of range for '" + name + "' in " + call.name + "()"});
+      value.number = limit->number;
+    };
+    clamp(parameter.min, true);
+    clamp(parameter.max, false);
+  }
+  return value;
+}
+
 std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                                                 const effects::EffectDefinition* definition) {
   std::vector<ResolvedArgument> result;
@@ -1205,17 +1236,28 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
     const PlanValue evaluated = evaluate(argument.value, scope);
     bool json_cloned = false;
     PlanValue resolved = resolve_arg_value(argument.value, scope, evaluated, &json_cloned);
-    if (resolved.kind == PlanValue::Kind::osc_effect_call) {
-      const effects::ParameterDefinition* parameter = nullptr;
-      if (definition != nullptr && name.has_value()) {
-        for (const auto& item : definition->parameters) {
-          if (item.name == *name) {
-            parameter = &item;
-            break;
-          }
+    const effects::ParameterDefinition* parameter = nullptr;
+    if (definition && name) {
+      for (const auto& item : definition->parameters) {
+        if (item.name == *name) {
+          parameter = &item;
+          break;
         }
       }
+    }
+    if (resolved.kind == PlanValue::Kind::osc_effect_call) {
       resolved = resolve_osc_effect_call(parameter, name.value_or(std::string()), call, argument, scope);
+    } else if (parameter) {
+      if (resolved.kind == PlanValue::Kind::string && argument.value.kind == Value::Kind::identifier &&
+          resolved.string.find('.') == std::string::npos && !scope.bindings.contains(resolved.string) &&
+          std::any_of(parameter->choices.begin(), parameter->choices.end(), [&](const auto& choice) {
+            return choice.first == resolved.string && choice.second.kind == effects::ValueKind::null_value;
+          })) {
+        unassigned_variable(resolved.string, argument.value.loc);
+      }
+      if (parameter->type == "float" || parameter->type == "int" || parameter->type == "palette") {
+        resolved = resolve_numeric_argument(*parameter, std::move(resolved), call, argument, scope);
+      }
     }
     result.push_back({argument.name, resolved, source_form(argument.value, scope), argument.loc,
                       evaluated.kind == PlanValue::Kind::null_value && !json_cloned});
@@ -1422,6 +1464,24 @@ std::optional<std::array<std::string, 2>> read3d_references(const Call& call) {
   return volume_references(call);
 }
 
+// A mixer with no pipeline inputs can start a chain (definition.js).
+bool is_starter(const effects::EffectDefinition& definition) {
+  if (definition.kind == "generator") return true;
+  if (definition.kind != "mixer") return false;
+  static constexpr std::string_view inputs[]{"inputTex", "inputTex3d", "inputGeo", "inputXyz", "inputVel",
+                                              "inputRgba", "src", "o0", "o1", "o2", "o3", "o4", "o5", "o6", "o7"};
+  for (const auto& pass : definition.passes) {
+    for (const auto& input : pass.inputs) {
+      const auto& route = input.second;
+      if (std::find(std::begin(inputs), std::end(inputs), route) != std::end(inputs)) return false;
+      if (route.starts_with("global_") &&
+          std::none_of(definition.textures.begin(), definition.textures.end(),
+                       [&](const auto& texture) { return texture.name == route; })) return false;
+    }
+  }
+  return true;
+}
+
 bool has_input_texture(const effects::EffectDefinition& definition) {
   for (const auto& pass : definition.passes) for (const auto& input : pass.inputs) if (input.second == "inputTex") return true;
   return false;
@@ -1482,12 +1542,16 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     const bool mixed_mode = call.argument_mode == Call::ArgumentMode::mixed;
     const bool merged = !mixed_mode && call.argument_mode == Call::ArgumentMode::positional &&
         std::any_of(call.arguments.begin(), call.arguments.end(), [](const auto& arg) { return arg.name.has_value(); });
-    std::erase_if(call.arguments, [&](const auto& arg) {
-      if (arg.name == "_id") {
-        if (arg.value.kind == Value::Kind::string && valid_element_id(arg.value.string_value())) id = arg.value.string_value();
-        else id.reset();
-        return true;
+    const auto last_id = std::find_if(call.arguments.rbegin(), call.arguments.rend(),
+                                      [](const auto& arg) { return arg.name == "_id"; });
+    if (last_id != call.arguments.rend()) {
+      if (last_id->value.kind != Value::Kind::string || !valid_element_id(last_id->value.string_value())) {
+        throw DslError("_id: takes a string literal of letters, digits and '_' that starts with a letter", call.loc, "S001");
       }
+      id = last_id->value.string_value();
+    }
+    std::erase_if(call.arguments, [&](const auto& arg) {
+      if (arg.name == "_id") return true;
       if (arg.name == "_skip" && is_read) {
         skip = arg.value.kind == Value::Kind::boolean && arg.value.boolean();
         return true;
@@ -1547,19 +1611,20 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       }
     }
 
-    if (definition == nullptr) throw DslError("Unknown effect \"" + call.name + "\" in search namespaces " + joined(namespaces), call.loc);
+    if (definition == nullptr) throw DslError("Unknown effect \"" + call.name + "\" in search namespaces " + joined(namespaces), call.loc, "S001");
 
     const bool legacy1x = graph::is_legacy_1x_edition(*scope.plan);
     const bool had_upstream_image = has_image;
     const bool had_upstream_volume = has_volume;
     bool is_inline_starter = false;
     if (definition->domain == "volume-generator") {
-      if (index != 0 && !(definition->iterated && has_volume)) {
+      if (index != 0 && !(legacy1x && definition->iterated && has_volume)) {
         if (legacy1x) throw DslError("Generator " + definition->id + " must begin a chain", call.loc, "S005");
         if (scope.legacy_1x_oracle) throw DslError("Generator " + definition->id + " must begin a chain", call.loc);
         is_inline_starter = true;
       }
       if (index == 0) starts_with_generator = true;
+      if (is_inline_starter) has_image = false;
       has_volume = true;
     } else if (definition->domain == "volume-filter") {
       if (!has_volume) throw DslError("volume filter " + definition->id + " requires a volume input", call.loc);
@@ -1574,7 +1639,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       if (!open_loop.has_value()) throw DslError("loopEnd has no matching loopBegin", call.loc);
       if (!has_image) throw DslError(definition->id + " requires a current image", call.loc);
       open_loop.reset();
-    } else if (definition->kind == "generator") {
+    } else if (is_starter(*definition)) {
       if (index != 0) {
         if (legacy1x) throw DslError("Generator " + definition->id + " must begin a chain", call.loc, "S005");
         if (scope.legacy_1x_oracle) throw DslError("Generator " + definition->id + " must begin a chain", call.loc);
@@ -1582,9 +1647,10 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       } else {
         starts_with_generator = true;
       }
+      if (is_inline_starter) has_volume = false;
       has_image = true;
     } else if (!has_image) {
-      if (has_input_texture(*definition)) throw DslError(definition->kind + " " + definition->id + " requires an input; begin with a generator or read(oN)", call.loc);
+      if (has_input_texture(*definition)) throw DslError(definition->kind + " " + definition->id + " requires an input; begin with a generator or read(oN)", call.loc, "S005");
       has_image = true;
     }
 
@@ -1854,17 +1920,17 @@ void declare_binding(const Binding& binding, Scope& scope) {
       const auto& name = value.identifier_value().name;
       if (name.find('.') == std::string::npos && scope.bindings.find(name) == scope.bindings.end() &&
           scope.registry->resolve(name, scope.search) == nullptr) {
-        value_error("Variable used before assignment: '" + name + "'", value.loc);
+        unassigned_variable(name, value.loc);
       }
     }
   }
   LazyValue lazy{binding.value, std::nullopt, std::nullopt, {}};
   if (auto* value = std::get_if<Value>(&lazy.expression)) {
-    lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, false);
+    lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, true);
     capture_hex_colors(*value, scope);
   } else {
     auto& call = std::get<Call>(lazy.expression);
-    lazy.unbound_refs = collect_unbound_refs(call, scope, {binding.name}, false);
+    lazy.unbound_refs = collect_unbound_refs(call, scope, {binding.name}, true);
     capture_call_colors(call, scope);
   }
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));

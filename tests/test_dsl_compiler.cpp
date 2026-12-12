@@ -170,13 +170,18 @@ read3d(vol0,geo0,_id:'r4',).render3d().write(o4))");
   REQUIRE(!validate_execution_plan(plan));
 }
 
-TEST(dsl_compiler_ignores_invalid_id_expressions_and_enforces_io_argument_forms) {
+TEST(dsl_compiler_rejects_invalid_id_expressions_and_enforces_io_argument_forms) {
   for (std::string id : {"''", "'9a'", "'a-b'", "'_x'", "5", "alias", "unknown()"}) {
-    const auto plan = catalog_plan("search synth; let alias='valid'; let t=noise(_id:'base'); t(_id:" + id +
-        ").write(o1,_id:" + id + "); read(o1,_id:" + id + ").write(o0)");
-    REQUIRE(!effect_step(plan.chains[0], 0).id);
-    REQUIRE(!std::get<noisemaker::graph::WriteStep>(plan.chains[0].steps[1]).id);
-    REQUIRE(!std::get<noisemaker::graph::ReadStep>(plan.chains[1].steps[0]).id);
+    for (const auto& body : {"t(_id:" + id + ").write(o1)", "t().write(o1,_id:" + id + ")",
+                             "read(o1,_id:" + id + ").write(o0)"}) {
+      try {
+        static_cast<void>(catalog_plan("search synth; let alias='valid'; let t=noise(_id:'base'); " + body));
+        REQUIRE(false);
+      } catch (const noisemaker::dsl::DslError& error) {
+        REQUIRE(error.code == "S001");
+        REQUIRE(std::string(error.what()).find("_id: takes a string literal") != std::string::npos);
+      }
+    }
   }
   for (std::string call : {
       "noise().write(o0,)", "noise().write(surface:o0,_id:'x')", "noise().write(o0,_id:'x',)",
@@ -376,7 +381,8 @@ TEST(dsl_compiler_lets_reject_unresolved_bare_names_at_declaration) {
       static_cast<void>(catalog_plan(source));
       REQUIRE(false);
     } catch (const noisemaker::dsl::DslError& error) {
-      REQUIRE(std::string(error.what()).find("Variable used before assignment: 'b'") != std::string::npos);
+      REQUIRE(error.code == "S003");
+      REQUIRE(std::string(error.what()).ends_with("Variable used before assignment"));
     }
   }
 }
@@ -406,15 +412,15 @@ TEST(dsl_compiler_lets_report_cycles_through_arithmetic_and_oscillators) {
       static_cast<void>(catalog_plan(source));
       REQUIRE(false);
     } catch (const noisemaker::dsl::DslError& error) {
-      REQUIRE(std::string(error.what()).find("Automation cycle detected: a -> b -> a") != std::string::npos);
+      REQUIRE(error.code == "S001");
+      REQUIRE(error.line == 2);
+      REQUIRE(std::string(error.what()).find("Automation cycle detected: b -> a -> b") != std::string::npos);
     }
   }
 }
 
 TEST(dsl_compiler_tracks_fresh_partial_argument_refs_for_declaration_cycles) {
-  // The authority stores a fresh partial's own argument refs, so an indirect
-  // cycle through two partial bindings is refused at the second declaration,
-  // while the same chain through a value call stays accepted.
+  // Both partial and value bindings check cycles at declaration time.
   try {
     static_cast<void>(catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = noise(scaleX: a)\nnoise(seed: 1).write(o0)\n"));
     REQUIRE(false);
@@ -422,8 +428,8 @@ TEST(dsl_compiler_tracks_fresh_partial_argument_refs_for_declaration_cycles) {
     REQUIRE(std::string(error.what()).find("Automation cycle detected: b -> a -> b") != std::string::npos);
     REQUIRE(error.line == 2);
   }
-  const auto value_path = catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = osc(speed: a)\nnoise(seed: 1).write(o0)\n");
-  static_cast<void>(value_path);
+  REQUIRE_THROWS_AS(catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = osc(speed: a)\nnoise(seed: 1).write(o0)\n"),
+                    noisemaker::dsl::DslError);
   const auto forward = catalog_plan("search synth\nlet a = noise(seed: b)\nlet b = 5\na().write(o0)\n");
   REQUIRE(param_value(effect_step(forward.chains[0], 0), "seed").number == 5.0);
 }
@@ -503,11 +509,16 @@ TEST(dsl_compiler_compiles_write3d_and_read3d_volume_steps) {
 
 TEST(dsl_compiler_resolves_float_parameter_choice_names) {
   for (const auto& [value, expected] : {std::pair<const char*, double>{"fwd", 1.0}, {"back", -1.0}, {"none", 0.0},
-                                        {"choices.back", -1.0}, {"0.5", 0.5}}) {
+                                        {"filter.palette.rotation.back", -1.0}, {"0.5", 0.5}}) {
     const auto plan = catalog_plan(std::string("search filter, synth\nnoise(seed: 1, ridges: true).palette(rotation: ") + value +
                                    ").write(o0)\nrender(o0)\n");
     REQUIRE(param_value(effect_step(plan.chains[0], 1), "rotation").number == expected);
   }
+}
+
+TEST(dsl_compiler_rejects_unknown_numeric_choice_namespace) {
+  REQUIRE_THROWS_AS(catalog_plan("search filter, synth; noise().palette(rotation: choices.back).write(o0)"),
+                    noisemaker::dsl::DslError);
 }
 
 TEST(dsl_compiler_rejects_quoted_numeric_choice_source_form) {
@@ -1342,6 +1353,14 @@ std::string oracle_step(const noisemaker::graph::CompiledStep& step) {
         for (std::size_t index = 0; index < current.inline_chains.size(); ++index) {
           if (index) result += ',';
           result += "{\"surface\":" + oracle_escape(current.inline_chains[index].surface) + ",\"chain\":" + oracle_chain(current.inline_chains[index].chain) + "}";
+        }
+        result += "]";
+      }
+      if (current.inline_starter) {
+        result += ",\"inlineStarter\":true,\"authoredInputs\":[";
+        for (std::size_t index = 0; index < current.authored_inputs.size(); ++index) {
+          if (index) result += ',';
+          result += oracle_escape(current.authored_inputs[index]);
         }
         result += "]";
       }

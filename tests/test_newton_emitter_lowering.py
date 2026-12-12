@@ -19,7 +19,7 @@ KEY = "synth/newton:newton"
 STRUCT_PROFILE = "struct-declaration-newton-v1"
 OUT_PROFILE = "out-inout-admission-newton-v1"
 SOURCE = ROOT / f"tools/glslcpp/corpus/{CORPUS_REVISION}/sources/synth/newton/newton.glsl"
-SOURCE_HASH = "603090e299ccb08fd4db4bf54a2aa6668ed81be971a84a8b679c7f560e5c27ac"
+SOURCE_HASH = "24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd"
 
 
 def _program():
@@ -30,8 +30,7 @@ def _program():
 
 class NewtonEmitterLoweringTests(unittest.TestCase):
     def test_poi_offsets_materialize_before_center_addition(self):
-        # CPU 5a7ea2c022e58d960005086fad8b7a7e0a7ad658, canonicalFactory272:
-        # each vec2(centerHi/LoX, centerHi/LoY) is a Float32Array before
+        # In the CPU factory each vec2(centerHi/LoX, centerHi/LoY) is a Float32Array before
         # vec2.add. Keeping those constructor lanes as doubles changes the
         # Newton starting coordinates and sampled v18's converged output.
         rendered = emit_typed_cpp.render_typed_cpp(

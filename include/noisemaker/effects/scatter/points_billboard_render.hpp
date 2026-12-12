@@ -43,6 +43,7 @@
 #include "noisemaker/effects/scatter/registry.hpp"
 #include "noisemaker/sampler.hpp"
 #include "noisemaker/surface.hpp"
+#include "noisemaker/effects/scatter/points_deposit_support.hpp"
 
 namespace noisemaker::scatter::points_billboard_render {
 
@@ -73,21 +74,8 @@ void evaluate_billboard_fragment(std::int32_t shape_mode, const Surface& sprite_
 // registry.hpp.
 [[nodiscard]] bool is_premultiplied_blend(const ScatterPass& pass) noexcept;
 
-// The `uniforms` fields this adapter reads beyond what
-// `points_deposit::ClipCenterUniforms` already carries (density/viewMode/
-// rotate*/pos*/viewScale/fieldOfView -- passed to `computeClipCenter`
-// internally by `run_deposit`).
-struct Uniforms {
+struct Uniforms : points_deposit::ClipCenterUniforms {
   double density = 0.0;
-  double view_mode = 0.0;
-  double rotate_x = 0.0;
-  double rotate_y = 0.0;
-  double rotate_z = 0.0;
-  double pos_x = 0.0;
-  double pos_y = 0.0;
-  double pos_z = 0.0;      // JS `uniforms.posZ ?? 0`
-  double view_scale = 0.0;
-  double field_of_view = 0.0;
   double shape_mode = 0.0;       // JS `uniforms.shapeMode | 0`
   double blend_mode = 0.0;       // JS `uniforms.blendMode | 0`
   double blur_layer = 0.0;       // JS `(uniforms.blurLayer ?? 0) | 0`
@@ -99,7 +87,7 @@ struct Uniforms {
   double size_distance = 0.0;       // JS `uniforms.sizeDistance ?? 0`
   double brightness_distance = 0.0; // JS `uniforms.brightnessDistance ?? 0`
   double aperture = 0.0;            // JS `uniforms.aperture ?? 0`
-  double focal_distance = 80.0;     // JS `uniforms.focalDistance ?? 80`
+  double focal_distance = 2.0;
 };
 
 // `xyz_tex`/`rgba_tex`/`order_tex`/`sprite_tex`/`sprite_mean_tex` mirror JS

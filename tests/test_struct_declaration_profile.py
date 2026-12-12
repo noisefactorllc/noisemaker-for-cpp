@@ -7,7 +7,7 @@ struct_declaration_profile.py`` existed: every test in this file reported
 
 ``synth/newton:newton`` is the struct-declaration bucket's first carrier
 (``docs/port-engineering/struct-parity/struct-design.md``): one struct
-(``POIData``, normalized ``125:1-129:3``), seven constructors in
+(``POIData``, normalized ``133:1-137:3``), seven constructors in
 ``getPOI`` statements 0-6, a struct-typed return, one struct local from a
 call, two member-swizzle chains (``p.center.xy``/``.zw``) and two scalar
 member reads (``p.deg``/``p.maxZoom``).
@@ -59,15 +59,15 @@ KEY = "synth/newton:newton"
 PROFILE = "struct-declaration-newton-v1"
 SOURCE_PATH = "synth/newton/newton.glsl"
 SOURCE = CORPUS / SOURCE_PATH
-RAW_SHA256 = "603090e299ccb08fd4db4bf54a2aa6668ed81be971a84a8b679c7f560e5c27ac"
+RAW_SHA256 = "24c36d8b0c48ed525678d6c653f98e90aae8f2b0ba14b6d4b3d30223c90eb8fd"
 NORMALIZED_SHA256 = (
-    "c021c2f8c0e8df9b0fe92b97d24d532a5d3ccfe44c0e8a75bba4a11cabcc5af8")
+    "bce00bb87288dc8eb0e6fd807490b04dbac2b51ee5c43e350e979138fbdc9b11")
 
 STRUCT_ID = 1
-FIELD_IDS = (57, 58, 59)
-GETPOI_ID = 71
-MAIN_ID = 72
-STRUCT_LOCAL_ID = 101
+FIELD_IDS = (58, 59, 60)
+GETPOI_ID = 72
+MAIN_ID = 73
+STRUCT_LOCAL_ID = 103
 CONSTRUCTOR_COUNT = 7
 MEMBER_COUNT = 4
 LEDGER = 26
@@ -399,8 +399,8 @@ class StructDeclarationAdmissionTests(unittest.TestCase):
             module.authenticate_struct_declaration(
                 _foreign(), _hash(FOREIGN_SOURCE), PROFILE)
         message = str(raised.exception)
-        self.assertIn("struct POIData at 125:1-129:3", message)
-        self.assertIn("center vec4 126:5", message)
+        self.assertIn("struct POIData at 133:1-137:3", message)
+        self.assertIn("center vec4 134:5", message)
         self.assertIn("sole admitted declaration", message)
 
     def test_the_foreign_fixture_really_carries_a_struct(self):
@@ -531,15 +531,15 @@ class StructDeclarationCensusTests(unittest.TestCase):
         record = module._LOCKS[KEY]["struct"]
         self.assertEqual((1, "POIData"), (declaration.id, declaration.name))
         self.assertEqual("struct", declaration.type.kind)
-        self.assertEqual("125:1-129:3", module._span(declaration))
-        self.assertEqual((57, 58, 59),
+        self.assertEqual("133:1-137:3", module._span(declaration))
+        self.assertEqual((58, 59, 60),
                          tuple(field.id for field in declaration.fields))
         self.assertEqual(("center", "deg", "maxZoom"),
                          tuple(field.name for field in declaration.fields))
         self.assertEqual(("vec4", "float", "float"),
                          tuple(field.type.display()
                                for field in declaration.fields))
-        self.assertEqual(("126:5-126:16", "127:5-127:14", "128:5-128:18"),
+        self.assertEqual(("134:5-134:16", "135:5-135:14", "136:5-136:18"),
                          tuple(module._span(field)
                                for field in declaration.fields))
         self.assertEqual(record.fields, module._LOCKS[KEY]["struct"].fields)
@@ -565,10 +565,10 @@ class StructDeclarationCensusTests(unittest.TestCase):
                              module._constructor_values(node))
         spans = tuple(record.span
                       for record in module._LOCKS[KEY]["constructors"])
-        self.assertEqual(("135:26-135:69", "136:26-136:92",
-                          "137:26-137:69", "138:26-138:113",
-                          "139:26-139:69", "140:26-140:69",
-                          "141:12-141:40"), spans)
+        self.assertEqual(("143:26-143:69", "144:26-144:92",
+                          "145:26-145:69", "146:26-146:113",
+                          "147:26-147:69", "148:26-148:69",
+                          "149:12-149:40"), spans)
 
     def test_the_default_return_constructor_uses_the_one_lane_splat(self):
         """Six constructors build the vec4 from 4 literal lanes; the
@@ -604,10 +604,10 @@ class StructDeclarationCensusTests(unittest.TestCase):
         self.assertEqual("POIData", getpoi.return_type.display())
         self.assertEqual(1, len(getpoi.parameters))
         parameter = getpoi.parameters[0]
-        self.assertEqual((60, "idx", "int", "in"),
+        self.assertEqual((61, "idx", "int", "in"),
                          (parameter.id, parameter.name,
                           parameter.type.display(), parameter.direction))
-        self.assertEqual("131:1-142:2", module._span(getpoi))
+        self.assertEqual("139:1-150:2", module._span(getpoi))
         self.assertEqual(7, len(getpoi.body))
         self.assertEqual(("if",) * 6 + ("return",),
                          tuple(stmt.kind for stmt in getpoi.body))
@@ -618,12 +618,12 @@ class StructDeclarationCensusTests(unittest.TestCase):
         node, statement, chain, function = module._find_struct_local(
             program, module._LOCKS[KEY])
         self.assertIs(_fn(program, "main"), function)
-        self.assertEqual(101, node.symbol.id)
+        self.assertEqual(103, node.symbol.id)
         self.assertEqual("p", node.symbol.name)
         self.assertEqual("POIData", node.symbol.type.display())
         self.assertEqual("local", node.symbol.storage)
         self.assertEqual("decl", statement.kind)
-        self.assertEqual("175:9-175:36", module._span(statement))
+        self.assertEqual("183:9-183:36", module._span(statement))
         self.assertEqual(3, len(chain))
         self.assertEqual("block", chain[-2].kind)
         initializer = node.children[0]
@@ -648,7 +648,7 @@ class StructDeclarationCensusTests(unittest.TestCase):
             self.assertIn(parent.member, ("xy", "zw"))
             self.assertEqual("vec2", parent.type.display())
             self.assertIs(node, parent.children[0])
-            self.assertEqual(101, base.symbol_id)
+            self.assertEqual(103, base.symbol_id)
         letters = sorted(parent.member for _, parent, _
                          in by_role["swizzled"])
         self.assertEqual(["xy", "zw"], letters)
@@ -677,13 +677,13 @@ class StructDeclarationCensusTests(unittest.TestCase):
         module = _module()
         program = _analyzed()
         total, assigns = module._node_census(program)
-        self.assertEqual(804, total)
+        self.assertEqual(838, total)
         self.assertEqual(34, assigns)
-        self.assertEqual((804, 34),
+        self.assertEqual((838, 34),
                          (module._LOCKS[KEY]["total_nodes"],
                           module._LOCKS[KEY]["total_assigns"]))
         self.assertEqual(26, len(program.declarations))
-        self.assertEqual(13, len(program.functions))
+        self.assertEqual(14, len(program.functions))
         self.assertEqual(module._declaration_inventory(program),
                          module._LOCKS[KEY]["declaration_inventory"])
         self.assertEqual(module._function_inventory(program),
