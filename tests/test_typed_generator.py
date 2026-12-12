@@ -22887,9 +22887,9 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
+                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
+                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -23670,9 +23670,9 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
+                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
+                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -24436,9 +24436,9 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
+                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
+                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -24972,9 +24972,9 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
+                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
+                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -25572,9 +25572,9 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
             "tools/glslcpp/typed_slice.json": (
                 37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "bdc33b795e9c037a311be1674c380fd59dd456b436b2977dbac05569cf03e748"),
+                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "311b7389c38b8f10b86ee4fdd99a044e2d5466d8f8e9bafb3abd860a9a815bc9"),
+                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),

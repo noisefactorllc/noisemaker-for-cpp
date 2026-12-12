@@ -428,6 +428,28 @@ TEST(graph_render_followon_zero_particle_iterations_matches_cpu) {
       "424ce4d74dcf9790cb346dab06a9eb8befe40070299b6d3a1abb37d2eaab05ef");
 }
 
+// CPU 38b5fe10, with depth sorting enabled and a conflicting state size on the joining behavior.
+TEST(graph_billboard_depth_keys_use_radians) {
+  require_render_followon_cpu(
+      "search synth, render\nperlin(speed: 3, seed: 7)"
+      ".pointsEmit(stateSize: x64, layout: grid, seed: 7, iterationCount: 1)"
+      ".pointsBillboardRender(shapeMode: 1, blendMode: 1, depositOpacity: 20, pointSize: 8, density: 50, viewMode: 1, rotation: vec3(17.1887, 0, 0), iterationCount: 1).write(o0)\nrender(o0)\n",
+      30U,
+      "d3f7885e2ba76e88f5dead80eba224a79a4f1cc8ce2ad8b4b830d50ff287ce6d",
+      "7ba91d6d37854320d4897289d1a50b49382720e5a97bdb52992f11c09d885ed5");
+}
+
+TEST(graph_particle_behavior_inherits_resolved_owner_state_size) {
+  require_render_followon_cpu(
+      "search synth, points, render\nperlin(speed: 3, seed: 7)"
+      ".pointsEmit(stateSize: osc(min: 0, max: 0), layout: grid, seed: 7, iterationCount: 1)"
+      ".life(stateSize: 128, iterationCount: 1)"
+      ".pointsRender(density: 1, intensity: 10, inputIntensity: 10).write(o0)\nrender(o0)\n",
+      11U,
+      "fa25d4a10b8ad03fae77cf824523146fd4cde70cea167db8a7c34ec427599d8a",
+      "82582ae02f6a12853427fd55d836bf590b036e470a2866ad3a963b9d235aac9a");
+}
+
 TEST(graph_render_followon_animated_group_owner_state_matches_cpu) {
   require_render_followon_cpu(
       "search synth, points, render\nperlin(speed: 3, seed: 7).pointsEmit(stateSize: x64, layout: grid, seed: 7, iterationCount: 1).life(stateSize: 128, iterationCount: 1).pointsRender(density: 1, intensity: 10, inputIntensity: 10).write(o0)\nrender(o0)\n",

@@ -9135,6 +9135,17 @@ class _Emitter:
             stipple_lshift = (
                 self.authorized_stipple is not None
                 and any(value is item for item in self.authorized_stipple.left_shifts))
+            if (self.local_hash and self.program.key in {
+                    "filter/fibers:fibers", "filter/scratches:scratches"}
+                    and value.operator == "-" and value.type.display() == "vec2"):
+                # The CPU materializes the center in a Float32Array before
+                # vec2.subtract. Rounding only the difference changes coverage.
+                point, center = value.children
+                if (point.kind != "builtin" or point.callee != "fract"
+                        or center.kind != "construct" or center.type.display() != "vec2"
+                        or len(center.children) != 2):
+                    raise _error(self.program, value, "local hash center subtraction mismatch")
+                return f"({self.expression(point)} - glsl::Vec2({self.expression(center)}))"
             if self.local_hash and value.operator in {"&", "|", "^", "<<", ">>"}:
                 if (value.type.display() != "uint" or len(value.children) != 2
                         or any(child.type.display() != "uint" for child in value.children)):

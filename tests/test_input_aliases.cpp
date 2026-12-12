@@ -1,6 +1,7 @@
 #include "test_harness.hpp"
 
 #include "noisemaker/dsl/compiler.hpp"
+#include "noisemaker/dsl/error.hpp"
 #include "noisemaker/dsl/migration.hpp"
 #include "noisemaker/effects/registry.hpp"
 #include "noisemaker/renderer.hpp"
@@ -137,7 +138,7 @@ TEST(moved_composite_preserves_the_cpu_distance_width_for_rgba_input) {
   REQUIRE(digest("#ff0000ff") == "22cd3693908b523d591db753d0c9c20fd0d2c53725eeb9c7e38e3add6eca4cdd");
 }
 
-TEST(moved_effects_resolve_to_current_routes_and_preserve_archived_names) {
+TEST(moved_effects_require_current_ids_and_preserve_archived_names) {
   // Canonical CPU 38b5fe10, rendered with the current namespace and input.
   struct Case {
     std::string name;
@@ -168,11 +169,18 @@ TEST(moved_effects_resolve_to_current_routes_and_preserve_archived_names) {
       if (mixer) source += old ? "tex: read(o1)" : "blendTex: read(o1)";
       return source + ").write(o0)\nrender(o0)\n";
     };
-    const auto old = renderer.compile(program(true, false));
-    const auto& step = std::get<EffectStep>(old.chains.back().steps.at(1));
+    bool refused = false;
+    try {
+      static_cast<void>(renderer.compile(program(true, false)));
+    } catch (const noisemaker::dsl::DslError& error) {
+      REQUIRE(error.code == "S001");
+      refused = true;
+    }
+    REQUIRE(refused);
+    const auto current = renderer.compile(program(false, false));
+    const auto& step = std::get<EffectStep>(current.chains.back().steps.at(1));
     REQUIRE(step.effect.id == item.target + "/" + item.name);
-    const auto bytes = renderer.render(old, opts).to_rgba8();
-    REQUIRE(bytes == renderer.render(program(false, false), opts).to_rgba8());
+    const auto bytes = renderer.render(current, opts).to_rgba8();
     REQUIRE(noisemaker::graph::detail::sha256(
         std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())) == item.rgba8);
     const auto archived = renderer.compile(program(true, true));

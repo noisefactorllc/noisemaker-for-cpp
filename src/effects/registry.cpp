@@ -4,7 +4,6 @@
 #include "noisemaker/effects/mesh_render_contract.hpp"
 
 #include "noisemaker/dsl/lexer.hpp"
-#include "noisemaker/dsl/migration.hpp"
 #include "noisemaker/js_number.hpp"
 #include "noisemaker/numeric.hpp"
 
@@ -1351,9 +1350,9 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
       provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
       provenance_.corpus_revision != "74aae7c5dd3a641a74131651a82104897d57e2dc" ||
-      provenance_.generated_payload_sha256 != "2e4c02067732da4c8fd628de8a027373fbd62dc52c0dbfb756ddabc5ccf4cc08" ||
+      provenance_.generated_payload_sha256 != "742dc14ffcd58764cd8ff0476002b4c138dc7601e8311bde5a2637f5b3784d7d" ||
       provenance_.normalized_record_stream_sha256 != "482c4e60dcb8692df5f9e46fa3ad0d5a1b778f5565a47358e19592411fbed6e0" ||
-      provenance_.compatibility_sha256 != "0639b7bc2a35c1687e5fd4ed695a2d20aaf72245daba74ecc44649f30c91dc17" ||
+      provenance_.compatibility_sha256 != "eee42eee5e4c3e950bf21c74f1b2907d3512ad9c19177cf4aa7338a44c7cde52" ||
       provenance_.cpu_behavioral_lock != "00555b0c47d338674c6ac65f92f9d0fbb416387f3a89e200ba5592e240183e54" ||
       provenance_.cpu_behavioral_file_count != 119 ||
       provenance_.cpu_revision != "00555b0c47d338674c6ac65f92f9d0fbb416387f3a89e200ba5592e240183e54" ||
@@ -1750,17 +1749,7 @@ const EffectDefinition* EffectRegistry::get(std::string_view name_space, std::st
 }
 
 const EffectDefinition* EffectRegistry::resolve(std::string_view function, const std::vector<std::string>& search) const noexcept {
-  for (const auto& name_space : search) {
-    if (const auto* result = get(name_space, function)) return result;
-    // Apply the import migration at the original namespace's search position.
-    // Catalog authentication and archived editions keep exact ID lookup.
-    if (!manifest_backed_ || name_space != "classicNoisedeck" ||
-        provenance_.corpus_revision != effect_catalog().provenance.corpus_revision) continue;
-    const auto target = dsl::moved_effect_target(name_space + "/" + std::string(function));
-    if (!target) continue;
-    const auto slash = target->find('/');
-    if (const auto* result = get(target->substr(0, slash), target->substr(slash + 1))) return result;
-  }
+  for (const auto& name_space : search) if (const auto* result = get(name_space, function); result != nullptr) return result;
   return nullptr;
 }
 

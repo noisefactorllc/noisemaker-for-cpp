@@ -1517,14 +1517,14 @@ ChainChannels publish_channels(const effects::EffectDefinition& definition, std:
   return result;
 }
 
-// A count may itself be automated. Resolve just this parameter at frame
-// time before grouping, without evaluating unrelated per-tick uniforms.
-[[nodiscard]] const PlanValue* iteration_parameter(const ExecutionPlan& plan, const EffectStep& step,
-                                                   const ExecutionInputs& inputs, PlanValue& resolved) {
-  const auto* count = parameter(step, "iterationCount");
-  if (!count || count->kind != PlanValue::Kind::oscillator) return count;
+// Resolve group parameters at frame time without evaluating unrelated per-tick uniforms.
+[[nodiscard]] const PlanValue* group_parameter(const ExecutionPlan& plan, const EffectStep& step,
+                                               const ExecutionInputs& inputs, std::string_view name,
+                                               PlanValue& resolved) {
+  const auto* value = parameter(step, name);
+  if (!value || value->kind != PlanValue::Kind::oscillator) return value;
   const auto& definition = plan.effects.at(step.snapshot_index).definition;
-  resolved = resolve_bound_value(*count, "iterationCount", definition, inputs, is_legacy_1x_edition(plan));
+  resolved = resolve_bound_value(*value, name, definition, inputs, is_legacy_1x_edition(plan));
   return &resolved;
 }
 
@@ -1532,7 +1532,7 @@ ChainChannels publish_channels(const effects::EffectDefinition& definition, std:
     const ExecutionPlan& plan, const ExecutionChain& chain, const ExecutionInputs& inputs) {
   return iteration::compute_iteration_groups(plan, chain, [&](const EffectStep& step) {
     PlanValue dynamic_count;
-    const auto* value = iteration_parameter(plan, step, inputs, dynamic_count);
+    const auto* value = group_parameter(plan, step, inputs, "iterationCount", dynamic_count);
     return value && value->kind == PlanValue::Kind::number && value->number > 0;
   });
 }
@@ -1552,7 +1552,7 @@ ChainChannels publish_channels(const effects::EffectDefinition& definition, std:
     }
   }
   PlanValue dynamic_count;
-  const auto* requested = iteration_parameter(plan, *iteration_owner, inputs, dynamic_count);
+  const auto* requested = group_parameter(plan, *iteration_owner, inputs, "iterationCount", dynamic_count);
   const auto& owner_passes = plan.effects[iteration_owner->snapshot_index].definition.passes;
   const bool has_pass_repeat = std::any_of(owner_passes.begin(), owner_passes.end(),
       [](const auto& pass) {
@@ -2526,9 +2526,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
         d[index] = value.array[index].number;
       }
       // renderer.js withRotationRadians runs after the pass values resolve.
-      const auto& key = admission.identity.program_key;
+      const auto& id = step.effect.id;
       if (cpp_type == "glsl::DVec3" && binding_name == "rotation" &&
-          (key == "render/renderLandscape3d:landscape" || default_view::point_deposit(key))) {
+          (id == "render/renderLandscape3d" || id == "render/pointsRender" ||
+           id == "render/pointsBillboardRender")) {
         for (std::size_t i = 0; i < width; ++i) d[i] = (d[i] * std::numbers::pi) / 180.0;
       }
       if (cpp_type == "glsl::DVec2") return glsl::DVec2(d[0], d[1]);
@@ -4007,12 +4008,13 @@ void store_step_resource(std::unordered_map<std::string, noisemaker::Surface>& r
   resources.emplace(std::move(name), std::move(surface));
 }
 
-// renderer.js:34-45 -- groupOwnerStateSize. `undefined` (here: nullopt) for a
-// single-step group or an owner with no bound `stateSize`.
+// Joining steps use the owner's resolved state size, including automated values.
 [[nodiscard]] std::optional<double> group_owner_state_size(
-    const EffectStep& owner_step, std::size_t group_step_count) {
+    const ExecutionPlan& plan, const EffectStep& owner_step, const ExecutionInputs& inputs,
+    std::size_t group_step_count) {
   if (group_step_count <= 1U) return std::nullopt;
-  const auto* value = parameter(owner_step, "stateSize");
+  PlanValue resolved;
+  const auto* value = group_parameter(plan, owner_step, inputs, "stateSize", resolved);
   if (value == nullptr || value->kind != PlanValue::Kind::number) return std::nullopt;
   return value->number;
 }
@@ -4886,7 +4888,7 @@ struct GroupPublishResult {
       break;
     }
   }
-  const auto owner_state_size = group_owner_state_size(*state_owner, group.step_indices.size());
+  const auto owner_state_size = group_owner_state_size(plan, *state_owner, inputs, group.step_indices.size());
 
   std::vector<GroupStepState> step_states;
   step_states.reserve(group.step_indices.size());

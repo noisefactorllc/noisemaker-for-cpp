@@ -453,16 +453,15 @@ TEST(graph_executor_dispatches_the_duplicate_canonical_invert_route) {
 TEST(graph_composite_color_distance_matches_authority_at_range_boundary) {
   Renderer renderer;
   constexpr std::string_view source =
-      "search synth, classicNoisedeck\n"
+      "search synth, mixer\n"
       "solid(color: #00f).write(o1)\n"
       "solid(color: #f00).composite(tex: o1, "
       "inputColor: [0.7311236763534933, 0.12281395953931051, 0.8734191544441814], "
       "range: 92.20839543873512, blendMode: 1, mix: 50).write(o0)\n"
       "render(o0)\n";
   const auto result = renderer.render(source, options(3U, 2U));
-  // Exact RGBA8 and Float32 from pinned JS authority 61aa869 through
-  // run_cpu_case.mjs. A distance evaluated wholly in double returns blue;
-  // the authority's intermediate Float32 writes select the purple blend.
+  // CPU 38b5fe10 selects the purple blend after intermediate float32 writes.
+  // A distance evaluated wholly in double returns blue.
   REQUIRE(rgba8_sha256(result) ==
           "c2b238e970fc079b0eb344ced8cb87d1d109a5c1dbb5b8f8c0f0904cfe44edd0");
   constexpr std::array expected{0.5f, 0.0f, 0.5f, 1.0f};
@@ -2134,6 +2133,41 @@ TEST(graph_executor_refuses_a_step_that_omits_a_guarded_parameter) {
               "parameter palette selects the palette but the step carries no value "
               "for it");
     }
+  }
+}
+
+TEST(graph_fibers_and_scratches_round_the_center_before_subtraction) {
+  // CPU 38b5fe10 materializes the center as float32. RGBA8 alone misses the rounding error.
+  struct Case {
+    std::size_t width, height;
+    double time, seed;
+    const char* source;
+    const char* rgba;
+    const char* f32;
+  };
+  const Case cases[] = {
+      {128U, 37U, 0.0, 2530275965.0,
+       "search filter, synth\n"
+       "solid(color: #3a7).fibers(density: 1, seed: 100, alpha: 1).write(o0)\nrender(o0)\n",
+       "49a22eee7fd0df37e3adb0fa486cf64e8206a9287662bb761fbfda0baf4babfd",
+       "5820c1d3031e046a43a514eea6fefb8e6c7ee03003667da80e9d05bec4f5b5da"},
+      {97U, 61U, 0.25, 4206741441.0,
+       "search filter, synth\n"
+       "solid(color: #3a7).scratches(density: 0.15914551958936463, alpha: 0.44901434727470535, "
+       "seed: 100).write(o0)\nrender(o0)\n",
+       "186a9f726f659bc8cee579240e7dd2ea098bf977aa4dbabadd496537a8825058",
+       "7b9f32d430d4afe1ffad5e504dabc8ca840ee3aa921452e1c242cd4cb4093e8e"},
+  };
+  for (const auto& item : cases) {
+    Renderer renderer;
+    auto inputs = options(item.width, item.height);
+    inputs.time = item.time;
+    inputs.seed = item.seed;
+    const auto result = renderer.render(item.source, inputs);
+    REQUIRE(rgba8_sha256(result) == item.rgba);
+    const auto data = result.surface().data();
+    REQUIRE(detail::sha256(std::string_view(reinterpret_cast<const char*>(data.data()),
+                                            data.size_bytes())) == item.f32);
   }
 }
 

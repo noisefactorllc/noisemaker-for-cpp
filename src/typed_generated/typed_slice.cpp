@@ -8359,7 +8359,7 @@ struct State final : KernelState {
   if ((h0 & std::uint32_t(255)) > spawnThresh) {
     return glsl::FloatExpr<4>(static_cast<float>(0.0));
   }
-  [[maybe_unused]] glsl::Vec2 dp = glsl::Vec2((glsl::fract(gp) - glsl::FloatExpr<2>((static_cast<double>(static_cast<float>(0.39)) + static_cast<double>((static_cast<double>(float(((h0 >> std::uint32_t(19)) & std::uint32_t(63)))) * static_cast<double>(static_cast<float>(0.0034920633770525455))))), (static_cast<double>(static_cast<float>(0.39)) + static_cast<double>((static_cast<double>(float((h0 >> std::uint32_t(25)))) * static_cast<double>(static_cast<float>(0.001732283504679799))))))));
+  [[maybe_unused]] glsl::Vec2 dp = (glsl::fract(gp) - glsl::Vec2(glsl::FloatExpr<2>((static_cast<double>(static_cast<float>(0.39)) + static_cast<double>((static_cast<double>(float(((h0 >> std::uint32_t(19)) & std::uint32_t(63)))) * static_cast<double>(static_cast<float>(0.0034920633770525455))))), (static_cast<double>(static_cast<float>(0.39)) + static_cast<double>((static_cast<double>(float((h0 >> std::uint32_t(25)))) * static_cast<double>(static_cast<float>(0.001732283504679799))))))));
   [[maybe_unused]] glsl::Vec2 q = (((h0 & std::uint32_t(256)) != std::uint32_t(0)) ? glsl::Vec2(glsl::swizzle<1, 0>(dp)) : glsl::Vec2(dp));
   [[maybe_unused]] double sgn = (((h0 & std::uint32_t(512)) != std::uint32_t(0)) ? static_cast<float>(1.0) : static_cast<float>(-1.0));
   [[maybe_unused]] double u = (((h0 & std::uint32_t(1024)) != std::uint32_t(0)) ? (static_cast<double>((static_cast<double>(glsl::swizzle<0>(q)) + static_cast<double>((static_cast<double>(sgn) * static_cast<double>(glsl::swizzle<1>(q)))))) * static_cast<double>(static_cast<float>(0.707107))) : glsl::swizzle<0>(q));
@@ -18361,7 +18361,7 @@ void pixel(const KernelState& kernel_base, const glsl::PixelContext& context, gl
     output = glsl::Vec4(base);
     return;
   }
-  [[maybe_unused]] glsl::Vec2 dp = glsl::Vec2((glsl::fract(gp) - glsl::FloatExpr<2>((static_cast<double>(static_cast<float>(0.45)) + static_cast<double>((static_cast<double>(float(((h0 >> std::uint32_t(19)) & std::uint32_t(63)))) * static_cast<double>(static_cast<float>(0.0015873016091063619))))), (static_cast<double>(static_cast<float>(0.45)) + static_cast<double>((static_cast<double>(float((h0 >> std::uint32_t(25)))) * static_cast<double>(static_cast<float>(0.0007874015718698502))))))));
+  [[maybe_unused]] glsl::Vec2 dp = (glsl::fract(gp) - glsl::Vec2(glsl::FloatExpr<2>((static_cast<double>(static_cast<float>(0.45)) + static_cast<double>((static_cast<double>(float(((h0 >> std::uint32_t(19)) & std::uint32_t(63)))) * static_cast<double>(static_cast<float>(0.0015873016091063619))))), (static_cast<double>(static_cast<float>(0.45)) + static_cast<double>((static_cast<double>(float((h0 >> std::uint32_t(25)))) * static_cast<double>(static_cast<float>(0.0007874015718698502))))))));
   [[maybe_unused]] glsl::Vec2 q = (((h0 & std::uint32_t(256)) != std::uint32_t(0)) ? glsl::Vec2(glsl::swizzle<1, 0>(dp)) : glsl::Vec2(dp));
   [[maybe_unused]] double sgn = (((h0 & std::uint32_t(512)) != std::uint32_t(0)) ? static_cast<float>(1.0) : static_cast<float>(-1.0));
   [[maybe_unused]] double u = (((h0 & std::uint32_t(1024)) != std::uint32_t(0)) ? (static_cast<double>((static_cast<double>(glsl::swizzle<0>(q)) + static_cast<double>((static_cast<double>(sgn) * static_cast<double>(glsl::swizzle<1>(q)))))) * static_cast<double>(static_cast<float>(0.707107))) : glsl::swizzle<0>(q));
