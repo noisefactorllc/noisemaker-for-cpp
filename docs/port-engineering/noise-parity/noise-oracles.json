@@ -209,7 +209,7 @@
     },
     "materializer": {
       "relative_path": "tools/glslcpp/generate_noise_native_oracle_include.py",
-      "sha256": "3bb53f403810efadbcfa3ded1a80b045a134fe877fb144bcb4f14c60b50312f9"
+      "sha256": "9761856d0985552f2b450d69ae7ea728a37e332867267ec4692c5361996ac90a"
     },
     "cpu_root": "<immutable-cpu-snapshot-root>"
   },
