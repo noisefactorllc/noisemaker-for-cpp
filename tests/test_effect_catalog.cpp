@@ -119,7 +119,7 @@ TEST(effect_catalog_value_preserves_negative_zero) {
 
 TEST(effect_catalog_provenance_contains_non_self_referential_payload_hash) {
   const auto& provenance = noisemaker::effects::effect_catalog().provenance;
-  REQUIRE(provenance.generated_payload_sha256 == "2cb41654c9635ace9546e4db13ae0979b338a8b1254e65f14f829ed77789d890");
+  REQUIRE(provenance.generated_payload_sha256 == "f080733ce4da33f2e14d501dfc2864b37a93aa649184a0847d41448aeb875aa3");
 }
 
 // The authority moved particle texture inputs into the behaviors: each

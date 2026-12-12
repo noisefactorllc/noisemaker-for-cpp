@@ -5,7 +5,7 @@
   "effect_key": "synth/noise",
   "runtime_key": "synth/noise:noise",
   "corpus_revision": "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3",
-  "upstream_revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
+  "upstream_revision": "70f83c893c80ce800b952e168acddff8469688fe",
   "defines": {
     "NOISE_TYPE": 10,
     "LOOP_OFFSET": 300
@@ -173,7 +173,7 @@
       },
       {
         "relative_path": "src/effects/generated/upstream-snapshot.js",
-        "sha256": "50927be219179aae9552f956e3d82d914f87bea059ff43cf62fd01f913f02b23"
+        "sha256": "fdea180a56363de1fac6d437a1f649464b822ec0b6f31e7c9e4b2fe944b387ee"
       },
       {
         "relative_path": "src/effects/registry.js",
@@ -205,11 +205,11 @@
     },
     "generator": {
       "relative_path": "docs/port-engineering/noise-parity/noise_oracle_generator.mjs",
-      "sha256": "b3b54878d2d2df934f0edb22f474ac61d66def419ecd564bf46bf558f018e92d"
+      "sha256": "109785530a685af49c8132828cec2d1b651b2afad882a4028ad063322089f117"
     },
     "materializer": {
       "relative_path": "tools/glslcpp/generate_noise_native_oracle_include.py",
-      "sha256": "22373b749a93341aa781f5a1251f566dd9c8606999b65eb7f7ed835451193310"
+      "sha256": "3bb53f403810efadbcfa3ded1a80b045a134fe877fb144bcb4f14c60b50312f9"
     },
     "cpu_root": "<immutable-cpu-snapshot-root>"
   },

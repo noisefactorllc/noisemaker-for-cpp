@@ -723,10 +723,11 @@ TEST(dsl_compiler_snapshot_authenticates_every_scatter_contract_field) {
 
 // The pinned reference compiler (noisemaker, as recorded in its reference
 // evidence: REF ridges=true / channel=Infinity / channel=null / index=Infinity
-// lines) evaluates a bool parameter from a Number argument with `value !== 0`,
-// passes a direct non-finite Number through member/palette validation, and
-// resolves a `let`-bound non-finite Number to its JSON-serialized form (null,
-// with -0 becoming 0). The port matched float/int handling this way and must
+// lines) evaluates a bool parameter from a Number argument with `value !== 0`
+// and passes a direct non-finite Number through member/palette validation. Its
+// validator clones a `let`-bound value with a structural copy, so a let-bound
+// -0, NaN or infinity keeps its exact value (the earlier JSON round trip turned
+// -0 into 0 and non-finite values into null). The port matches this and must
 // not throw DslError on these arguments either.
 
 TEST(dsl_compiler_coerces_non_finite_bool_arguments_with_value_not_zero) {
@@ -805,7 +806,7 @@ TEST(dsl_runtime_renders_non_finite_member_and_palette_values_without_throwing) 
   }
 }
 
-TEST(dsl_compiler_member_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
+TEST(dsl_compiler_member_parameters_pass_non_finite_numbers_and_keep_let_bound_ones) {
   for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
     const double expected = std::string(value) == "1 / 0" ? std::numeric_limits<double>::infinity()
                             : std::string(value) == "-1 / 0" ? -std::numeric_limits<double>::infinity()
@@ -817,16 +818,16 @@ TEST(dsl_compiler_member_parameters_pass_non_finite_numbers_and_json_clone_let_b
     const auto palette3d = catalog_plan(std::string("search synth3d, filter3d, render\nnoise3d(seed: 1).palette3d(index: ") + value + ").render3d().write(o0)\nrender(o0)\n");
     REQUIRE(same_number(step_param(palette3d, 0, 1, "index"), expected));
     const auto bound = catalog_plan(std::string("search synth, filter\nlet x = ") + value + "\nnoise().channel(channel: x).write(o0)\nrender(o0)\n");
-    REQUIRE(step_param(bound, 0, 1, "channel").kind == noisemaker::graph::PlanValue::Kind::null_value);
+    REQUIRE(same_number(step_param(bound, 0, 1, "channel"), expected));
   }
   const auto bound_zero = catalog_plan("search synth, filter\nlet x = -0\nnoise().channel(channel: x).write(o0)\nrender(o0)\n");
   const auto& zero = step_param(bound_zero, 0, 1, "channel");
   REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
   REQUIRE(zero.number == 0.0);
-  REQUIRE(!std::signbit(zero.number));
+  REQUIRE(std::signbit(zero.number));
 }
 
-TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
+TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_keep_let_bound_ones) {
   for (const char* value : {"1 / 0", "-1 / 0", "0 / 0"}) {
     const double expected = std::string(value) == "1 / 0" ? std::numeric_limits<double>::infinity()
                             : std::string(value) == "-1 / 0" ? -std::numeric_limits<double>::infinity()
@@ -834,13 +835,13 @@ TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_json_clone_let_
     const auto direct = catalog_plan(std::string("search synth, filter\nnoise().palette(index: ") + value + ").write(o0)\nrender(o0)\n");
     REQUIRE(same_number(step_param(direct, 0, 1, "index"), expected));
     const auto bound = catalog_plan(std::string("search synth, filter\nlet x = ") + value + "\nnoise().palette(index: x).write(o0)\nrender(o0)\n");
-    REQUIRE(step_param(bound, 0, 1, "index").kind == noisemaker::graph::PlanValue::Kind::null_value);
+    REQUIRE(same_number(step_param(bound, 0, 1, "index"), expected));
   }
   const auto bound_zero = catalog_plan("search synth, filter\nlet x = -0\nnoise().palette(index: x).write(o0)\nrender(o0)\n");
   const auto& zero = step_param(bound_zero, 0, 1, "index");
   REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
   REQUIRE(zero.number == 0.0);
-  REQUIRE(!std::signbit(zero.number));
+  REQUIRE(std::signbit(zero.number));
 }
 
 TEST(dsl_compiler_direct_registry_api_still_rejects_non_finite_member_and_numeric_bool_arguments) {

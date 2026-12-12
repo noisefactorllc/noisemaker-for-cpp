@@ -99,7 +99,7 @@ def validate(d):
     reject_abs(d)
     top=exact(d,{'schema','schema_version','program_key','effect_key','runtime_key','corpus_revision','upstream_revision','defines','binding_names','binding_abi','source_uniform_abi','factory','exactness_contract','comparer_self_tests','authority','provenance','native_binding_contract','render_cases','mutation_ledger','prepared_mechanisms','claim_boundaries','repeatability','output_storage_control','control_group'},'document')
     if (_string(top['schema'],'schema'),_int(top['schema_version'],'schema_version'),_string(top['program_key'],'program_key'),_string(top['effect_key'],'effect_key'),_string(top['runtime_key'],'runtime_key')) != (SCHEMA,1,KEY,'synth/noise',KEY): raise OracleError('noise identity drift')
-    if _string(top['corpus_revision'],'corpus_revision')!=CORPUS_REVISION or _string(top['upstream_revision'],'upstream_revision')!='0c96a71abdf2808309865741390d8dec71b87ba4': raise OracleError('revision drift')
+    if _string(top['corpus_revision'],'corpus_revision')!=CORPUS_REVISION or _string(top['upstream_revision'],'upstream_revision')!='70f83c893c80ce800b952e168acddff8469688fe': raise OracleError('revision drift')
     defines=exact(top['defines'],{'NOISE_TYPE','LOOP_OFFSET'},'defines'); _int(defines['NOISE_TYPE'],'defines.NOISE_TYPE',-2147483648,2147483647); _int(defines['LOOP_OFFSET'],'defines.LOOP_OFFSET',-2147483648,2147483647)
     if defines != {'NOISE_TYPE':10,'LOOP_OFFSET':300}: raise OracleError('define drift')
     if type(top['binding_names']) is not list or any(type(x) is not str for x in top['binding_names']): raise OracleError('binding names type drift')

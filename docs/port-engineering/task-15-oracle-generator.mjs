@@ -180,7 +180,7 @@ const oracle = {
     p: 'F32 RGBA probes at [0,0],[4,3],[8,6]', c: 'coverage tags',
   },
   provenance: {
-    cpu_revision: '5a7ea2c022e58d960005086fad8b7a7e0a7ad658',
+    cpu_revision: 'f9cef9f2b6867547907c8bb704412a165f1bec0f',
     cpu_source_revision: EXPECTED.upstreamRevision,
     cpu_behavioral_sha256: EXPECTED.behavioralLockSha256,
     node: process.version,

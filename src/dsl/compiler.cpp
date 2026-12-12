@@ -1059,23 +1059,6 @@ std::string canonical_name(const effects::EffectDefinition& definition, const st
   return name;
 }
 
-PlanValue json_clone_number(double value) {
-  if (!std::isfinite(value)) return PlanValue::null();
-  return PlanValue::number_value(value == 0.0 ? 0.0 : value);
-}
-
-PlanValue resolve_arg_value(const Value& node, const Scope& scope, PlanValue value, bool* json_cloned) {
-  *json_cloned = false;
-  if (value.kind != PlanValue::Kind::number) return value;
-  const bool negative_zero = value.number == 0.0 && std::signbit(value.number);
-  if (std::isfinite(value.number) && !negative_zero) return value;
-  if (node.kind != Value::Kind::identifier) return value;
-  const auto found = scope.bindings.find(node.identifier_value().name);
-  if (found == scope.bindings.end() || !std::holds_alternative<LazyValue>(found->second)) return value;
-  *json_cloned = true;
-  return json_clone_number(value.number);
-}
-
 // Converts the authority's oscEffectCall marker for one resolved argument, as
 // resolveArgs does: a string parameter refuses it with S001, a bool, numeric,
 // vector, color or palette parameter warns with S002 and takes the default,
@@ -1148,9 +1131,12 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                        "() may contain only effect calls", expr.chain().loc, "S001");
       }
     }
-    const PlanValue evaluated = evaluate(argument.value, scope);
-    bool json_cloned = false;
-    PlanValue resolved = resolve_arg_value(argument.value, scope, evaluated, &json_cloned);
+    // The authority structurally clones a let-bound value here (resolveArgValue),
+    // which keeps a let-bound -0, NaN or infinity exact: the earlier JSON round
+    // trip turned -0 into 0 and non-finite values into null, and a structural
+    // clone of a Number returns the Number itself. The resolved argument therefore
+    // equals the evaluated argument for every input.
+    PlanValue resolved = evaluate(argument.value, scope);
     if (resolved.kind == PlanValue::Kind::osc_effect_call) {
       const effects::ParameterDefinition* parameter = nullptr;
       if (definition != nullptr && name.has_value()) {
@@ -1164,7 +1150,7 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
       resolved = resolve_osc_effect_call(parameter, name.value_or(std::string()), call, argument, scope);
     }
     result.push_back({argument.name, resolved, argument.loc,
-                      evaluated.kind == PlanValue::Kind::null_value && !json_cloned});
+                      resolved.kind == PlanValue::Kind::null_value});
     const std::ptrdiff_t parameter_index = definition == nullptr
         ? 0
         : (name.has_value()

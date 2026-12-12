@@ -1,6 +1,6 @@
 {
   "schema": "noisemaker-for-cpp.task28.rotate-mat2-return.public-canonical-oracles.v1",
-  "corpus_revision": "0c96a71abdf2808309865741390d8dec71b87ba4",
+  "corpus_revision": "70f83c893c80ce800b952e168acddff8469688fe",
   "provenance": {
     "node": "v26.0.0",
     "public_api": "kernelFactories.get(key)",
