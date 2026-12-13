@@ -1,7 +1,7 @@
 {
   "authority": {
     "effect_records": "src/effects/generated/upstream-snapshot.js",
-    "effect_records_sha256": "496150761f93b9ea363ec80ae92643ba62b464c2a7b9753d1bcf33c8d49bdaf9",
+    "effect_records_sha256": "70dd4a6cafc8b8315cd2774f8feef72d98e7c630f567e37e47e3fbb33c6f4542",
     "program_coverage": "src/effects/generated/glsl-coverage.js",
     "program_coverage_sha256": "db22e79be792ad031e1a6d20a4c9fd531703f1a6f188de1f47ffdf16621403c8",
     "programs": [
@@ -1519,6 +1519,6 @@
   },
   "effects": {},
   "pending": [],
-  "revision": "74aae7c5dd3a641a74131651a82104897d57e2dc",
+  "revision": "50d8877f11a9870994274e0213eebb9b06729733",
   "schema": 1
 }

@@ -15,7 +15,7 @@ NATIVE_SOURCE = "src/effects/mesh_render.cpp"
 HEADER = "include/noisemaker/effects/mesh_render_contract.hpp"
 CPU_SOURCE = "src/effects/cpu/mesh-render.js"
 CPU_SHA256 = "39da314998f7e51c5bb30b1b703c6e07b9e613a2dd4fdbec9ce002dddf9d1442"
-REVISION = "74aae7c5dd3a641a74131651a82104897d57e2dc"
+REVISION = "50d8877f11a9870994274e0213eebb9b06729733"
 UPSTREAM = {
     "definition.js": "701f21e407e2e21bd7de96e28f5112c2f21e83ca150e7ac1f2e81de4269cdfe8",
     "glsl/render.vert": "eee8c7eb141d7934acfed84cf81bf3d56a1f6a6631f835c72ee27f7135a586ab",

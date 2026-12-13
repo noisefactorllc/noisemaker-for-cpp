@@ -30,7 +30,7 @@ else:
 
 
 SCHEMA = 1
-REVISION = "74aae7c5dd3a641a74131651a82104897d57e2dc"
+REVISION = "50d8877f11a9870994274e0213eebb9b06729733"
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _CORPUS_RELATIVE = pathlib.PurePosixPath("tools/glslcpp/corpus") / REVISION
 # This is the CPU coverage classification. The runtime catalog can prefer

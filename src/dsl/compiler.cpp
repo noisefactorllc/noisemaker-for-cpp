@@ -1124,7 +1124,7 @@ void validate_argument_source_form(const SourceForm& source, const effects::Para
 
 PlanValue json_clone_number(double value) {
   if (!std::isfinite(value)) return PlanValue::null();
-  return PlanValue::number_value(value == 0.0 ? 0.0 : value);
+  return PlanValue::number_value(value);
 }
 
 PlanValue resolve_arg_value(const Value& node, const Scope& scope, PlanValue value, bool* json_cloned) {
@@ -1135,6 +1135,8 @@ PlanValue resolve_arg_value(const Value& node, const Scope& scope, PlanValue val
   if (node.kind != Value::Kind::identifier) return value;
   const auto found = scope.bindings.find(node.identifier_value().name);
   if (found == scope.bindings.end() || !std::holds_alternative<LazyValue>(found->second)) return value;
+  // A value cloned through a let keeps its sign, including a negative zero
+  // (upstream validator clone), so only non-finite values become null.
   *json_cloned = true;
   return json_clone_number(value.number);
 }

@@ -984,7 +984,7 @@ TEST(dsl_compiler_member_parameters_pass_non_finite_numbers_and_json_clone_let_b
   const auto& zero = step_param(bound_zero, 0, 1, "channel");
   REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
   REQUIRE(zero.number == 0.0);
-  REQUIRE(!std::signbit(zero.number));
+  REQUIRE(std::signbit(zero.number));
 }
 
 TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_json_clone_let_bound_ones) {
@@ -1001,7 +1001,7 @@ TEST(dsl_compiler_palette_parameters_pass_non_finite_numbers_and_json_clone_let_
   const auto& zero = step_param(bound_zero, 0, 1, "index");
   REQUIRE(zero.kind == noisemaker::graph::PlanValue::Kind::number);
   REQUIRE(zero.number == 0.0);
-  REQUIRE(!std::signbit(zero.number));
+  REQUIRE(std::signbit(zero.number));
 }
 
 TEST(dsl_compiler_direct_registry_api_still_rejects_non_finite_member_and_numeric_bool_arguments) {
