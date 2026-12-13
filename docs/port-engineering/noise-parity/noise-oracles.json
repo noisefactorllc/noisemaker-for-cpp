@@ -4,8 +4,8 @@
   "program_key": "synth/noise:noise",
   "effect_key": "synth/noise",
   "runtime_key": "synth/noise:noise",
-  "corpus_revision": "74aae7c5dd3a641a74131651a82104897d57e2dc",
-  "upstream_revision": "74aae7c5dd3a641a74131651a82104897d57e2dc",
+  "corpus_revision": "50d8877f11a9870994274e0213eebb9b06729733",
+  "upstream_revision": "50d8877f11a9870994274e0213eebb9b06729733",
   "defines": {
     "NOISE_TYPE": 10,
     "LOOP_OFFSET": 300,
@@ -191,7 +191,7 @@
       },
       {
         "relative_path": "src/effects/generated/upstream-snapshot.js",
-        "sha256": "496150761f93b9ea363ec80ae92643ba62b464c2a7b9753d1bcf33c8d49bdaf9"
+        "sha256": "70dd4a6cafc8b8315cd2774f8feef72d98e7c630f567e37e47e3fbb33c6f4542"
       },
       {
         "relative_path": "src/effects/registry.js",
@@ -233,17 +233,17 @@
   },
   "provenance": {
     "source": {
-      "relative_path": "tools/glslcpp/corpus/74aae7c5dd3a641a74131651a82104897d57e2dc/sources/synth/noise/noise.glsl",
+      "relative_path": "tools/glslcpp/corpus/50d8877f11a9870994274e0213eebb9b06729733/sources/synth/noise/noise.glsl",
       "bytes": 21871,
       "sha256": "2703bd48e6beac565f973b5bb2569c53bf5dacaa26febe19efed2198b500f12d"
     },
     "generator": {
       "relative_path": "docs/port-engineering/noise-parity/noise_oracle_generator.mjs",
-      "sha256": "8ba64a167576d6d0feb42d6b8cac2432ad3f7210041fbbe30db1329eb2aaab8b"
+      "sha256": "1b8a8d93bb81860c7d2f9d27c7e4385e51f4231e30ff28652bc42ac01db161fb"
     },
     "materializer": {
       "relative_path": "tools/glslcpp/generate_noise_native_oracle_include.py",
-      "sha256": "714863014fbed2e6d9c09380f815b8a3b66cdc5a86b6e11d90dec7178ba92eb1"
+      "sha256": "cd9d6008492823443e59ddf87d5d18a77ccb3c86c4d6145f0485a7f1f0c3f86f"
     },
     "cpu_root": "<immutable-cpu-snapshot-root>"
   },
