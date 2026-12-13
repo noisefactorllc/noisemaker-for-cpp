@@ -195,8 +195,43 @@ class KeyTests(unittest.TestCase):
         spec = generate_typed_slice.load_slice(REPOSITORY)
         expected = hashlib.sha256(
             f"{regen_cache.source_fingerprint()}:"
-            f"{regen_cache.spec_fingerprint(spec)}".encode()).hexdigest()
+            f"{regen_cache.spec_fingerprint(spec)}:"
+            f"{regen_cache.compatibility_fingerprint(REPOSITORY)}"
+            .encode()).hexdigest()
         self.assertEqual(expected, regen_cache.entry_key(spec))
+
+    def test_compatibility_document_presence_and_content_change_the_key(self) -> None:
+        """An absent compatibility document must never collide with a present
+        (or modified) document in the cache key."""
+        spec = generate_typed_slice.load_slice(REPOSITORY)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            compat = repo / "src/effects/generated/backend_compatibility.json"
+
+            absent_fp = regen_cache.compatibility_fingerprint(repo)
+            absent_key = regen_cache.entry_key(spec, repo)
+            self.assertEqual("absent", absent_fp)
+
+            compat.parent.mkdir(parents=True, exist_ok=True)
+            compat.write_bytes(b"")
+            empty_fp = regen_cache.compatibility_fingerprint(repo)
+            empty_key = regen_cache.entry_key(spec, repo)
+            self.assertTrue(empty_fp.startswith("present:"))
+            self.assertNotEqual(absent_fp, empty_fp)
+            self.assertNotEqual(absent_key, empty_key)
+
+            tracked = (REPOSITORY / "src/effects/generated/backend_compatibility.json").read_bytes()
+            compat.write_bytes(tracked)
+            present_fp = regen_cache.compatibility_fingerprint(repo)
+            present_key = regen_cache.entry_key(spec, repo)
+            self.assertNotEqual(empty_fp, present_fp)
+            self.assertNotEqual(absent_key, present_key)
+            self.assertNotEqual(empty_key, present_key)
+            self.assertEqual(present_key, regen_cache.entry_key(spec, REPOSITORY))
+
+            compat.write_bytes(tracked + b"\n")
+            modified_key = regen_cache.entry_key(spec, repo)
+            self.assertNotEqual(present_key, modified_key)
 
 
 class StoreAndLoadTests(unittest.TestCase):
@@ -348,6 +383,76 @@ class EquivalenceTests(unittest.TestCase):
                               if r["program_key"] != "filter/parallax:parallax"]
         self.assertNotEqual(regen_cache.entry_key(first),
                             regen_cache.entry_key(second))
+
+
+class CompatibilityDocumentCacheTests(unittest.TestCase):
+    """Transitioning between absent and present compatibility documents with
+    one cache directory must invalidate stale outputs and reuse identical ones."""
+
+    def test_absent_to_tracked_compatibility_document_invalidates_and_reuses_cache(self) -> None:
+        tracked_compat = (
+            REPOSITORY / "src/effects/generated/backend_compatibility.json"
+        ).read_bytes()
+
+        class CompatAwareGenerator:
+            def __init__(self, repo: pathlib.Path) -> None:
+                self._ROOT = repo
+
+            def load_slice(self, _repository):
+                return {"programs": [{"program_key": "synth/noise:noise"}]}
+
+            def generate_outputs(self, repository=None):
+                target = pathlib.Path(repository if repository is not None else self._ROOT)
+                compat = target / "src/effects/generated/backend_compatibility.json"
+                if compat.is_file():
+                    payload = hashlib.sha256(compat.read_bytes()).hexdigest().encode("ascii")
+                else:
+                    payload = b"absent-compat-routes"
+                return {"src/typed_generated/typed_manifest.json": payload}
+
+        with tempfile.TemporaryDirectory() as repo_tmp, _CacheTempDir():
+            repo = pathlib.Path(repo_tmp)
+            compat_path = repo / "src/effects/generated/backend_compatibility.json"
+            out_path = repo / "src/typed_generated/typed_manifest.json"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+
+            generator = CompatAwareGenerator(repo)
+            with mock.patch.object(regen_cache, "_import_collaborators"), \
+                    mock.patch.object(regen_cache, "_callable_snapshot", return_value={}), \
+                    mock.patch.object(regen_cache, "_fresh_source_fingerprint",
+                                      return_value="stable-source"):
+                wrapped = regen_cache.install(generator)
+                # 1. Generate without compatibility document and write output.
+                absent_outputs = wrapped(repo)
+                self.assertEqual(1, wrapped.misses)
+                self.assertEqual(0, wrapped.hits)
+                out_path.write_bytes(absent_outputs["src/typed_generated/typed_manifest.json"])
+
+                # 2. Restore tracked compatibility document: cached check must miss
+                #    and produce outputs that differ from the stale on-disk file.
+                compat_path.parent.mkdir(parents=True, exist_ok=True)
+                compat_path.write_bytes(tracked_compat)
+                present_outputs = wrapped(repo)
+                self.assertEqual(2, wrapped.misses)
+                self.assertEqual(0, wrapped.hits)
+                self.assertNotEqual(
+                    out_path.read_bytes(),
+                    present_outputs["src/typed_generated/typed_manifest.json"],
+                )
+                self.assertEqual(
+                    present_outputs,
+                    wrapped._uncached(repo),
+                )
+
+                # 3. Write regenerated output and repeat check: cache hits and matches.
+                out_path.write_bytes(present_outputs["src/typed_generated/typed_manifest.json"])
+                cached_again = wrapped(repo)
+                self.assertEqual(2, wrapped.misses)
+                self.assertEqual(1, wrapped.hits)
+                self.assertEqual(
+                    out_path.read_bytes(),
+                    cached_again["src/typed_generated/typed_manifest.json"],
+                )
 
 
 if __name__ == "__main__":

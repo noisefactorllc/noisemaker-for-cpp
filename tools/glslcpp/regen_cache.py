@@ -71,6 +71,8 @@ from typing import Any, Callable
 _ENV_VAR = "NOISEMAKER_REGEN_CACHE"
 _TOOLS = pathlib.Path(__file__).resolve().parent
 _REPOSITORY = _TOOLS.parents[1]
+_COMPATIBILITY_DOCUMENT = pathlib.PurePosixPath(
+    "src/effects/generated/backend_compatibility.json")
 _SOURCE_FINGERPRINT: str | None = None
 
 
@@ -127,9 +129,26 @@ def spec_fingerprint(slice_spec: dict[str, Any]) -> str:
         .encode("utf-8")).hexdigest()
 
 
-def entry_key(slice_spec: dict[str, Any]) -> str:
+def compatibility_fingerprint(repository: pathlib.Path = _REPOSITORY) -> str:
+    """Digest of the optional backend compatibility document in ``repository``.
+
+    The typed generator reads ``src/effects/generated/backend_compatibility.json``
+    when present to select canonical routes and admission source hashes.
+    Distinguishing an absent file from any present file prevents a cache
+    populated without the document from accepting stale routes after the
+    document is added or updated.
+    """
+    path = pathlib.Path(repository).resolve() / _COMPATIBILITY_DOCUMENT
+    if not path.is_file():
+        return "absent"
+    return f"present:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+
+
+def entry_key(slice_spec: dict[str, Any],
+              repository: pathlib.Path = _REPOSITORY) -> str:
     return hashlib.sha256(
-        f"{source_fingerprint()}:{spec_fingerprint(slice_spec)}"
+        f"{source_fingerprint()}:{spec_fingerprint(slice_spec)}:"
+        f"{compatibility_fingerprint(repository)}"
         .encode("utf-8")).hexdigest()
 
 
@@ -365,7 +384,7 @@ def install(module) -> Callable[..., dict[str, bytes]]:
                     if repository is not None else uncached(*args, **kwargs))
         target = repository if repository is not None else module._ROOT
         slice_spec = module.load_slice(target)
-        key = entry_key(slice_spec)
+        key = entry_key(slice_spec, target)
         hit = load(root, key)
         if hit is not None:
             cached.hits += 1
