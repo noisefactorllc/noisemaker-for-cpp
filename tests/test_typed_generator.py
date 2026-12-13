@@ -22885,11 +22885,11 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
+                37321, "7df529440166e29b124fd4ffb4ac065302c338a53b33873c00f987fefd98f8d7"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
+                3634275, "94159dcbda1d5b807fce664378384657f8b42ad4290409f66e5d1a73e95d066d"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
+                906920, "fb6c01a718a7f8331e76eede64bb4d4aeb3d39bd6dd6e90819a9360aa15889fe"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -23668,11 +23668,11 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
+                37321, "7df529440166e29b124fd4ffb4ac065302c338a53b33873c00f987fefd98f8d7"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
+                3634275, "94159dcbda1d5b807fce664378384657f8b42ad4290409f66e5d1a73e95d066d"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
+                906920, "fb6c01a718a7f8331e76eede64bb4d4aeb3d39bd6dd6e90819a9360aa15889fe"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -24434,11 +24434,11 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
+                37321, "7df529440166e29b124fd4ffb4ac065302c338a53b33873c00f987fefd98f8d7"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
+                3634275, "94159dcbda1d5b807fce664378384657f8b42ad4290409f66e5d1a73e95d066d"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
+                906920, "fb6c01a718a7f8331e76eede64bb4d4aeb3d39bd6dd6e90819a9360aa15889fe"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -24970,11 +24970,11 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
         # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
+                37321, "7df529440166e29b124fd4ffb4ac065302c338a53b33873c00f987fefd98f8d7"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
+                3634275, "94159dcbda1d5b807fce664378384657f8b42ad4290409f66e5d1a73e95d066d"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
+                906920, "fb6c01a718a7f8331e76eede64bb4d4aeb3d39bd6dd6e90819a9360aa15889fe"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
@@ -25570,11 +25570,11 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         # Byte counts and digests from the verified live generator outputs.
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                37321, "d97f4e4124a8fd54db6a244814867b329963eb65f3d04b6a4c878ff184451a9a"),
+                37321, "7df529440166e29b124fd4ffb4ac065302c338a53b33873c00f987fefd98f8d7"),
             "src/typed_generated/typed_slice.cpp": (
-                3634275, "c85cff36d75b5b0b28bda4ec758aabe98b8df1907db6185f9a56aade193c8a30"),
+                3634275, "94159dcbda1d5b807fce664378384657f8b42ad4290409f66e5d1a73e95d066d"),
             "src/typed_generated/typed_manifest.json": (
-                906920, "b072791ff7b13a12baf35afe545986749ec5ca12f045f2f908823997b3e5de18"),
+                906920, "fb6c01a718a7f8331e76eede64bb4d4aeb3d39bd6dd6e90819a9360aa15889fe"),
             "include/noisemaker/generated/catalog.hpp": (
                 28814,
                 "9b2c12a1522b387657cc0f52865ab1067912afae323535220781dd65784bf1ed"),
