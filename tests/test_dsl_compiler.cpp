@@ -231,6 +231,56 @@ TEST(dsl_compiler_binds_let_variables_named_like_object_prototype_properties) {
   REQUIRE(param_value(std::get<noisemaker::graph::EffectStep>(plan.chains[0].steps[0]), "scale").number == 2.0);
 }
 
+TEST(dsl_compiler_keeps_an_effect_callable_when_a_value_let_shares_its_name) {
+  // Upstream resolveCall leaves a call unchanged when the name's symbol holds a
+  // value: the binding is substituted only in value positions, and a partial
+  // merges and an alias renames as before.
+  {
+    const auto plan = catalog_plan(
+        "search synth, filter\nlet noise = 5\nnoise(scaleX: noise).write(o0)\nrender(o0)");
+    const auto& noise = effect_step(plan.chains[0], 0);
+    REQUIRE(noise.effect.id == "synth/noise");
+    REQUIRE(param_value(noise, "scaleX").number == 5.0);
+    REQUIRE(std::holds_alternative<noisemaker::graph::WriteStep>(plan.chains[0].steps.at(1)));
+  }
+  {
+    const auto plan = catalog_plan(
+        "search synth, filter\nlet invert = 2\nnoise(scaleX: invert).invert().write(o0)\nrender(o0)");
+    REQUIRE(effect_step(plan.chains[0], 0).effect.id == "synth/noise");
+    REQUIRE(param_value(effect_step(plan.chains[0], 0), "scaleX").number == 2.0);
+    REQUIRE(effect_step(plan.chains[0], 1).effect.id == "filter/invert");
+  }
+  {
+    const auto plan = catalog_plan(
+        "search synth\nlet scale = 7\nnoise(scaleX: scale, scaleY: scale).write(o0)\nrender(o0)");
+    const auto& noise = effect_step(plan.chains[0], 0);
+    REQUIRE(param_value(noise, "scaleX").number == 7.0);
+    REQUIRE(param_value(noise, "scaleY").number == 7.0);
+  }
+  {
+    const auto plan = catalog_plan(
+        "search synth\nlet noise = 5\nlet partial = noise(scaleX: 3)\npartial(scaleY: 9).write(o0)\nrender(o0)");
+    const auto& noise = effect_step(plan.chains[0], 0);
+    REQUIRE(noise.effect.id == "synth/noise");
+    REQUIRE(param_value(noise, "scaleX").number == 3.0);
+    REQUIRE(param_value(noise, "scaleY").number == 9.0);
+  }
+  {
+    const auto plan = catalog_plan(
+        "search synth\nlet alias = noise\nalias(scaleX: 4).write(o0)\nrender(o0)");
+    const auto& noise = effect_step(plan.chains[0], 0);
+    REQUIRE(noise.effect.id == "synth/noise");
+    REQUIRE(param_value(noise, "scaleX").number == 4.0);
+  }
+  bool refused = false;
+  try {
+    static_cast<void>(catalog_plan("search synth\nlet nope = 5\nnope(scaleX: 1).write(o0)\nrender(o0)"));
+  } catch (const noisemaker::dsl::DslError& error) {
+    refused = error.detail().find("Binding \"nope\" is not callable") != std::string::npos;
+  }
+  REQUIRE(refused);
+}
+
 TEST(dsl_compiler_binds_stable_lists_discards_unused_expressions_and_captures_hex_colors) {
   for (std::string call : {"solid(color:[1,0.25,0.5,],)", "solid([1,0.25,0.5,/*end*/],)",
                             "solid(color:vec3(1,0.25,0.5,),)"}) {

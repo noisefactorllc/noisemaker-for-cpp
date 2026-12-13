@@ -38840,9 +38840,9 @@ const EffectCatalog& effect_catalog() {
     c.provenance.schema = "noisemaker-cpp.effect-catalog-generator.v1";
     c.provenance.backend_schema = "noisemaker-cpp.backend-compatibility.v1";
     c.provenance.corpus_revision = "70f83c893c80ce800b952e168acddff8469688fe";
-    c.provenance.cpu_behavioral_lock = "f6993e43a9a44d5b1388a63f8fb513db5dd82c7a8ef26e40fabbbaa4750e82e2";
+    c.provenance.cpu_behavioral_lock = "8b8b93b16845ac27333fbe07f1224d2ca95567ce09f6bb32c14c9a0ec93ebd2c";
     c.provenance.cpu_behavioral_file_count = 98;
-    c.provenance.cpu_revision = "f6993e43a9a44d5b1388a63f8fb513db5dd82c7a8ef26e40fabbbaa4750e82e2";
+    c.provenance.cpu_revision = "8b8b93b16845ac27333fbe07f1224d2ca95567ce09f6bb32c14c9a0ec93ebd2c";
     c.provenance.source_lock_sha256 = "8bb0826b1cabd28e0759d60566d118177fb85062b6eb92def0321dc84300882b";
     c.provenance.cpu_package_sha256 = "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807";
     c.provenance.cpu_package_lock_sha256 = "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d";
@@ -38851,9 +38851,9 @@ const EffectCatalog& effect_catalog() {
     c.provenance.upstream_tree = "2601be1c179bef31a1911731977717cbcfbeb6ce";
     c.provenance.upstream_package_sha256 = "de7d46dd86480048fd2d4ec46c1aff024eb1ab8fcd72fcedb2a4fa1c3b7c464d";
     c.provenance.upstream_package_lock_sha256 = "ebe644cdb57d36375b9ae1a7def2e119259dd87bd729f29c2ad14fca113dba1b";
-    c.provenance.generated_payload_sha256 = "4ec1ccb6e1324e073969d6da6166b4f17b5ae7da74a58aab6c20845d2773a816";
+    c.provenance.generated_payload_sha256 = "a81cb0cea1e0796a49ca40e4622a13c289fbe50cb0ded99ef284f7ce5966fb05";
     c.provenance.normalized_record_stream_sha256 = "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1";
-    c.provenance.compatibility_sha256 = "cdaeb31cb66c9af99685cb4444914abab86c1b5ba961d57f82855190e79a50e6";
+    c.provenance.compatibility_sha256 = "e66629aa699b325e175bd9249d4a5a4060263ae070a1162138711f50d16503d4";
     c.provenance.first_effect_id = "classicNoisedeck/bitEffects";
     c.provenance.last_effect_id = "synth3d/shape3d";
     c.provenance.counts.definitions = 210;
