@@ -15,11 +15,12 @@ produced, and every separate module process recomputed all of them again.
 What makes memoizing safe here
 ------------------------------
 
-`generate_outputs` is a pure function of (spec, pinned corpus, generator
-source) **only while its collaborators are the real ones**. Verified by
-measurement, not assumption: the same input twice yields byte-identical
-outputs, and a one-row projection yields different ones. The key covers all
-three inputs, so any change to any of them is a miss rather than a stale hit.
+`generate_outputs` is a pure function of (spec, generator source, optional
+compatibility document, repository inputs) **only while its collaborators are
+the real ones**. Verified by measurement, not assumption: the same inputs
+twice yield byte-identical outputs, and a change to any input yields different
+ones. The key covers all four inputs, so any change to any of them is a miss
+rather than a stale hit.
 
 The purity claim has one hole, and it is not hypothetical -- it was caught by
 the suite the first time this ran. Several tests forge a program by patching
@@ -73,6 +74,20 @@ _TOOLS = pathlib.Path(__file__).resolve().parent
 _REPOSITORY = _TOOLS.parents[1]
 _COMPATIBILITY_DOCUMENT = pathlib.PurePosixPath(
     "src/effects/generated/backend_compatibility.json")
+_CUSTOM_ADAPTER_FILES: tuple[pathlib.PurePosixPath, ...] = (
+    pathlib.PurePosixPath("include/noisemaker/effects/crt.hpp"),
+    pathlib.PurePosixPath("include/noisemaker/effects/f32_color.hpp"),
+    pathlib.PurePosixPath("include/noisemaker/effects/median.hpp"),
+    pathlib.PurePosixPath("include/noisemaker/effects/remap.hpp"),
+    pathlib.PurePosixPath("include/noisemaker/effects/snow.hpp"),
+    pathlib.PurePosixPath("src/effects/bit_effects.cpp"),
+    pathlib.PurePosixPath("src/effects/crt.cpp"),
+    pathlib.PurePosixPath("src/effects/f32_color.cpp"),
+    pathlib.PurePosixPath("src/effects/median.cpp"),
+    pathlib.PurePosixPath("src/effects/remap.cpp"),
+    pathlib.PurePosixPath("src/effects/snow.cpp"),
+)
+_SHARED_SHADER_DIR = pathlib.PurePosixPath("tools/glslcpp/shared")
 _SOURCE_FINGERPRINT: str | None = None
 
 
@@ -144,11 +159,84 @@ def compatibility_fingerprint(repository: pathlib.Path = _REPOSITORY) -> str:
     return f"present:{hashlib.sha256(path.read_bytes()).hexdigest()}"
 
 
+def _active_corpus_relative() -> pathlib.PurePosixPath:
+    """Relative path of the pinned corpus directory that the generator reads."""
+    try:
+        from . import check_corpus
+    except ImportError:
+        if str(_REPOSITORY) not in sys.path:
+            sys.path.insert(0, str(_REPOSITORY))
+        from tools.glslcpp import check_corpus
+    return check_corpus._CORPUS_RELATIVE
+
+
+def _digest_single_file(hasher: "hashlib._Hash", label: str,
+                        path: pathlib.Path) -> None:
+    hasher.update(label.encode("utf-8"))
+    hasher.update(b"\0")
+    if path.is_symlink():
+        hasher.update(b"symlink\0")
+    elif not path.is_file():
+        hasher.update(b"absent\0")
+    else:
+        hasher.update(b"present:")
+        hasher.update(hashlib.sha256(path.read_bytes()).digest())
+        hasher.update(b"\0")
+
+
+def _digest_tree(hasher: "hashlib._Hash", label: str,
+                 directory: pathlib.Path) -> None:
+    hasher.update(label.encode("utf-8"))
+    hasher.update(b"\0")
+    if directory.is_symlink():
+        hasher.update(b"dir-symlink\0")
+        return
+    if not directory.is_dir():
+        hasher.update(b"dir-absent\0")
+        return
+    hasher.update(b"dir-present\0")
+    for path in sorted(directory.rglob("*")):
+        if "__pycache__" in path.parts:
+            continue
+        rel = path.relative_to(directory).as_posix()
+        hasher.update(rel.encode("utf-8"))
+        hasher.update(b"\0")
+        if path.is_symlink():
+            hasher.update(b"symlink\0")
+        elif path.is_dir():
+            hasher.update(b"dir\0")
+        elif path.is_file():
+            hasher.update(b"file:")
+            hasher.update(hashlib.sha256(path.read_bytes()).digest())
+            hasher.update(b"\0")
+        else:
+            hasher.update(b"other\0")
+
+
+def repository_inputs_fingerprint(repository: pathlib.Path = _REPOSITORY) -> str:
+    """Digest of non-Python repository inputs read by ``generate_outputs``.
+
+    Covers every custom adapter C++ source and ABI header that the typed
+    generator hashes or verifies, the shared GLSL include directory, and the
+    active pinned corpus directory.
+    """
+    resolved = pathlib.Path(repository).resolve()
+    hasher = hashlib.sha256()
+    for relative in _CUSTOM_ADAPTER_FILES:
+        _digest_single_file(hasher, relative.as_posix(), resolved / relative)
+    _digest_tree(hasher, _SHARED_SHADER_DIR.as_posix(),
+                 resolved / _SHARED_SHADER_DIR)
+    corpus_rel = _active_corpus_relative()
+    _digest_tree(hasher, corpus_rel.as_posix(), resolved / corpus_rel)
+    return hasher.hexdigest()
+
+
 def entry_key(slice_spec: dict[str, Any],
               repository: pathlib.Path = _REPOSITORY) -> str:
     return hashlib.sha256(
         f"{source_fingerprint()}:{spec_fingerprint(slice_spec)}:"
-        f"{compatibility_fingerprint(repository)}"
+        f"{compatibility_fingerprint(repository)}:"
+        f"{repository_inputs_fingerprint(repository)}"
         .encode("utf-8")).hexdigest()
 
 

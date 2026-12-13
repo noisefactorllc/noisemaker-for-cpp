@@ -196,7 +196,8 @@ class KeyTests(unittest.TestCase):
         expected = hashlib.sha256(
             f"{regen_cache.source_fingerprint()}:"
             f"{regen_cache.spec_fingerprint(spec)}:"
-            f"{regen_cache.compatibility_fingerprint(REPOSITORY)}"
+            f"{regen_cache.compatibility_fingerprint(REPOSITORY)}:"
+            f"{regen_cache.repository_inputs_fingerprint(REPOSITORY)}"
             .encode()).hexdigest()
         self.assertEqual(expected, regen_cache.entry_key(spec))
 
@@ -227,11 +228,78 @@ class KeyTests(unittest.TestCase):
             self.assertNotEqual(empty_fp, present_fp)
             self.assertNotEqual(absent_key, present_key)
             self.assertNotEqual(empty_key, present_key)
-            self.assertEqual(present_key, regen_cache.entry_key(spec, REPOSITORY))
+            self.assertEqual(present_fp, regen_cache.compatibility_fingerprint(REPOSITORY))
+            self.assertNotEqual(present_key, regen_cache.entry_key(spec, REPOSITORY))
 
             compat.write_bytes(tracked + b"\n")
             modified_key = regen_cache.entry_key(spec, repo)
             self.assertNotEqual(present_key, modified_key)
+
+    def test_repository_inputs_cover_all_custom_adapter_sources_and_headers(self) -> None:
+        """Every custom adapter source/header read by the typed generator,
+        the shared GLSL include tree, and the active corpus change the key."""
+        import importlib
+        import pkgutil
+        from tools.glslcpp import frontend as frontend_pkg
+
+        discovered: set[pathlib.PurePosixPath] = {
+            pathlib.PurePosixPath("src/effects/bit_effects.cpp"),
+        }
+        for info in pkgutil.iter_modules(frontend_pkg.__path__,
+                                         prefix=frontend_pkg.__name__ + "."):
+            mod = importlib.import_module(info.name)
+            for attr in ("CUSTOM_ADAPTER_SOURCE", "CUSTOM_ADAPTER_HEADER"):
+                val = getattr(mod, attr, None)
+                if isinstance(val, str):
+                    discovered.add(pathlib.PurePosixPath(val))
+        self.assertTrue(
+            discovered.issubset(set(regen_cache._CUSTOM_ADAPTER_FILES)),
+            f"missing from _CUSTOM_ADAPTER_FILES: "
+            f"{sorted(str(p) for p in discovered - set(regen_cache._CUSTOM_ADAPTER_FILES))}",
+        )
+
+        spec = generate_typed_slice.load_slice(REPOSITORY)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            # Populate all tracked adapter files, shared hash include, and a corpus file.
+            corpus_file = regen_cache._active_corpus_relative() / "manifest.json"
+            shared_file = pathlib.PurePosixPath("tools/glslcpp/shared/hash.glsl")
+            watched = list(regen_cache._CUSTOM_ADAPTER_FILES) + [shared_file, corpus_file]
+            for rel in watched:
+                target = repo / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((REPOSITORY / rel).read_bytes())
+
+            baseline_fp = regen_cache.repository_inputs_fingerprint(repo)
+            baseline_key = regen_cache.entry_key(spec, repo)
+            for rel in watched:
+                target = repo / rel
+                original = target.read_bytes()
+                try:
+                    target.write_bytes(original + b"\n// comment-only edit\n")
+                    self.assertNotEqual(
+                        baseline_fp,
+                        regen_cache.repository_inputs_fingerprint(repo),
+                        f"editing {rel} did not change repository_inputs_fingerprint",
+                    )
+                    self.assertNotEqual(
+                        baseline_key,
+                        regen_cache.entry_key(spec, repo),
+                        f"editing {rel} did not change entry_key",
+                    )
+                finally:
+                    target.write_bytes(original)
+            self.assertEqual(baseline_key, regen_cache.entry_key(spec, repo))
+
+            # Replacing an adapter file with a symlink to identical bytes must
+            # still change the key so the generator's symlink guard executes.
+            remap_rel = pathlib.PurePosixPath("src/effects/remap.cpp")
+            remap_path = repo / remap_rel
+            shadow = repo / "shadow_remap.cpp"
+            shadow.write_bytes(remap_path.read_bytes())
+            remap_path.unlink()
+            remap_path.symlink_to(shadow)
+            self.assertNotEqual(baseline_key, regen_cache.entry_key(spec, repo))
 
 
 class StoreAndLoadTests(unittest.TestCase):
@@ -453,6 +521,85 @@ class CompatibilityDocumentCacheTests(unittest.TestCase):
                     out_path.read_bytes(),
                     cached_again["src/typed_generated/typed_manifest.json"],
                 )
+
+
+class CustomAdapterCacheTests(unittest.TestCase):
+    """Editing any of the six custom adapter C++ sources with one cache
+    directory must invalidate stale outputs and reuse identical ones."""
+
+    _ADAPTER_SOURCES = (
+        "src/effects/remap.cpp",
+        "src/effects/snow.cpp",
+        "src/effects/crt.cpp",
+        "src/effects/f32_color.cpp",
+        "src/effects/median.cpp",
+        "src/effects/bit_effects.cpp",
+    )
+
+    def test_editing_each_custom_adapter_source_invalidates_and_reuses_cache(self) -> None:
+        sources = self._ADAPTER_SOURCES
+
+        class AdapterAwareGenerator:
+            def __init__(self, repo: pathlib.Path) -> None:
+                self._ROOT = repo
+
+            def load_slice(self, _repository):
+                return {"programs": [{"program_key": "filter/remap:remap"}]}
+
+            def generate_outputs(self, repository=None):
+                target = pathlib.Path(repository if repository is not None else self._ROOT)
+                digests = {
+                    rel: hashlib.sha256((target / rel).read_bytes()).hexdigest()
+                    for rel in sources
+                }
+                payload = json.dumps(digests, sort_keys=True).encode("utf-8")
+                return {"src/typed_generated/typed_manifest.json": payload}
+
+        with tempfile.TemporaryDirectory() as repo_tmp, _CacheTempDir():
+            repo = pathlib.Path(repo_tmp)
+            for rel in sources:
+                dest = repo / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes((REPOSITORY / rel).read_bytes())
+            out_path = repo / "src/typed_generated/typed_manifest.json"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+
+            generator = AdapterAwareGenerator(repo)
+            with mock.patch.object(regen_cache, "_import_collaborators"), \
+                    mock.patch.object(regen_cache, "_callable_snapshot", return_value={}), \
+                    mock.patch.object(regen_cache, "_fresh_source_fingerprint",
+                                      return_value="stable-source"):
+                wrapped = regen_cache.install(generator)
+                initial = wrapped(repo)
+                out_path.write_bytes(initial["src/typed_generated/typed_manifest.json"])
+                expected_misses = 1
+                expected_hits = 0
+                self.assertEqual(expected_misses, wrapped.misses)
+                self.assertEqual(expected_hits, wrapped.hits)
+
+                for rel in sources:
+                    target = repo / rel
+                    target.write_bytes(target.read_bytes() + b"\n// comment-only edit\n")
+                    updated = wrapped(repo)
+                    expected_misses += 1
+                    self.assertEqual(expected_misses, wrapped.misses)
+                    self.assertEqual(expected_hits, wrapped.hits)
+                    self.assertNotEqual(
+                        out_path.read_bytes(),
+                        updated["src/typed_generated/typed_manifest.json"],
+                        f"stale manifest accepted after editing {rel}",
+                    )
+                    self.assertEqual(updated, wrapped._uncached(repo))
+
+                    out_path.write_bytes(updated["src/typed_generated/typed_manifest.json"])
+                    reused = wrapped(repo)
+                    expected_hits += 1
+                    self.assertEqual(expected_misses, wrapped.misses)
+                    self.assertEqual(expected_hits, wrapped.hits)
+                    self.assertEqual(
+                        out_path.read_bytes(),
+                        reused["src/typed_generated/typed_manifest.json"],
+                    )
 
 
 if __name__ == "__main__":
