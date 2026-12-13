@@ -2921,9 +2921,10 @@ and item["program_key"] != "filter/wobble:wobble"
         # still measures the same milestone. Derived from a measured regeneration
         # of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
+        # Both Chrome blur passes now use the Metal float32 reciprocal.
         self.assertEqual(
-            (1025640,
-             "dcc8ca3730a0604c25762430e199050698205cb17e00f22354ac68339428ed18"),
+            (1025712,
+             "f1f6db608cf0d466ba9dedfe64b532786227fd8f084cbbf6ddfa4da68fb851b9"),
             (len(prior_cpp.encode()),
              hashlib.sha256(prior_cpp.encode()).hexdigest()))
 
@@ -5443,61 +5444,40 @@ and item["program_key"] != "filter/wobble:wobble"
         from tools.glslcpp.frontend.fixed_array_in_parameter_proof import (
             attach_fixed_array_in_parameter_proof,
         )
-        from tools.glslcpp.frontend.refract_compatibility import (
-            apply_refract_vector_conditional_keeps,
-        )
         from tools.glslcpp.frontend.semantic import analyze_program
 
         root = check_corpus._corpus_root(REPOSITORY)
         manifest = check_corpus._load_json(root / "manifest.json", "manifest")
         programs = check_corpus._validate_manifest(manifest)
         self.assertEqual(corpus_census.vendored_count(), len(programs))
-        effects_key = "classicNoisedeck/effects:effects"
-        effects_row = next(item for item in generate_typed_slice.load_slice(REPOSITORY)["programs"]
-                           if item["program_key"] == effects_key)
-        self.assertEqual("runtime-defines-generic-v1",
-                         effects_row["runtime_define_profile"])
+        dynamic = {
+            "classicNoisedeck/effects:effects",
+            "filter/cellRefract:cellRefract",
+            "filter/kaleido:kaleido",
+        }
+        rows = {row["program_key"]: row for row in
+                generate_typed_slice.load_slice(REPOSITORY)["programs"]}
         attached = []
         for entry in programs:
             key = entry["program_key"]
             raw = (root / entry["source"]).read_text()
-            runtime_effects = key == effects_key
-            parse_source = (generate_typed_slice.transform_generic_dynamic_source(raw, key)
-                            if runtime_effects else raw)
-            defines = (generate_typed_slice.GENERIC_DYNAMIC_DEFINE_TYPES[key]
-                       if runtime_effects else generate_typed_slice._defaults(REPOSITORY, key))
-            parsed = parse_program(parse_source, key, defines)
-            if runtime_effects:
+            if key in dynamic:
+                self.assertEqual("runtime-defines-generic-v1",
+                                 rows[key]["runtime_define_profile"], key)
+                parsed = parse_program(
+                    generate_typed_slice.transform_generic_dynamic_source(raw, key),
+                    key, generate_typed_slice.GENERIC_DYNAMIC_DEFINE_TYPES[key])
                 parsed["raw_source"] = raw
-            analyzed = analyze_program(
-                parsed, key)
-            typed = attach_fixed_array_in_parameter_proof(analyzed)
-            if runtime_effects:
-                self.assertIsNotNone(typed.fixed_array_in_parameter_proof)
-                self.assertEqual("dynamic-kernel9-live-v1",
-                                 typed.fixed_array_in_parameter_proof.source_profile)
-            if typed.fixed_array_in_parameter_proof is not None:
-                attached.append(key)
             else:
-                with self.subTest(key=key):
-                    self.assertNotIn(key, (
-                        "filter/refract:refract",
-                        "filter/cellRefract:cellRefract",
-                        # kaleido joined the convolve family at row 187
-                        # (`kaleido-convolve-v1`); it is the named accepted
-                        # witness for this census's move from two keys to
-                        # three (kaleido-design §4.4.1).
-                        "filter/kaleido:kaleido",
-                        # Effects is the fourth convolve witness. Its current
-                        # source requires the exact runtime Kernel9 proof.
-                        "classicNoisedeck/effects:effects"))
-        self.assertEqual(
-            ("classicNoisedeck/effects:effects",
-             "filter/cellRefract:cellRefract",
-             "filter/kaleido:kaleido",
-             "filter/refract:refract"),
-            tuple(sorted(attached)))
-
+                parsed = parse_program(raw, key, generate_typed_slice._defaults(REPOSITORY, key))
+            typed = attach_fixed_array_in_parameter_proof(analyze_program(parsed, key))
+            proof = typed.fixed_array_in_parameter_proof
+            if key in dynamic:
+                self.assertIsNotNone(proof, key)
+                self.assertEqual("dynamic-kernel9-live-v1", proof.source_profile, key)
+            if proof is not None:
+                attached.append(key)
+        self.assertEqual(sorted(dynamic | {"filter/refract:refract"}), sorted(attached))
 
     def test_fixed_grid_counter_store_validates_and_emits_only_exact_proved_sites(self) -> None:
         from tools.glslcpp import check_corpus, generate_typed_slice
@@ -11136,11 +11116,12 @@ and item["program_key"] != "filter/wobble:wobble"
         # still measures the same milestone. Derived from a measured regeneration
         # of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
+        # Both sides include the Metal float32 reciprocal in Chrome blur.
         self.assertEqual(
-            "0e82f2eedb2201ce5d8daac75f0fdd06cb11ca934b97775d2c5e2bd621affc11",
+            "6806214bceee4e69b2d58e24603c51d5b26c3e9af13f267c4968286863ef88f9",
             hashlib.sha256(current_cpp.encode()).hexdigest())
         self.assertEqual(
-            "947dd4bbf634d86745beda6333f616248ce481e2fc9754cc1b3a7e814f72578e",
+            "9d6fb6da2b82cc773e9e2a6da9166150d6cf3d3fa1d04d427a2aebbe3533c265",
             hashlib.sha256(prior_cpp.encode()).hexdigest())
 
         marker = re.compile(r"(?m)^// Typed IR program: (.+)$")
@@ -11664,7 +11645,7 @@ synth/subdivide:subdivide""".splitlines())
         # re-captures the scatterJitter math-slice row and the craquelure Task 15
         # defaults row from the authority.
         self.assertEqual(
-            "cfda6e755e920fca324e9004f55728fa899131a1d4af886d54c771ad33e2b821",
+            "e1be742b0037801a64deafebd5fe36ab436e388934497e4d6236c449a68a1ead",
             hashlib.sha256((REPOSITORY / "tests/test_typed_slice.cpp").read_bytes()
                            ).hexdigest())
 
@@ -16238,7 +16219,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
         oracle_bytes = pathlib.Path(
             REPOSITORY / "tests/oracles/task-28-oracles.json").read_bytes()
         self.assertEqual(
-            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
+            "ec6800b0aa2b17fec4125c9b68fa9c1cf7626c15bacf4e31b27df9382218a423",
             hashlib.sha256(oracle_bytes).hexdigest())
         oracle = json.loads(oracle_bytes)
         cpp = (REPOSITORY / "tests/test_generated_kernels.cpp").read_text()
@@ -16359,7 +16340,7 @@ class Task28RotateMat2ReturnTests(unittest.TestCase):
                 continue
             self.assertNotEqual(parsed, changed, f"executable token {ordinal}: {old}")
         self.assertEqual(
-            "8c2e74e4d840ae3d06ff6ae09e01af04a78a3c305cd7c8ae64750d2bbe082c96",
+            "ec6800b0aa2b17fec4125c9b68fa9c1cf7626c15bacf4e31b27df9382218a423",
             hashlib.sha256(oracle_bytes).hexdigest())
 
 
@@ -16997,8 +16978,9 @@ class Task29FocusBlurBorrowedSamplerTests(unittest.TestCase):
         focus = corpus_census.ordinal(FOCUS_BLUR_KEY)
         self.assertEqual(focus, typed.index(FOCUS_BLUR_KEY))
         self.assertEqual(("mixer/channelCombine:channelCombine",
+                          "mixer/coalesce:coalesce", "mixer/composite:composite",
                           "mixer/distortion:distortion", FOCUS_BLUR_KEY),
-                         typed[focus - 2:focus + 1])
+                         typed[focus - 4:focus + 1])
         self.assertEqual([{
             "defines": {},
             "focus_blur_borrowed_sampler_profile": PROFILE,

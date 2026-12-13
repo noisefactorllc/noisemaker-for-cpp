@@ -1201,6 +1201,30 @@ def _newton_expression_nodes(program: TypedProgram):
             yield from statement(item)
 
 
+@dataclass(frozen=True)
+class NewtonLowering:
+    """Exact symbols and expression sites shared by validation and emission."""
+
+    member_id: int
+    root_id: int
+    root_span: tuple[int, ...]
+    index_ids: frozenset[int]
+    index_spans: tuple[tuple[int, ...], ...]
+    logs: tuple[tuple[int, int, int, int, str], ...]
+    center_spans: tuple[tuple[int, ...], ...]
+    center_ids: tuple[tuple[int, int], ...]
+
+
+NEWTON_LOWERING = NewtonLowering(
+    member_id=103, root_id=110, root_span=(212, 10, 212, 18),
+    index_ids=frozenset({111, 141}),
+    index_spans=((216, 9, 216, 17), (280, 29, 280, 37), (281, 29, 281, 37)),
+    logs=((298, 29, 298, 69, "log2"), (298, 34, 298, 51, "log"),
+          (298, 54, 298, 68, "log")),
+    center_spans=((184, 29, 184, 55), (185, 29, 185, 55)),
+    center_ids=((11, 12), (13, 14)))
+
+
 def _authenticate_newton_lowering(program: TypedProgram):
     """Resolve the non-profiled Newton lowering sites by exact identity.
 
@@ -1221,32 +1245,27 @@ def _authenticate_newton_lowering(program: TypedProgram):
     if len(roots) != 1:
         raise _error(program, program, "Newton roots declaration identity mismatch")
     root = roots[0]
-    if (_newton_span(root) != (212, 10, 212, 18)
+    if (_newton_span(root) != NEWTON_LOWERING.root_span
             or root.type.display() != "vec2[8]"
             or root.children
-            or root.symbol.id != 110):
+            or root.symbol.id != NEWTON_LOWERING.root_id):
         raise _error(program, root, "Newton roots declaration contract mismatch")
     indexes = tuple(item for item in nodes if item.kind == "index"
                     and item.children
                     and item.children[0].kind == "id"
                     and item.children[0].symbol_id == root.symbol.id)
-    expected_indexes = ((216, 9, 216, 17), (280, 29, 280, 37),
-                        (281, 29, 281, 37))
-    if (tuple(_newton_span(item) for item in indexes) != expected_indexes
+    if (tuple(_newton_span(item) for item in indexes) != NEWTON_LOWERING.index_spans
             or any(len(item.children) != 2
                    or item.children[1].kind != "id"
-                   or item.children[1].symbol_id not in {111, 141}
+                   or item.children[1].symbol_id not in NEWTON_LOWERING.index_ids
                    for item in indexes)):
         raise _error(program, root, "Newton roots index contract mismatch")
     logs = tuple(item for item in nodes if item.kind == "builtin"
                  and item.callee in {"log", "log2"})
-    expected_logs = ((298, 29, 298, 69, "log2"),
-                     (298, 34, 298, 51, "log"),
-                     (298, 54, 298, 68, "log"))
     if (tuple((*_newton_span(item), item.callee) for item in logs)
-            != expected_logs):
+            != NEWTON_LOWERING.logs):
         raise _error(program, program, "Newton log builtin contract mismatch")
-    center_spans = ((184, 29, 184, 55), (185, 29, 185, 55))
+    center_spans = NEWTON_LOWERING.center_spans
     centers = tuple(item for item in nodes
                     if _newton_span(item) in center_spans)
     if (tuple(_newton_span(item) for item in centers) != center_spans
@@ -1257,7 +1276,7 @@ def _authenticate_newton_lowering(program: TypedProgram):
                           for child in item.children)
                    for item in centers)
             or tuple(tuple(child.symbol_id for child in item.children)
-                     for item in centers) != ((11, 12), (13, 14))):
+                     for item in centers) != NEWTON_LOWERING.center_ids):
         raise _error(program, program, "Newton center constructor contract mismatch")
     return root, indexes, logs, centers
 
@@ -8965,7 +8984,7 @@ class _Emitter:
                     or len(value.children) != 1
                     or value.member not in {"center", "deg", "maxZoom"}
                     or value.children[0].kind != "id"
-                    or value.children[0].symbol_id != 103):
+                    or value.children[0].symbol_id != NEWTON_LOWERING.member_id):
                 raise _error(self.program, value,
                              "unauthenticated Newton struct member")
             if any(value is item for item in self.emitted_newton_members):
@@ -9061,9 +9080,9 @@ class _Emitter:
             if any(value is item for item in self.authorized_newton_root_indexes):
                 if (len(value.children) != 2
                         or value.children[0].kind != "id"
-                        or value.children[0].symbol_id != 110
+                        or value.children[0].symbol_id != NEWTON_LOWERING.root_id
                         or value.children[1].kind != "id"
-                        or value.children[1].symbol_id not in {111, 141}):
+                        or value.children[1].symbol_id not in NEWTON_LOWERING.index_ids):
                     raise _error(self.program, value,
                                  "malformed authenticated Newton roots index")
                 self.emitted_newton_root_indexes.append(value)
@@ -11953,7 +11972,7 @@ class _Emitter:
                         continue
                     if declaration is self.authorized_newton_roots_declaration:
                         if (declaration.type.display() != "vec2[8]"
-                                or declaration.symbol.id != 110
+                                or declaration.symbol.id != NEWTON_LOWERING.root_id
                                 or declaration.children):
                             raise _error(
                                 self.program, declaration,

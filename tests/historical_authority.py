@@ -17,7 +17,7 @@ from tools.glslcpp.frontend import (
     dynamic_define_hoist, fixed_array_in_parameter_proof, gabor_effective_depth_profile,
     lens_distortion_comparer_profile, runtime_loop_bound_profile,
     linear_srgb_lane_index_profile, mutable_global_array_profile, noise_frontend_profile,
-    out_inout_admission_profile, typed_ir)
+    out_inout_admission_profile, struct_declaration_profile, typed_ir)
 
 
 # Original source bytes from noisemaker-for-cpp a15c4b6816a3cb4a1811a03429e4fbf84530c722.
@@ -207,6 +207,39 @@ _NOISE_CONSTANTS = {
 }
 
 
+def _enter_legacy_newton(stack: contextlib.ExitStack) -> None:
+    """Select the original Newton declarations, call sites and lowering sites."""
+    path = pathlib.Path(__file__).parent / "fixtures/historical/legacy_newton.py"
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != (
+            "5611464e6cf034322fd83b935316b8fa4981662a76b8344612186ad3fa826d57"):
+        raise AssertionError("historical Newton profile drift")
+    namespace = {"__builtins__": {}, "admission": out_inout_admission_profile,
+                 "declaration": struct_declaration_profile}
+    exec(compile(raw, str(path), "exec"), namespace)
+    for module, record in ((out_inout_admission_profile, "NEWTON_ADMISSION"),
+                           (struct_declaration_profile, "NEWTON_DECLARATION")):
+        stack.enter_context(mock.patch.dict(
+            module._LOCKS, {module.NEWTON_KEY: namespace[record]}))
+
+    def no_pin_nodes(program):
+        if (program.key != struct_declaration_profile.NEWTON_KEY
+                or any(fn.name == "pin" for fn in program.functions)):
+            raise ValueError("historical Newton cannot carry a pin helper")
+        return ()
+
+    stack.enter_context(mock.patch.object(
+        struct_declaration_profile, "newton_pin_nodes", no_pin_nodes))
+    stack.enter_context(mock.patch.object(
+        emit_typed_cpp, "NEWTON_LOWERING", emit_typed_cpp.NewtonLowering(
+            member_id=101, root_id=108, root_span=(204, 10, 204, 18),
+            index_ids=frozenset({109, 139}),
+            index_spans=((208, 9, 208, 17), (272, 29, 272, 37), (273, 29, 273, 37)),
+            logs=((290, 29, 290, 69, "log2"), (290, 34, 290, 51, "log"),
+                  (290, 54, 290, 68, "log")),
+            center_spans=(), center_ids=())))
+
+
 def _glitch_profile():
     path = pathlib.Path(__file__).parent / "fixtures/historical/glitch_mat4_chain_profile.py"
     raw = path.read_bytes()
@@ -358,6 +391,11 @@ def historical_authority(spec: dict):
     with contextlib.ExitStack() as stack:
         # Restore the values this corpus sync re-froze before every older
         # projection below, which may override them.
+        _enter_legacy_newton(stack)
+        # The old Noise transform predates the runtime COLOR_MODE uniform.
+        stack.enter_context(mock.patch.object(
+            generate_typed_slice, "NOISE_DYNAMIC_DEFINES",
+            {"NOISE_TYPE": "int", "LOOP_OFFSET": "int"}))
         _enter_pre_6f98d26a_constants(stack)
         # Keep the historical slider steps and float bounds in this context.
         metadata = corpus_census.historical_document("metadata.json")["effects"]

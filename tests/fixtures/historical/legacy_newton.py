@@ -1,0 +1,296 @@
+"""Frozen Newton identities from dc97969ae23f3100ecd0e19927f249787e541007.
+
+Both Newton profiles authenticate the same original program. They differ
+in the records consumed by their respective verifiers.
+"""
+
+_NEWTON = {
+    "raw_bytes": 10325,
+    "raw_sha256": ("603090e299ccb08fd4db4bf54a2aa6668ed81be9"
+                   "71a84a8b679c7f560e5c27ac"),
+    "normalized_bytes": 7747,
+    "normalized_sha256": ("c021c2f8c0e8df9b0fe92b97d24d532a5d3ccf"
+                          "e44c0e8a75bba4a11cabcc5af8"),
+    "functions_sha256": ("c81810c4b619c47bfbcb12cee741a8996f2827"
+                         "1dee6ff7185af445ac921770e0"),
+    "whole_sha256": ("c5bbd5f6e8d86e104ec2f19276c238d7455ca92c1"
+                     "2447a83665ae1c3aec91932"),
+    "interface_sha256": ("8b3eca5d9b6ab9805718d5de7073457480b765"
+                         "ca82c3acb09923fcead024f935"),
+    "defines": (),
+    "declaration_count": 26,
+    "declaration_inventory": (
+        (2, "resolution", "vec2", "uniform", False, False, "4:1-4:25"),
+        (3, "tileOffset", "vec2", "uniform", False, False, "5:1-5:25"),
+        (4, "fullResolution", "vec2", "uniform", False, False, "6:1-6:29"),
+        (5, "time", "float", "uniform", False, False, "7:1-7:20"),
+        (6, "degree", "float", "uniform", False, False, "8:1-8:22"),
+        (7, "relaxation", "float", "uniform", False, False, "9:1-9:26"),
+        (8, "iterations", "float", "uniform", False, False, "10:1-10:26"),
+        (9, "tolerance", "float", "uniform", False, False, "11:1-11:25"),
+        (10, "poi", "float", "uniform", False, False, "12:1-12:19"),
+        (11, "centerHiX", "float", "uniform", False, False, "13:1-13:25"),
+        (12, "centerHiY", "float", "uniform", False, False, "14:1-14:25"),
+        (13, "centerLoX", "float", "uniform", False, False, "15:1-15:25"),
+        (14, "centerLoY", "float", "uniform", False, False, "16:1-16:25"),
+        (15, "zoomSpeed", "float", "uniform", False, False, "17:1-17:25"),
+        (16, "zoomDepth", "float", "uniform", False, False, "18:1-18:25"),
+        (17, "degreeSpeed", "float", "uniform", False, False, "19:1-19:27"),
+        (18, "degreeRange", "float", "uniform", False, False, "20:1-20:27"),
+        (19, "relaxSpeed", "float", "uniform", False, False, "21:1-21:26"),
+        (20, "relaxRange", "float", "uniform", False, False, "22:1-22:26"),
+        (21, "rotation", "float", "uniform", False, False, "23:1-23:24"),
+        (22, "outputMode", "float", "uniform", False, False, "24:1-24:26"),
+        (23, "invert", "float", "uniform", False, False, "25:1-25:22"),
+        (24, "fragColor", "vec4", "output", True, False, "27:1-27:16"),
+        (25, "PI", "float", "const", False, True, "29:1-29:32"),
+        (26, "TAU", "float", "const", False, True, "30:1-30:33"),
+        (27, "PHI", "float", "const", False, True, "31:1-31:32"),
+    ),
+    "function_count": 13,
+    "function_inventory": (
+        (61, "df64_add", "vec2",
+         ((34, "a", "vec2", "in"), (35, "b", "vec2", "in")),
+         "64:1-68:2"),
+        (62, "df64_cmul", "void",
+         ((44, "ar", "vec2", "in"), (45, "ai", "vec2", "in"),
+          (46, "br", "vec2", "in"), (47, "bi", "vec2", "in"),
+          (48, "rr", "vec2", "out"), (49, "ri", "vec2", "out")),
+         "98:1-101:2"),
+        (63, "df64_from", "vec2", ((42, "a", "float", "in"),),
+         "86:1-88:2"),
+        (64, "df64_mul", "vec2",
+         ((38, "a", "vec2", "in"), (39, "b", "vec2", "in")),
+         "74:1-78:2"),
+        (65, "df64_mul_f", "vec2",
+         ((40, "a", "vec2", "in"), (41, "b", "float", "in")),
+         "80:1-84:2"),
+        (66, "df64_quick_two_sum", "vec2",
+         ((28, "a", "float", "in"), (29, "b", "float", "in")),
+         "39:1-43:2"),
+        (67, "df64_sub", "vec2",
+         ((36, "a", "vec2", "in"), (37, "b", "vec2", "in")),
+         "70:1-72:2"),
+        (68, "df64_to_float", "float", ((43, "a", "vec2", "in"),),
+         "90:1-92:2"),
+        (69, "df64_two_prod", "vec2",
+         ((32, "a", "float", "in"), (33, "b", "float", "in")),
+         "52:1-62:2"),
+        (70, "df64_two_sum", "vec2",
+         ((30, "a", "float", "in"), (31, "b", "float", "in")),
+         "45:1-50:2"),
+        (71, "getPOI", "POIData", ((60, "idx", "int", "in"),),
+         "131:1-142:2"),
+        (72, "main", "void", (), "148:1-314:2"),
+        (73, "transformCoords_df64", "void",
+         ((50, "fragCoord", "vec2", "in"), (51, "cX_df", "vec2", "in"),
+          (52, "cY_df", "vec2", "in"), (53, "z_zoom", "float", "in"),
+          (54, "rot", "float", "in"), (55, "re_df", "vec2", "out"),
+          (56, "im_df", "vec2", "out")),
+         "107:1-119:2"),
+    ),
+    "resources": (
+        ("resolution", "tileOffset", "fullResolution", "time", "degree",
+         "relaxation", "iterations", "tolerance", "poi", "centerHiX",
+         "centerHiY", "centerLoX", "centerLoY", "zoomSpeed", "zoomDepth",
+         "degreeSpeed", "degreeRange", "relaxSpeed", "relaxRange",
+         "rotation", "outputMode", "invert"),
+        (), ("fragColor",), False, False),
+    "call_edge_count": 22,
+    "call_graph_sha256": ("86f43677708455b85aae302ce62d5e7b1b4b61378"
+                          "8e7d06a354fe2ee80594381"),
+    "reachable": (61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73),
+    "unreachable": (),
+    "counted_loop_proof": (4, 0, 2, 4000, 8008, True),
+    "total_nodes": 804,
+    "total_assigns": 34,
+}
+
+_OUT_PARAMETERS = (
+    admission.OutParameterRecord(62, "df64_cmul", "98:1-101:2",
+                       48, "rr", "vec2", "out", 4,
+                       "98:52-98:63",
+                       "2eb649a97a3ce8dc01fa6d53d008096534e7a95baa9ffe71a6c5117f7ebe94f6"),
+    admission.OutParameterRecord(62, "df64_cmul", "98:1-101:2",
+                       49, "ri", "vec2", "out", 5,
+                       "98:65-98:76",
+                       "f65105af7c0c2ff6fe40d266bf0ddaead3171a3a2a6cd8de30f895b9d56b8634"),
+    admission.OutParameterRecord(73, "transformCoords_df64", "107:1-119:2",
+                       55, "re_df", "vec2", "out", 5,
+                       "108:38-108:52",
+                       "6dba9d714bc3c3561fe5b5c350ef7159b64de4e70e820f285b08935ccc460e89"),
+    admission.OutParameterRecord(73, "transformCoords_df64", "107:1-119:2",
+                       56, "im_df", "vec2", "out", 6,
+                       "108:54-108:68",
+                       "4984a38a81750b607634f6815c5fdf90ca2642766f4c013f64069d9e6c747186"),
+)
+
+_OUT_STORES = (
+    admission.OutStoreRecord(48, "99:5-99:7",
+                   "65b07a50ad0883e5a2a8ebce786fbbe140770ecf77b2edb179b89158b01a868c",
+                   "99:5-99:54",
+                   "ad032a7144eac5581f7eae8f97f8ead5a9d49bb56f0fa35a77621ed2cf2ed8ef",
+                   "=", 0, "expr", "99:5-99:55"),
+    admission.OutStoreRecord(49, "100:5-100:7",
+                   "e7abc259bc24d2872c0858fe2e362443ab258c63aa20177683def444c4a321c9",
+                   "100:5-100:54",
+                   "4fc889461880c04b6584b73d581ef6225ca682670e0fd084ec0bfb2531aecdba",
+                   "=", 1, "expr", "100:5-100:55"),
+    admission.OutStoreRecord(55, "117:5-117:10",
+                   "d5f4eae190f5028291bf3bad1cc23dd991e691930d081ca468980760ec5b78a2",
+                   "117:5-117:38",
+                   "e2b946d73995c97fdef80372e68bbdbd959fb7aa5c2984b267062cb07cb9bf85",
+                   "=", 8, "expr", "117:5-117:39"),
+    admission.OutStoreRecord(56, "118:5-118:10",
+                   "206b26d8bf44c10e0ae0a3641fcf13eccb41c3500cc00ce97345a854a73e97ef",
+                   "118:5-118:38",
+                   "236d26b5e293e4baf3c38680091f73d24a8a7480579b95f8890f16c2113a109c",
+                   "=", 9, "expr", "118:5-118:39"),
+)
+
+_OUT_CALLS = (
+    admission.OutCallSiteRecord(
+        "main", "transformCoords_df64", 73, "197:5-198:55",
+        "0b9bdcaf64c42b39838deac3163c845907f6dd0b0e3efa9f5b53b2d31fe5cb2a",
+        7, (5, 6),
+        ((104, "re_df", "local", "vec2", "198:42-198:47"),
+         (105, "im_df", "local", "vec2", "198:49-198:54")),
+        "expr", "197:5-198:56",
+        "792505d1f2d9dec94e2a3c14fbaa09ecd8f2ada41e560ff1aa678c7dc6e57a6e",
+        "void", 15),
+    admission.OutCallSiteRecord(
+        "main", "df64_cmul", 62, "230:13-230:54",
+        "4fd77ca7ef31b7347ee540f3e022e357c46e6934d94110aba30e67d5a5f27140",
+        6, (4, 5),
+        ((121, "tr", "local", "vec2", "230:47-230:49"),
+         (122, "ti", "local", "vec2", "230:51-230:53")),
+        "expr", "230:13-230:55",
+        "5ff3b4343c1055667e0a7ebfd1556fbf968777eba15590ba1eb0b1af0a7bf7fe",
+        "void", 26),
+    admission.OutCallSiteRecord(
+        "main", "df64_cmul", 62, "237:9-237:52",
+        "6688cba4637b605c3be7bee80218208eb0d271c6d5ab617a6202588ec3aa2fa6",
+        6, (4, 5),
+        ((123, "znr", "local", "vec2", "237:43-237:46"),
+         (124, "zni", "local", "vec2", "237:48-237:51")),
+        "expr", "237:9-237:53",
+        "0d2f0ddc43cd75510e3931f5f835773717fe0b5284df1d259345133828eab358",
+        "void", 26),
+)
+
+NEWTON_ADMISSION = {
+    "profile": admission.NEWTON_PROFILE,
+    "source_path": admission.NEWTON_SOURCE_PATH,
+    **_NEWTON,
+    "out_parameters": _OUT_PARAMETERS,
+    "out_stores": _OUT_STORES,
+    "out_calls": _OUT_CALLS,
+    "direction_contract": admission._DIRECTION_CONTRACT,
+}
+
+_STRUCT_FIELDS = (
+    declaration.StructFieldRecord(57, "center", "vec4", "126:5-126:16",
+                      "1613b941fbb51802fee43f697d0191907b3673ede400671eb4827394c31f2a66"),
+    declaration.StructFieldRecord(58, "deg", "float", "127:5-127:14",
+                      "15377f7f892138e1a4e7179f380baad45a5f22d527deedee8a6f7b6db8272796"),
+    declaration.StructFieldRecord(59, "maxZoom", "float", "128:5-128:18",
+                      "692dec66dff69d1c568635959ee2008f33d402ace09988e656e00b4d11d56692"),
+)
+
+_CONSTRUCTORS = (
+    declaration.ConstructorRecord(
+        "135:26-135:69",
+        "7c8ea921f1ac02dbe74355da06a5ee6d40eb3c9beb18a4abcf93bab35b9ec71a",
+        0, ("vec4", "float", "float"), (4, 1, 1),
+        ((0.0, 0.0, 0.0, 0.0), 3.0, 7.0)),
+    declaration.ConstructorRecord(
+        "136:26-136:92",
+        "b9316ad04e53a885c2501818c3fed58f39250b05eb9e5d68270af4a70fee5316",
+        1, ("vec4", "float", "float"), (4, 1, 1),
+        ((0.25, 0.4330126941204071, 0.0, 7.7718e-09), 3.0, 14.0)),
+    declaration.ConstructorRecord(
+        "137:26-137:69",
+        "3cf013d6d1a1baad3b5f5da6b96a52cc5e0a7e60815218d0882f779ee98ed197",
+        2, ("vec4", "float", "float"), (4, 1, 1),
+        ((0.0, 0.0, 0.0, 0.0), 5.0, 7.0)),
+    declaration.ConstructorRecord(
+        "138:26-138:113",
+        "d9cd14afcf23020a4508c8935de5f3cda25e4b8990f4653cc1a72860c7028994",
+        3, ("vec4", "float", "float"), (4, 1, 1),
+        ((0.6545084714889526, 0.4755282700061798, 2.5699e-08, -1.1859e-08),
+         5.0, 14.0)),
+    declaration.ConstructorRecord(
+        "139:26-139:69",
+        "810006f3ceb2dde192f36e5a8f031c5611143b5da6a39582e42b4120a863308f",
+        4, ("vec4", "float", "float"), (4, 1, 1),
+        ((0.0, 0.0, 0.0, 0.0), 6.0, 7.0)),
+    declaration.ConstructorRecord(
+        "140:26-140:69",
+        "cc10dca8dfee54e25a30d2a4faabaf9040ce394643cc6dd8a57f1aa848f012be",
+        5, ("vec4", "float", "float"), (4, 1, 1),
+        ((0.0, 0.0, 0.0, 0.0), 8.0, 7.0)),
+    declaration.ConstructorRecord(
+        "141:12-141:40",
+        "f88828533aba894bca50da580f91fc4f06f11124a315d66c06b1acf9b4ba97da",
+        6, ("vec4", "float", "float"), (1, 1, 1),
+        ((0.0,), 3.0, 7.0)),
+)
+
+_MEMBERS = (
+    declaration.MemberSiteRecord(
+        "center", 101, "POIData", "vec4", "swizzled",
+        "176:15-176:23", "a9b16d3959cd35562800cd1fe4c5aa1595a19f2f6aacb6993ad3d8763c21c64b",
+        "xy", "176:15-176:26",
+        "94711a009ac5a2dedefa3bdb85b78cb47bf04b65924f40f2994913cce4bb5c6a",
+        "vec2", "swizzle"),
+    declaration.MemberSiteRecord(
+        "center", 101, "POIData", "vec4", "swizzled",
+        "177:15-177:23", "2267e0e27006c623c1993d3511ad6ef529c4b9031f3bf430243da6ecdcd1133f",
+        "zw", "177:15-177:26",
+        "3ca3221677043241c886526fac90a92f035e4f6ad0876d3f61bd470c82fb236c",
+        "vec2", "swizzle"),
+    declaration.MemberSiteRecord(
+        "deg", 101, "POIData", "float", "scalar-read",
+        "178:21-178:26", "01b82f1276a05c2783bc3aa93737a99faddd9fbae324a4d039d4aee0b86978df",
+        None, None, None, None, "assign"),
+    declaration.MemberSiteRecord(
+        "maxZoom", 101, "POIData", "float", "scalar-read",
+        "179:39-179:48", "7b194d58c3b76185b8ca4ef05115c3ece8f404b23657d7e166b101104780926d",
+        None, None, None, None, "builtin"),
+)
+
+NEWTON_DECLARATION = {
+    "profile": declaration.NEWTON_PROFILE,
+    "source_path": declaration.NEWTON_SOURCE_PATH,
+    **_NEWTON,
+    "struct": declaration.StructDeclarationRecord(
+        1, "POIData", "POIData", "struct", "125:1-129:3",
+        "7d06be8f15f590c49ace8b0ce212b3a2a60c7c374cfc77d543a9ea352693523b",
+        _STRUCT_FIELDS),
+    "constructors": _CONSTRUCTORS,
+    "getpoi": declaration.StructReturnFunctionRecord(
+        71, "getPOI", "POIData", ((60, "idx", "int", "in"),),
+        "131:1-142:2",
+        "2e2af8b794794aefd3e993bbe6687094ae5a9dbdee98aee3aec066232aefbcd6",
+        (("if", "135:5-135:70"),
+         ("if", "136:5-136:93"),
+         ("if", "137:5-137:70"),
+         ("if", "138:5-138:114"),
+         ("if", "139:5-139:70"),
+         ("if", "140:5-140:70"),
+         ("return", "141:5-141:41"))),
+    "struct_local": declaration.StructLocalRecord(
+        101, "p", "POIData",
+        "175:17-175:35",
+        "0751a948f2fc6ffa361445252ff8ec45196a938e0aabf3a0e186503968fe60ed",
+        "decl", "175:9-175:36",
+        "2c297191f4aebcc18e455ee9ccd5262122f503c99969b30d56f029a77e80101a",
+        3, "block", "174:21-180:6",
+        "call", "getPOI", 71, "175:21-175:35",
+        "548fb6c75f3b9321b5702ede805086df007a50c39f1436634cd36c8304a57cc4",
+        "175:17-175:35",
+        "098f78b22f7ab78cb221b0f90f737dbd03b6d90af84db611fd4fcfca709fbc58"),
+    "members": _MEMBERS,
+    "materialization": declaration._MATERIALIZATION,
+    "main": (72, "main", "148:1-314:2"),
+}

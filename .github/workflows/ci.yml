@@ -507,9 +507,19 @@ jobs:
       - name: Prepare authenticated typed regeneration cache
         run: python -c 'from tools.glslcpp import generate_typed_slice; generate_typed_slice.generate_outputs()'
 
+      # A cold Release build can outlast a discovery child. The package
+      # test reconfigures and rebuilds this tree with a fresh install prefix.
+      - name: Prepare the Release package build for full discovery
+        run: |
+          package_build="$RUNNER_TEMP/noisemaker-package-build"
+          cmake -S "$GITHUB_WORKSPACE" -B "$package_build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$package_build" --target noisemaker-cpu --parallel 2
+
       # A whole partition of this suite cannot finish within one child's
       # 300-second bound, so each partition starts as groups that can.
       - name: Run full discovery
+        env:
+          NOISEMAKER_CMAKE_PACKAGE_BUILD: ${{ runner.temp }}/noisemaker-package-build
         run: python tools/run_partitioned_checks.py python --groups 8 --python-suite portable
 
       - name: Run parametrized and fixture-based oracle cases

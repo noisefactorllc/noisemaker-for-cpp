@@ -138,7 +138,7 @@ _SCATTER_CONTRACTS: dict[str, dict[str, Any]] = {
                      "brightnessDistance", "aperture", "focalDistance"],
         "source_sha256": "c6981a708d7d9771eacd8e945c4d18b9f811795a4203fb91618b105719221ff1",
         "pass_count": 8,
-        "pass_sha256": "5bd620d5ba27145a7890f8b93f36d3e1f62e29cf36726c57aa0a2901e17cd1c3",
+        "pass_sha256": "3c41a5f7d91b37a5b89b424355c03b51405f7a56b52d509710a34dc0b2c7e211",
     },
 }
 for _key, _contract in _SCATTER_CONTRACTS.items():

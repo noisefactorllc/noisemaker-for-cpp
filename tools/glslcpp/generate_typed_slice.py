@@ -4495,7 +4495,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
         if (typed.key == STRUCT_DECLARATION_NEWTON_KEY
                 and (len(candidates) != 1
                 or candidates[0].type.display() != "vec2[8]"
-                or candidates[0].symbol.id != 110)):
+                or candidates[0].symbol.id != _emit_typed_cpp.NEWTON_LOWERING.root_id)):
             raise GeneratorError(
                 f"{typed.key}: Newton roots declaration identity mismatch")
         if typed.key == STRUCT_DECLARATION_NEWTON_KEY:
@@ -4512,7 +4512,7 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
         authorized_newton_root_indexes = tuple(
             value for value in nodes if value.kind == "index"
             and value.children and value.children[0].kind == "id"
-            and value.children[0].symbol_id == 110)
+            and value.children[0].symbol_id == _emit_typed_cpp.NEWTON_LOWERING.root_id)
         authorized_newton_logs = tuple(
             value for value in nodes
             if value.kind == "builtin" and value.callee in {"log", "log2"})
@@ -4520,14 +4520,11 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
                 and (tuple((item.span.start_line, item.span.start_column,
                    item.span.end_line, item.span.end_column)
                   for item in authorized_newton_root_indexes)
-                != ((216, 9, 216, 17), (280, 29, 280, 37),
-                    (281, 29, 281, 37))
+                != _emit_typed_cpp.NEWTON_LOWERING.index_spans
                 or tuple((item.span.start_line, item.span.start_column,
                           item.span.end_line, item.span.end_column,
                           item.callee) for item in authorized_newton_logs)
-                != ((298, 29, 298, 69, "log2"),
-                    (298, 34, 298, 51, "log"),
-                    (298, 54, 298, 68, "log")))):
+                != _emit_typed_cpp.NEWTON_LOWERING.logs)):
             raise GeneratorError(
                 f"{typed.key}: Newton lowering identity mismatch")
     elif typed.key in STRUCT_DECLARATION_KEYS and typed.key != JULIA_KEY:

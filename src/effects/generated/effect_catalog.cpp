@@ -37211,9 +37211,9 @@ const EffectCatalog& effect_catalog() {
     c.provenance.upstream_tree = "2251abad49817e87828abedb424f6106333b1acc";
     c.provenance.upstream_package_sha256 = "ba8dfb0a24172f5e93d970e8f277b5c7d0f93ef61e7b032a686d72f37d028cd5";
     c.provenance.upstream_package_lock_sha256 = "9fef66fe26b1aa35c02a024d095c06ffaf76090c29d77b7524bf920737e57274";
-    c.provenance.generated_payload_sha256 = "1af56571a7bdda32f45148262b30c89aa8a371700255630a1069817cd720e5e6";
+    c.provenance.generated_payload_sha256 = "3a63bfda9f267f410aa394a47ef7c86f67826dcc816568c800fcb7125d8b1d25";
     c.provenance.normalized_record_stream_sha256 = "482c4e60dcb8692df5f9e46fa3ad0d5a1b778f5565a47358e19592411fbed6e0";
-    c.provenance.compatibility_sha256 = "60e38438519faeb3c9769b81d7f305a52ea98f0c522f2b51233a639129e5a56d";
+    c.provenance.compatibility_sha256 = "3ba095b4cb57a3bbd7be117aebe552c8b2445c47e5984986f5c63c40633904a4";
     c.provenance.first_effect_id = "classicNoisedeck/bitEffects";
     c.provenance.last_effect_id = "synth3d/shape3d";
     c.provenance.counts.definitions = 203;

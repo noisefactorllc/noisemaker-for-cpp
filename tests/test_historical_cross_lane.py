@@ -18,7 +18,8 @@ from tests import corpus_census
 from tests.historical_authority import historical_authority
 from tools.glslcpp.frontend import (
     moodscape_frontend_profile, noise_frontend_profile, parse_program,
-    texture_frontend_profile)
+    out_inout_admission_profile,
+    struct_declaration_profile, texture_frontend_profile)
 from tools.glslcpp.frontend.semantic import analyze_program
 from tests.gate import full_run_only
 
@@ -197,6 +198,9 @@ class HistoricalCrossLaneTests(unittest.TestCase):
     def test_historical_authority_restores_live_context_after_exception(self) -> None:
         revision = check_corpus.REVISION
         root = check_corpus._corpus_root(ROOT)
+        lowering = emit_typed_cpp.NEWTON_LOWERING
+        pin_nodes = struct_declaration_profile.newton_pin_nodes
+        noise_defines = generate_typed_slice.NOISE_DYNAMIC_DEFINES
         noise_hash = noise_frontend_profile.RAW_SHA256
         authenticate = generate_typed_slice.authenticate_glitch_mat4_chain
         with self.assertRaisesRegex(RuntimeError, 'sentinel failure'):
@@ -204,7 +208,14 @@ class HistoricalCrossLaneTests(unittest.TestCase):
                 self.assertEqual(corpus_census.HISTORICAL_CORPUS, check_corpus._corpus_root(ROOT))
                 self.assertNotEqual(noise_hash, noise_frontend_profile.RAW_SHA256)
                 self.assertIsNot(authenticate, generate_typed_slice.authenticate_glitch_mat4_chain)
+                self.assertNotEqual(lowering, emit_typed_cpp.NEWTON_LOWERING)
+                self.assertIsNot(pin_nodes, struct_declaration_profile.newton_pin_nodes)
+                self.assertEqual({"NOISE_TYPE": "int", "LOOP_OFFSET": "int"},
+                                 generate_typed_slice.NOISE_DYNAMIC_DEFINES)
                 raise RuntimeError('sentinel failure')
+        self.assertIs(lowering, emit_typed_cpp.NEWTON_LOWERING)
+        self.assertIs(pin_nodes, struct_declaration_profile.newton_pin_nodes)
+        self.assertIs(noise_defines, generate_typed_slice.NOISE_DYNAMIC_DEFINES)
         self.assertEqual(revision, check_corpus.REVISION)
         self.assertEqual(root, check_corpus._corpus_root(ROOT))
         self.assertEqual(noise_hash, noise_frontend_profile.RAW_SHA256)
@@ -219,7 +230,13 @@ class HistoricalCrossLaneTests(unittest.TestCase):
                     ('classicNoisedeck/glitch:glitch', 'glitch-mat4-chain-v1',
                      generate_typed_slice.authenticate_glitch_mat4_chain),
                     (noise_frontend_profile.KEY, noise_frontend_profile.PROFILE,
-                     noise_frontend_profile.authenticate_noise_frontend)):
+                     noise_frontend_profile.authenticate_noise_frontend),
+                    (out_inout_admission_profile.NEWTON_KEY,
+                     out_inout_admission_profile.NEWTON_PROFILE,
+                     out_inout_admission_profile.authenticate_out_inout_admission),
+                    (struct_declaration_profile.NEWTON_KEY,
+                     struct_declaration_profile.NEWTON_PROFILE,
+                     struct_declaration_profile.authenticate_struct_declaration)):
                 effect, filename = key.split(':')
                 raw = (check_corpus._corpus_root(ROOT) / 'sources' / effect / (filename + '.glsl')).read_text()
                 program = analyze_program(parse_program(
@@ -352,14 +369,17 @@ class HistoricalCrossLaneTests(unittest.TestCase):
     def test_historical_documents_and_verifier_reject_byte_drift(self) -> None:
         original = pathlib.Path.read_bytes
 
-        def changed(path):
-            raw = original(path)
-            return raw + b'\n' if path.name == 'glitch_mat4_chain_profile.py' else raw
+        for filename, error in (('glitch_mat4_chain_profile.py', 'verifier source drift'),
+                                ('legacy_newton.py', 'Newton profile drift')):
+            def changed(path):
+                raw = original(path)
+                return raw + b'\n' if path.name == filename else raw
 
-        with mock.patch.object(pathlib.Path, 'read_bytes', changed):
-            with self.assertRaisesRegex(AssertionError, 'verifier source drift'):
-                with historical_authority(self._spec()):
-                    pass
+            with self.subTest(filename=filename), mock.patch.object(
+                    pathlib.Path, 'read_bytes', changed):
+                with self.assertRaisesRegex(AssertionError, error):
+                    with historical_authority(self._spec()):
+                        pass
         with mock.patch.object(pathlib.Path, 'read_bytes', return_value=b'{}'):
             with self.assertRaisesRegex(AssertionError, 'authority document drift'):
                 corpus_census.historical_document('manifest.json')
