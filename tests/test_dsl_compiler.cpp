@@ -232,9 +232,6 @@ TEST(dsl_compiler_binds_let_variables_named_like_object_prototype_properties) {
 }
 
 TEST(dsl_compiler_keeps_an_effect_callable_when_a_value_let_shares_its_name) {
-  // Upstream resolveCall leaves a call unchanged when the name's symbol holds a
-  // value: the binding is substituted only in value positions, and a partial
-  // merges and an alias renames as before.
   {
     const auto plan = catalog_plan(
         "search synth, filter\nlet noise = 5\nnoise(scaleX: noise).write(o0)\nrender(o0)");
