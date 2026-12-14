@@ -583,5 +583,25 @@
       "requireExecutable": false
     },
     "sourceSha256": "a4ba8b15ba9eee1574cb81bc87fd090c4166619d4cccf4da5f3f3d8e67a62f44"
-  }
+  },
+{
+  "name": "catalog-let-shadow-effect-callable",
+  "registryMode": "catalog_records",
+  "sourceName": "catalog-let-shadow-effect-callable.dsl",
+  "source": "search synth, filter\nlet noise = 5\nnoise(scaleX: noise).write(o0)\nrender(o0)\n",
+  "options": {
+    "requireExecutable": false
+  },
+  "sourceSha256": "b92a0e4bd5b01282d8d798a1fe7c96f3b20122285e92b6e96c90ff135221f877"
+},
+{
+  "name": "catalog-let-shadow-unresolved-refused",
+  "registryMode": "catalog_records",
+  "sourceName": "catalog-let-shadow-unresolved-refused.dsl",
+  "source": "search synth\nlet nope = 5\nnope(scaleX: 1).write(o0)\nrender(o0)\n",
+  "options": {
+    "requireExecutable": false
+  },
+  "sourceSha256": "d951f109c4de06582875f0d7cc25dde9e958414b4628971684eb5b1cf1d710c8"
+}
 ]
