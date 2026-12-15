@@ -17,6 +17,7 @@
 #include "noisemaker/graph/execution_plan.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -44,17 +45,22 @@ class Json {
   double number_value = 0.0;
   std::string string_value;
   std::vector<Json> array_value;
-  std::vector<std::pair<std::string, Json>> object_value;
+  // Key and value live in parallel vectors: libstdc++ instantiates
+  // std::pair's destructor for a vector member, and Json is still incomplete
+  // here, so `std::vector<std::pair<std::string, Json>>` does not compile
+  // with clang++-19/libstdc++.
+  std::vector<std::string> object_keys;
+  std::vector<Json> object_values;
 
   [[nodiscard]] const Json& at(const std::string& key) const {
-    for (const auto& [k, v] : object_value) {
-      if (k == key) return v;
+    for (std::size_t index = 0; index < object_keys.size(); ++index) {
+      if (object_keys[index] == key) return object_values[index];
     }
     throw std::runtime_error("worm-overlay oracle JSON: missing key '" + key + "'");
   }
   [[nodiscard]] bool has(const std::string& key) const {
-    for (const auto& [k, v] : object_value) {
-      if (k == key) return true;
+    for (const auto& name : object_keys) {
+      if (name == key) return true;
     }
     return false;
   }
@@ -106,7 +112,8 @@ class JsonParser {
       skip_ws();
       pos_ += 1;  // ':'
       Json value = parse_value();
-      result.object_value.emplace_back(std::move(key), std::move(value));
+      result.object_keys.push_back(std::move(key));
+      result.object_values.push_back(std::move(value));
       skip_ws();
       char c = text_[pos_];
       pos_ += 1;

@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +23,9 @@ class CMakePackageTests(unittest.TestCase):
             install_root = run_root / "prefix"
             consumer_build_root = run_root / "consumer-build"
 
+            # gcc needs more memory than the 4 GiB cgroup allows for the
+            # generated effect-catalog translation unit; clang++-19 builds it.
+            compiler = ["-DCMAKE_CXX_COMPILER=clang++-19"] if shutil.which("clang++-19") else []
             self._run(
                 [
                     "cmake",
@@ -31,6 +35,7 @@ class CMakePackageTests(unittest.TestCase):
                     str(build_root),
                     "-DCMAKE_BUILD_TYPE=Release",
                     f"-DCMAKE_INSTALL_PREFIX={install_root}",
+                    *compiler,
                 ],
                 environment,
             )

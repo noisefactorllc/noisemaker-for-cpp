@@ -529,3 +529,62 @@ class AuditTests(unittest.TestCase):
                               / "spec.json").exists())
             # Counted as unverifiable, which is not the same as verified.
             self.assertEqual(1, regen_cache.verify_all())
+
+
+class CorpusAnalysisMemoTests(unittest.TestCase):
+    """generate_outputs validates and analyzes one corpus state once."""
+
+    def setUp(self) -> None:
+        generate_typed_slice._CORPUS_ANALYSIS.clear()
+
+    def test_a_second_generation_reads_no_corpus_file(self) -> None:
+        reads = []
+        original = generate_typed_slice.check_corpus._load_json
+
+        def counting(*arguments, **keywords):
+            reads.append(1)
+            return original(*arguments, **keywords)
+
+        with mock.patch.object(generate_typed_slice.check_corpus, "_load_json", counting):
+            first = generate_typed_slice._corpus_analysis(REPOSITORY)
+            first_reads = len(reads)
+            reads.clear()
+            second = generate_typed_slice._corpus_analysis(REPOSITORY)
+            second_reads = len(reads)
+            # A caller that mutates its copy must not change the cached report.
+            second["body_success"] = -1
+            third = generate_typed_slice._corpus_analysis(REPOSITORY)
+        self.assertGreater(first_reads, 0)
+        self.assertEqual(0, second_reads)
+        self.assertEqual(first, third)
+        self.assertNotEqual(-1, third["body_success"])
+
+    def test_a_patched_analyzer_bypasses_the_memo(self) -> None:
+        seen = []
+
+        def forged(repository=None):
+            seen.append(repository)
+            return {"body_success": 0}
+
+        with mock.patch.object(generate_typed_slice.check_semantics, "semantic_report", forged):
+            report = generate_typed_slice._corpus_analysis(REPOSITORY)
+        self.assertEqual({"body_success": 0}, report)
+        self.assertEqual([REPOSITORY], seen)
+        self.assertEqual({}, generate_typed_slice._CORPUS_ANALYSIS)
+
+    def test_a_patched_validator_bypasses_the_memo(self) -> None:
+        seen = []
+        original = generate_typed_slice.check_semantics.semantic_report
+
+        def forged(repository=None):
+            seen.append(repository)
+            return {"body_success": 0}
+
+        with mock.patch.object(generate_typed_slice.check_corpus, "validate_corpus",
+                               lambda repository=None: None), \
+                mock.patch.object(generate_typed_slice.check_semantics, "semantic_report", forged):
+            report = generate_typed_slice._corpus_analysis(REPOSITORY)
+        self.assertEqual({"body_success": 0}, report)
+        self.assertEqual([REPOSITORY], seen)
+        self.assertIs(original, generate_typed_slice.check_semantics.semantic_report)
+        self.assertEqual({}, generate_typed_slice._CORPUS_ANALYSIS)

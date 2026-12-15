@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import dataclasses
 import hashlib
 import json
@@ -10349,10 +10350,54 @@ def validate_capabilities(typed, declared: tuple[str, ...] | list[str], *,
     if missing: raise GeneratorError(f"{typed.key}: missing capabilities {', '.join(missing)}")
 
 
+_VALIDATE_CORPUS = check_corpus.validate_corpus
+_SEMANTIC_REPORT = check_semantics.semantic_report
+_CORPUS_ANALYSIS: dict[tuple[str, str, str], dict[str, Any]] = {}
+_CORPUS_ANALYSIS_LIMIT = 8
+
+
+def _trees_digest(paths: list[pathlib.Path]) -> str:
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(str(path).encode("utf-8"))
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _corpus_analysis_key(repository: pathlib.Path) -> tuple[str, str, str]:
+    """Key on the corpus bytes and the generators that read them."""
+    root = check_corpus._corpus_root(repository)
+    corpus = _trees_digest(sorted(path for path in root.rglob("*") if path.is_file()))
+    modules = (check_corpus.__file__, check_semantics.__file__, __file__)
+    generators = _trees_digest(sorted(pathlib.Path(path) for path in modules))
+    return str(repository), corpus, generators
+
+
+def _corpus_analysis(repository: pathlib.Path) -> dict[str, Any]:
+    """Validate and analyze the corpus once per unchanged input.
+
+    Every historical projection regenerates the whole slice, so the repeated
+    validate_corpus/semantic_report passes dominated generation. A patched
+    validator or analyzer bypasses the memo entirely.
+    """
+    if (check_corpus.validate_corpus is not _VALIDATE_CORPUS
+            or check_semantics.semantic_report is not _SEMANTIC_REPORT):
+        check_corpus.validate_corpus(repository)
+        return check_semantics.semantic_report(repository)
+    key = _corpus_analysis_key(repository)
+    report = _CORPUS_ANALYSIS.get(key)
+    if report is None:
+        check_corpus.validate_corpus(repository)
+        report = check_semantics.semantic_report(repository)
+        if len(_CORPUS_ANALYSIS) >= _CORPUS_ANALYSIS_LIMIT:
+            _CORPUS_ANALYSIS.clear()
+        _CORPUS_ANALYSIS[key] = report
+    return copy.deepcopy(report)
+
+
 def generate_outputs(repository: pathlib.Path = _ROOT) -> dict[str, bytes]:
     repository = repository.resolve()
-    check_corpus.validate_corpus(repository)
-    semantic = check_semantics.semantic_report(repository)
+    semantic = _corpus_analysis(repository)
     corpus_programs = check_corpus._validate_manifest(check_corpus._load_json(
         check_corpus._corpus_root(repository) / "manifest.json", "manifest"))
     if semantic["body_success"] != len(corpus_programs):

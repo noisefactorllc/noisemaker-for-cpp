@@ -2928,9 +2928,13 @@ and item["program_key"] != "filter/wobble:wobble"
         # still measures the same milestone. Derived from a measured regeneration
         # of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
+        # Re-frozen 2026-12-15 to the measured regeneration: the projected spec
+        # is unchanged, but the emitted artifact moved when 2f6a6c4 added the
+        # Metal chrome lowering, which rewrites the filter/chrome
+        # chBlurH/chBlurV lines this projection also emits.
         self.assertEqual(
-            (1025640,
-             "dcc8ca3730a0604c25762430e199050698205cb17e00f22354ac68339428ed18"),
+            (1025712,
+             "f1f6db608cf0d466ba9dedfe64b532786227fd8f084cbbf6ddfa4da68fb851b9"),
             (len(prior_cpp.encode()),
              hashlib.sha256(prior_cpp.encode()).hexdigest()))
 
@@ -11141,11 +11145,15 @@ and item["program_key"] != "filter/wobble:wobble"
         # still measures the same milestone. Derived from a measured regeneration
         # of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
+        # Re-frozen 2026-12-15 to the measured regeneration: the Metal
+        # chrome/rotate lowering added at 2f6a6c4 changed the two
+        # filter/chrome chBlurH/chBlurV lines after these pins were set, so
+        # both projections moved even though the projected spec did not.
         self.assertEqual(
-            "0e82f2eedb2201ce5d8daac75f0fdd06cb11ca934b97775d2c5e2bd621affc11",
+            "6806214bceee4e69b2d58e24603c51d5b26c3e9af13f267c4968286863ef88f9",
             hashlib.sha256(current_cpp.encode()).hexdigest())
         self.assertEqual(
-            "947dd4bbf634d86745beda6333f616248ce481e2fc9754cc1b3a7e814f72578e",
+            "9d6fb6da2b82cc773e9e2a6da9166150d6cf3d3fa1d04d427a2aebbe3533c265",
             hashlib.sha256(prior_cpp.encode()).hexdigest())
 
         marker = re.compile(r"(?m)^// Typed IR program: (.+)$")

@@ -103,9 +103,9 @@ class PartitionedCheckTests(unittest.TestCase):
                 "import pathlib,time,unittest\nclass Example(unittest.TestCase):\n"
                 "    def test_case(self):\n"
                 f"        with pathlib.Path({str(marker)!r}).open('a') as f: f.write('run\\n')\n"
-                "        time.sleep(2)\n")
+                "        time.sleep(20)\n")
             result, report = self.run_checks("python", "--start-directory", directory,
-                                             "--timeout-seconds", "0.3")
+                                             "--timeout-seconds", "10")
             attempts = marker.read_text().splitlines()
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertFalse(report["success"])
@@ -231,9 +231,9 @@ class PartitionedCheckTests(unittest.TestCase):
                     "        p.touch()\n        " + action + "\n"
                     "    def test_b(self):\n"
                     f"        p=pathlib.Path({str(hung)!r})\n"
-                    "        if not p.exists():\n            p.touch()\n            time.sleep(2)\n")
+                    "        if not p.exists():\n            p.touch()\n            time.sleep(20)\n")
                 result, report = self.run_checks("python", "--start-directory", directory,
-                                                 "--partitions", "1", "--timeout-seconds", "0.3")
+                                                 "--partitions", "1", "--timeout-seconds", "10")
                 self.assertEqual(1, result.returncode, result.stdout + result.stderr)
                 self.assertFalse(report["success"])
                 self.assertEqual(["a"], attempts.read_text().splitlines())
@@ -341,13 +341,13 @@ class PartitionedCheckTests(unittest.TestCase):
                 with p.open('a') as f: f.write('run\\n')
                 if first:
                     print('FAIL alpha: original assertion',flush=True)
-                    time.sleep(2)
+                    time.sleep(20)
                 for item in pathlib.Path(sys.argv[2]).read_text().splitlines():
                     print('PASS '+item)
             """))
             executable.chmod(0o700)
             result, report = self.run_checks("native", "--executable", str(executable),
-                                             "--partitions", "1", "--timeout-seconds", "0.3")
+                                             "--partitions", "1", "--timeout-seconds", "10")
             self.assertEqual(1, result.returncode, result.stdout + result.stderr)
             self.assertEqual(["run"], marker.read_text().splitlines())
             self.assertFalse(report["success"])
