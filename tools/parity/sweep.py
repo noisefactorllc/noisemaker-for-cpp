@@ -6,7 +6,7 @@ at 17x11, with every parameter at its declared default. That is a single
 point in a huge space and it demonstrably missed real divergences. This tool
 renders every effect in the authenticated JS CPU authority's catalog through
 BOTH the JS authority runner and the C++ driver many times each, varying
-size, render seed, time, and every declared parameter across its domain
+size, render seed, time, frame, and every declared parameter across its domain
 (numeric min/max/interior, every enum choice, both booleans, random
 vectors/colors including translucent alpha, and generated secondary sources
 for surface-typed parameters) -- plus a lower-rate set of chained
@@ -109,6 +109,7 @@ WIRE = "__WIRE_SURFACE__"
 
 SIZE_POOL: list[tuple[int, int]] = [(1, 1), (17, 11), (97, 61), (64, 64), (128, 37)]
 TIME_POOL: list[float] = [0.0, 0.25, 0.999]
+FRAME_POOL: list[int] = [0, 1, 7]
 
 ITERATION_CAP = 4
 CHAIN_RATE = 0.15
@@ -442,6 +443,7 @@ class Job:
     chain_effects: list[str] = field(default_factory=list)
     note: str = ""
     external_texture: str | None = None
+    frame: int = 0
 
 
 def sanitize(effect_id: str) -> str:
@@ -518,11 +520,12 @@ def build_single_jobs(effect: dict, n_variants: int, global_seed: int) -> list[J
         source = source_for_single(effect, overrides, aux_rng)
         size = SIZE_POOL[i % len(SIZE_POOL)]
         t = TIME_POOL[i % len(TIME_POOL)]
+        frame = FRAME_POOL[i % len(FRAME_POOL)]
         seed = stable_uint32(f"{global_seed}:{eff_id}#{i}")
         jobs.append(Job(
             case_id=f"{sanitize(eff_id)}__v{i}", effect_id=eff_id, kind="sampled",
             source=source, width=size[0], height=size[1], time=t, seed=seed,
-            external_texture=external_texture,
+            external_texture=external_texture, frame=frame,
         ))
     return jobs
 
@@ -913,7 +916,7 @@ def run_job(job_dict: dict) -> dict:
         source_sha256 = hashlib.sha256(job.source.encode("utf-8")).hexdigest()
         options = {
             "width": job.width, "height": job.height, "time": job.time,
-            "frame": 0, "seed": job.seed, "oneShot": "ready", "renderScale": 1,
+            "frame": job.frame, "seed": job.seed, "oneShot": "ready", "renderScale": 1,
         }
         record = {
             "recordKind": "admitted", "id": job.case_id, "source": job.source,
@@ -964,7 +967,8 @@ def run_job(job_dict: dict) -> dict:
         result: dict[str, Any] = {
             "case_id": job.case_id, "effect_id": job.effect_id, "kind": job.kind,
             "chain_effects": job.chain_effects, "note": job.note,
-            "width": job.width, "height": job.height, "time": job.time, "seed": job.seed,
+            "width": job.width, "height": job.height, "time": job.time,
+            "frame": job.frame, "seed": job.seed,
             "js_returncode": js_rc, "cpp_returncode": cpp_rc,
             "js_elapsed_s": round(js_elapsed, 3), "cpp_elapsed_s": round(cpp_elapsed, 3),
         }
@@ -1182,7 +1186,8 @@ def write_summary(all_rows: list[dict], out_dir: Path, meta: dict) -> None:
     for effect_id, rows in sorted(any_divergent.items()):
         first = rows[0]
         lines.append(f"### {effect_id}")
-        lines.append(f"- case `{first['case_id']}` ({first['width']}x{first['height']}, time={first['time']}, seed={first['seed']})")
+        lines.append(f"- case `{first['case_id']}` ({first['width']}x{first['height']}, time={first['time']}, "
+                     f"frame={first.get('frame', 0)}, seed={first['seed']})")
         if "diagnostics" in first:
             lines.append(f"  - {first['diagnostics']}")
         else:

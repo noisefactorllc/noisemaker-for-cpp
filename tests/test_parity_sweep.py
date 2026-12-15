@@ -400,5 +400,104 @@ class DefineEnablingContextTest(unittest.TestCase):
                 sweep.check_enabling_contexts([broken])
 
 
+class FrameRenderOptionTest(unittest.TestCase):
+    @staticmethod
+    def effect() -> dict:
+        return {"id": "synth/solid", "func": "solid", "namespace": "synth",
+                "domain": "image", "kind": "generator", "params": {
+                    "amount": {"type": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+                    "style": {"type": "int", "default": 0, "define": "STYLE",
+                              "choices": {"plain": 0, "fancy": 1}}}}
+
+    @staticmethod
+    def chain_pools(effect: dict) -> dict[str, list[dict]]:
+        return {
+            "generator": [effect],
+            "filter": [{"id": "filter/invert", "func": "invert", "namespace": "filter",
+                        "domain": "image", "kind": "filter", "params": {}}],
+            "mixer": [{"id": "mixer/blendMode", "func": "blendMode", "namespace": "mixer",
+                       "domain": "image", "kind": "mixer", "params": {}}],
+        }
+
+    def test_sampled_variants_cycle_the_frame_pool_while_defaults_chains_and_defines_stay_zero(self) -> None:
+        effect = self.effect()
+        jobs = sweep.build_single_jobs(effect, 10, 20260916)
+        defaults = [job for job in jobs if job.kind == "default"]
+        sampled = [job for job in jobs if job.kind == "sampled"]
+        self.assertEqual([job.frame for job in defaults], [0])
+        self.assertEqual([job.frame for job in sampled],
+                         [sweep.FRAME_POOL[i % len(sweep.FRAME_POOL)] for i in range(9)])
+        self.assertEqual({job.frame for job in sampled}, set(sweep.FRAME_POOL))
+        chains = sweep.build_chain_jobs(effect, self.chain_pools(effect), 10, 20260916)
+        self.assertTrue(chains)
+        self.assertEqual({job.frame for job in chains}, {0})
+        defines = sweep.build_define_jobs(effect, 20260916)
+        self.assertTrue(defines)
+        self.assertEqual({job.frame for job in defines}, {0})
+        self.assertTrue(all(job.frame == 0 for job in list(chains) + list(defines)))
+
+    def test_run_job_sends_frame_to_both_lanes_and_records_it(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            sweep._init_worker(sweep.RunConfig(
+                node="node", driver="cpp-driver", cpu_root="authority", ledger="ledger",
+                scratch_root=raw, timeout=1.0))
+            captured = {}
+
+            def run(command, timeout):
+                if command[0] == "node":
+                    record = pathlib.Path(command[command.index("--case") + 1])
+                    captured["js_frame"] = json.loads(record.read_text())["options"]["frame"]
+                else:
+                    captured["cpp_frame"] = int(command[command.index("--frame") + 1])
+                pathlib.Path(command[command.index("--rgba8-output") + 1]).write_bytes(bytes(4))
+                pathlib.Path(command[command.index("--float32-output") + 1]).write_bytes(bytes(16))
+                return 0, "{}", "", False, 0.0
+
+            job = sweep.Job("solid__frame7", "synth/solid", "sampled",
+                            "search synth\nsolid().write(o0)\nrender(o0)\n",
+                            1, 1, 0.0, 1, frame=7)
+            with patch.object(sweep, "_run_proc", run):
+                result = sweep.run_job(vars(job))
+            self.assertEqual(result["classification"], "byte_exact")
+            self.assertEqual(result["frame"], 7)
+            self.assertEqual(captured, {"js_frame": 7, "cpp_frame": 7})
+
+    def test_resume_manifest_binds_the_case_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = pathlib.Path(raw)
+            for name in ("driver", "ledger", "node"):
+                (root / name).write_text("input\n")
+            config = sweep.RunConfig(
+                node=str(root / "node"), driver=str(root / "driver"), cpu_root="authority",
+                ledger=str(root / "ledger"), scratch_root=str(root / "scratch"), timeout=1.0)
+            source = "search synth\nsolid().write(o0)\nrender(o0)\n"
+            jobs0 = [sweep.Job("solid__frame0", "synth/solid", "sampled", source,
+                               1, 1, 0.0, 1, frame=0)]
+            jobs7 = [sweep.Job("solid__frame7", "synth/solid", "sampled", source,
+                               1, 1, 0.0, 1, frame=7)]
+            manifest0 = sweep.run_manifest(config, jobs0, 0.0, {"mode": "sampled"})
+            manifest7 = sweep.run_manifest(config, jobs7, 0.0, {"mode": "sampled"})
+            self.assertEqual(manifest0["jobs"][0]["frame"], 0)
+            self.assertEqual(manifest7["jobs"][0]["frame"], 7)
+            self.assertNotEqual(manifest0, manifest7)
+            out = root / "out"
+            out.mkdir()
+            sweep.prepare_resume(out, manifest0, False)
+            (out / "results.jsonl").write_text("{}\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "sweep inputs changed"):
+                sweep.prepare_resume(out, manifest7, False)
+
+    def test_divergent_summary_names_the_case_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            out = pathlib.Path(raw)
+            row = {"case_id": "solid__v1", "effect_id": "synth/solid", "kind": "sampled",
+                   "chain_effects": [], "width": 17, "height": 11, "time": 0.25,
+                   "frame": 7, "seed": 1, "classification": "divergent",
+                   "divergence_reason": "bytes differ"}
+            sweep.write_summary([row], out, {"generated_at": "now", "seed": 1, "variants": 2})
+            summary = (out / "summary.md").read_text(encoding="utf-8")
+            self.assertIn("frame=7", summary)
+
+
 if __name__ == "__main__":
     unittest.main()
