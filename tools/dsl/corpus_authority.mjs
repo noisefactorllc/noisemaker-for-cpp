@@ -16,7 +16,7 @@ export const EXPECTED = Object.freeze({
   packageSha256: 'f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807',
   packageLockSha256: '724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d',
   sourceLockSha256: 'c273e0342c246a95b5b1b8520ba09bef5841da68d3696e6a79aa3f0dfbaf6fc5',
-  behavioralLockSha256: '8b8b93b16845ac27333fbe07f1224d2ca95567ce09f6bb32c14c9a0ec93ebd2c',
+  behavioralLockSha256: '33719c39b1ce4e27879564b8dbd7fdd13fa61832b9bb1c365fca0f61d38e686d',
   behavioralFileCount: 98,
   upstreamRevision: '70f83c893c80ce800b952e168acddff8469688fe',
   upstreamSourceDigest: '8bb0826b1cabd28e0759d60566d118177fb85062b6eb92def0321dc84300882b',
