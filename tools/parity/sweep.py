@@ -6,7 +6,7 @@ at 17x11, with every parameter at its declared default. That is a single
 point in a huge space and it demonstrably missed real divergences. This tool
 renders every effect in the authenticated JS CPU authority's catalog through
 BOTH the JS authority runner and the C++ driver many times each, varying
-size, render seed, time, frame, and every declared parameter across its domain
+size, render seed, time, and every declared parameter across its domain
 (numeric min/max/interior, every enum choice, both booleans, random
 vectors/colors including translucent alpha, and generated secondary sources
 for surface-typed parameters) -- plus a lower-rate set of chained

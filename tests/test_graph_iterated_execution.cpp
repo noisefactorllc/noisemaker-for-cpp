@@ -419,6 +419,37 @@ TEST(graph_render_followon_animated_particle_input_matches_cpu) {
       "dc6a17c9570845b5667fe6faa1361f05e471f5ab033213aec9b26acc0aab8849");
 }
 
+TEST(graph_render_followon_points_mrt_calls_match_cpu_on_every_render) {
+  Renderer renderer;
+  auto plan = renderer.compile(
+      "search synth, render\n"
+      "perlin(speed: 3, seed: 7).pointsEmit(stateSize: x64, layout: grid, seed: 7, "
+      "attrition: 1, iterationCount: 3).pointsRender().write(o0)\n"
+      "render(o0)\n",
+      "points-mrt-repeated.dsl");
+  const auto inputs = options(9U, 7U, 0.375, 13.0);
+  for (const int call : {0, 1}) {
+    const auto result = renderer.render(plan, inputs);
+    REQUIRE(result.width() == 9U);
+    REQUIRE(result.height() == 7U);
+    REQUIRE(result.pass_count() == 21U);
+    std::string raw;
+    raw.reserve(result.surface().data().size() * 4U);
+    for (const float value : result.surface().data()) {
+      const auto word = std::bit_cast<std::uint32_t>(value);
+      for (unsigned shift = 0U; shift < 32U; shift += 8U)
+        raw.push_back(static_cast<char>((word >> shift) & 0xffU));
+    }
+    REQUIRE(detail::sha256(raw) ==
+            "abefbab45323e8db85ebcd0bed1f1362318a0485009f55cca8b9e27677bdceb2");
+    const auto rgba8 = result.to_rgba8();
+    REQUIRE(detail::sha256(std::string_view(
+                reinterpret_cast<const char*>(rgba8.data()), rgba8.size())) ==
+            "dc6a17c9570845b5667fe6faa1361f05e471f5ab033213aec9b26acc0aab8849");
+    static_cast<void>(call);
+  }
+}
+
 TEST(graph_render_followon_static_particle_input_matches_cpu) {
   require_render_followon_cpu(
       "search synth, render\nperlin(speed: 0, seed: 7).pointsEmit(stateSize: x64, layout: grid, seed: 7, attrition: 1, iterationCount: 3).pointsRender().write(o0)\nrender(o0)\n",
