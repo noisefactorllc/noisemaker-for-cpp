@@ -2928,10 +2928,16 @@ and item["program_key"] != "filter/wobble:wobble"
         # still measures the same milestone. Derived from a measured regeneration
         # of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
-        # Re-frozen 2026-12-15 to the measured regeneration: the projected spec
-        # is unchanged, but the emitted artifact moved when 2f6a6c4 added the
-        # Metal chrome lowering, which rewrites the filter/chrome
-        # chBlurH/chBlurV lines this projection also emits.
+        # The two chrome blur programs in this projection emit the float-staged
+        # radius that the authority sync 2f6a6c4 introduced, so these pins
+        # follow that emission; the spec-level lock still passes and the
+        # projected programs are unchanged.
+        chrome_radius = (
+            "glsl::mix(static_cast<float>(1.0), static_cast<float>(16.0), "
+            "float((static_cast<double>(float(state.smoothness)) * "
+            "static_cast<double>(float(static_cast<float>("
+            "0.009999999776482582))))))")
+        self.assertEqual(2, current_cpp.count(chrome_radius))
         self.assertEqual(
             (1025712,
              "f1f6db608cf0d466ba9dedfe64b532786227fd8f084cbbf6ddfa4da68fb851b9"),
@@ -11145,10 +11151,16 @@ and item["program_key"] != "filter/wobble:wobble"
         # still measures the same milestone. Derived from a measured regeneration
         # of this test's own projection; see
         # task-7-typed-generator-census-repair.md.
-        # Re-frozen 2026-12-15 to the measured regeneration: the Metal
-        # chrome/rotate lowering added at 2f6a6c4 changed the two
-        # filter/chrome chBlurH/chBlurV lines after these pins were set, so
-        # both projections moved even though the projected spec did not.
+        # The two chrome blur programs in this projection emit the float-staged
+        # radius that the authority sync 2f6a6c4 introduced, so these pins
+        # follow that emission; the spec-level lock still passes and the
+        # projected programs are unchanged.
+        chrome_radius = (
+            "glsl::mix(static_cast<float>(1.0), static_cast<float>(16.0), "
+            "float((static_cast<double>(float(state.smoothness)) * "
+            "static_cast<double>(float(static_cast<float>("
+            "0.009999999776482582))))))")
+        self.assertEqual(2, current_cpp.count(chrome_radius))
         self.assertEqual(
             "6806214bceee4e69b2d58e24603c51d5b26c3e9af13f267c4968286863ef88f9",
             hashlib.sha256(current_cpp.encode()).hexdigest())
