@@ -26,7 +26,8 @@ class CaseDriverDimensionsTests(unittest.TestCase):
         self.digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
 
     def invoke(self, texture: str, width: str = "2", height: str = "2",
-               frame: str = "0", repeat: str | None = None) -> subprocess.CompletedProcess:
+               frame: str = "0", repeat: str | None = None,
+               repeat_flag_only: bool = False) -> subprocess.CompletedProcess:
         command = [
             str(self.driver), "--source-file", str(self.source),
             "--source-sha256", self.digest,
@@ -37,6 +38,8 @@ class CaseDriverDimensionsTests(unittest.TestCase):
         ]
         if repeat is not None:
             command += ["--repeat", repeat]
+        if repeat_flag_only:
+            command += ["--repeat"]
         return subprocess.run(command, text=True, capture_output=True, timeout=20)
 
     def test_invalid_external_dimensions_exit_usage_without_undefined_conversion(self) -> None:
@@ -103,6 +106,12 @@ class CaseDriverDimensionsTests(unittest.TestCase):
                 self.assertEqual(2, result.returncode, result.stdout + result.stderr)
                 self.assertIn("must be a positive integer", result.stderr)
                 self.assertNotIn("runtime error:", result.stderr)
+
+    def test_trailing_repeat_without_value_exits_usage(self) -> None:
+        result = self.invoke("imageTex=1x1:ff0000ff", repeat_flag_only=True)
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+        self.assertIn("--repeat requires a value", result.stderr)
+        self.assertNotIn("runtime error:", result.stderr)
 
     def test_repeated_render_returns_the_same_bytes_as_a_single_render(self) -> None:
         expected = bytes.fromhex("ff0000ff" * 4)

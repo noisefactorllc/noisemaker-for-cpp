@@ -28,6 +28,7 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,6 +67,16 @@ constexpr std::string_view kSchema = "noisemaker-cpp.dsl-cpu-run.v1";
   }
   if (required) usage(std::string(name) + " is required");
   return {};
+}
+
+[[nodiscard]] std::optional<std::string> optional_argument(
+    const std::vector<std::string>& args, std::string_view name) {
+  for (std::size_t index = 0; index < args.size(); ++index) {
+    if (args[index] != name) continue;
+    if (index + 1 == args.size()) usage(std::string(name) + " requires a value");
+    return args[index + 1];
+  }
+  return std::nullopt;
 }
 
 // Every occurrence of a repeatable flag, in argument order -- unlike
@@ -334,9 +345,9 @@ int main(int argc, char** argv) {
   options.time = number(argument(args, "--time"), "--time");
   options.frame = whole_number<std::uint32_t>(argument(args, "--frame"), "--frame", 0.0);
   options.seed = number(argument(args, "--seed"), "--seed");
-  const auto repeat_text = argument(args, "--repeat", false);
-  const auto repeat = repeat_text.empty() ? std::size_t{1}
-                                          : positive_integer(repeat_text, "--repeat");
+  const auto repeat_text = optional_argument(args, "--repeat");
+  const auto repeat = repeat_text ? positive_integer(*repeat_text, "--repeat")
+                                  : std::size_t{1};
   options.external_textures = parse_external_textures(args);
   options.mesh_data = parse_mesh_data(args);
   options.audio_state = parse_audio_state(args);
