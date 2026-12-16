@@ -499,5 +499,121 @@ class FrameRenderOptionTest(unittest.TestCase):
             self.assertIn("frame=7", summary)
 
 
+class RepeatRenderCohortTest(unittest.TestCase):
+    @staticmethod
+    def effect() -> dict:
+        return {"id": "synth/solid", "func": "solid", "namespace": "synth",
+                "domain": "image", "kind": "generator", "params": {
+                    "amount": {"type": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+                    "style": {"type": "int", "default": 0, "define": "STYLE",
+                              "choices": {"plain": 0, "fancy": 1}}}}
+
+    @staticmethod
+    def chain_pools(effect: dict) -> dict[str, list[dict]]:
+        return {
+            "generator": [effect],
+            "filter": [{"id": "filter/invert", "func": "invert", "namespace": "filter",
+                        "domain": "image", "kind": "filter", "params": {}}],
+            "mixer": [{"id": "mixer/blendMode", "func": "blendMode", "namespace": "mixer",
+                       "domain": "image", "kind": "mixer", "params": {}}],
+        }
+
+    @staticmethod
+    def record(repeat: int | None = None) -> dict:
+        record = {
+            "sourceSha256": "0" * 64,
+            "options": {"width": 1, "height": 1, "time": 0.0, "frame": 0, "seed": 1},
+        }
+        if repeat is not None:
+            record["repeat"] = repeat
+        return record
+
+    def test_sampled_variants_cycle_the_repeat_pool_while_defaults_chains_and_defines_stay_one(self) -> None:
+        effect = self.effect()
+        jobs = sweep.build_single_jobs(effect, 10, 20260916)
+        defaults = [job for job in jobs if job.kind == "default"]
+        sampled = [job for job in jobs if job.kind == "sampled"]
+        self.assertEqual([job.repeat for job in defaults], [1])
+        self.assertEqual([job.repeat for job in sampled],
+                         [sweep.REPEAT_POOL[i % len(sweep.REPEAT_POOL)] for i in range(9)])
+        self.assertEqual({job.repeat for job in sampled}, set(sweep.REPEAT_POOL))
+        chains = sweep.build_chain_jobs(effect, self.chain_pools(effect), 10, 20260916)
+        self.assertTrue(chains)
+        self.assertEqual({job.repeat for job in chains}, {1})
+        defines = sweep.build_define_jobs(effect, 20260916)
+        self.assertTrue(defines)
+        self.assertTrue(all(job.repeat == 1 for job in list(chains) + list(defines)))
+
+    def test_run_job_sends_repeat_to_both_lanes_and_records_it(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            sweep._init_worker(sweep.RunConfig(
+                node="node", driver="cpp-driver", cpu_root="authority", ledger="ledger",
+                scratch_root=raw, timeout=1.0))
+            captured = {}
+
+            def run(command, timeout):
+                if command[0] == "node":
+                    record = pathlib.Path(command[command.index("--case") + 1])
+                    captured["js_repeat"] = json.loads(record.read_text())["repeat"]
+                else:
+                    captured["cpp_repeat"] = int(command[command.index("--repeat") + 1])
+                pathlib.Path(command[command.index("--rgba8-output") + 1]).write_bytes(bytes(4))
+                pathlib.Path(command[command.index("--float32-output") + 1]).write_bytes(bytes(16))
+                return 0, "{}", "", False, 0.0
+
+            job = sweep.Job("solid__repeat3", "synth/solid", "sampled",
+                            "search synth\nsolid().write(o0)\nrender(o0)\n",
+                            1, 1, 0.0, 1, repeat=3)
+            with patch.object(sweep, "_run_proc", run):
+                result = sweep.run_job(vars(job))
+            self.assertEqual(result["classification"], "byte_exact")
+            self.assertEqual(result["repeat"], 3)
+            self.assertEqual(captured, {"js_repeat": 3, "cpp_repeat": 3})
+
+    def test_record_flags_emit_repeat_only_when_present_and_reject_nonpositive(self) -> None:
+        from tools.benchmark.corpus_lane import record_flags
+
+        source = "case.dsl"
+        self.assertNotIn("--repeat", record_flags(self.record(), source))
+        flags = record_flags(self.record(3), source)
+        self.assertEqual(flags[flags.index("--repeat") + 1], "3")
+        for invalid in (0, -1, True, "2", 1.5):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "repeat must be a positive integer"):
+                    record_flags(self.record(invalid), source)
+
+    def test_resume_manifest_binds_repeat_and_summary_names_it(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = pathlib.Path(raw)
+            for name in ("driver", "ledger", "node"):
+                (root / name).write_text("input\n")
+            config = sweep.RunConfig(
+                node=str(root / "node"), driver=str(root / "driver"), cpu_root="authority",
+                ledger=str(root / "ledger"), scratch_root=str(root / "scratch"), timeout=1.0)
+            source = "search synth\nsolid().write(o0)\nrender(o0)\n"
+            jobs1 = [sweep.Job("solid__repeat1", "synth/solid", "sampled", source,
+                               1, 1, 0.0, 1, repeat=1)]
+            jobs3 = [sweep.Job("solid__repeat3", "synth/solid", "sampled", source,
+                               1, 1, 0.0, 1, repeat=3)]
+            manifest1 = sweep.run_manifest(config, jobs1, 0.0, {"mode": "sampled"})
+            manifest3 = sweep.run_manifest(config, jobs3, 0.0, {"mode": "sampled"})
+            self.assertEqual(manifest1["jobs"][0]["repeat"], 1)
+            self.assertEqual(manifest3["jobs"][0]["repeat"], 3)
+            self.assertNotEqual(manifest1, manifest3)
+            out = root / "out"
+            out.mkdir()
+            sweep.prepare_resume(out, manifest1, False)
+            (out / "results.jsonl").write_text("{}\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "sweep inputs changed"):
+                sweep.prepare_resume(out, manifest3, False)
+            row = {"case_id": "solid__v1", "effect_id": "synth/solid", "kind": "sampled",
+                   "chain_effects": [], "width": 17, "height": 11, "time": 0.25,
+                   "frame": 0, "repeat": 3, "seed": 1, "classification": "divergent",
+                   "divergence_reason": "bytes differ"}
+            sweep.write_summary([row], out, {"generated_at": "now", "seed": 1, "variants": 2})
+            summary = (out / "summary.md").read_text(encoding="utf-8")
+            self.assertIn("repeat=3", summary)
+
+
 if __name__ == "__main__":
     unittest.main()

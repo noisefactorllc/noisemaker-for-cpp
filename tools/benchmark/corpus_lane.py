@@ -138,6 +138,11 @@ def record_flags(record: dict, source_path: os.PathLike[str] | str) -> list[str]
         "--time", repr(options["time"]), "--frame", str(options["frame"]),
         "--seed", repr(options["seed"]),
     ]
+    if "repeat" in record:
+        repeat = record["repeat"]
+        if type(repeat) is not int or repeat < 1:
+            raise ValueError("repeat must be a positive integer")
+        flags += ["--repeat", str(repeat)]
     for texture in record.get("externalTextures") or []:
         flags += ["--external-texture",
                   f"{texture['name']}={texture['width']}x{texture['height']}:{texture['rgba8']}"]

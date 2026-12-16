@@ -110,6 +110,7 @@ WIRE = "__WIRE_SURFACE__"
 SIZE_POOL: list[tuple[int, int]] = [(1, 1), (17, 11), (97, 61), (64, 64), (128, 37)]
 TIME_POOL: list[float] = [0.0, 0.25, 0.999]
 FRAME_POOL: list[int] = [0, 1, 7]
+REPEAT_POOL: list[int] = [1, 2, 3]
 
 ITERATION_CAP = 4
 CHAIN_RATE = 0.15
@@ -444,6 +445,7 @@ class Job:
     note: str = ""
     external_texture: str | None = None
     frame: int = 0
+    repeat: int = 1
 
 
 def sanitize(effect_id: str) -> str:
@@ -521,11 +523,12 @@ def build_single_jobs(effect: dict, n_variants: int, global_seed: int) -> list[J
         size = SIZE_POOL[i % len(SIZE_POOL)]
         t = TIME_POOL[i % len(TIME_POOL)]
         frame = FRAME_POOL[i % len(FRAME_POOL)]
+        repeat = REPEAT_POOL[i % len(REPEAT_POOL)]
         seed = stable_uint32(f"{global_seed}:{eff_id}#{i}")
         jobs.append(Job(
             case_id=f"{sanitize(eff_id)}__v{i}", effect_id=eff_id, kind="sampled",
             source=source, width=size[0], height=size[1], time=t, seed=seed,
-            external_texture=external_texture, frame=frame,
+            external_texture=external_texture, frame=frame, repeat=repeat,
         ))
     return jobs
 
@@ -921,6 +924,7 @@ def run_job(job_dict: dict) -> dict:
         record = {
             "recordKind": "admitted", "id": job.case_id, "source": job.source,
             "sourceSha256": source_sha256, "options": options, "plan": None,
+            "repeat": job.repeat,
         }
         if "render/meshRender" in [job.effect_id, *job.chain_effects]:
             record["externalInputs"] = {"meshData": synthetic_triangle_mesh_data()}
@@ -968,7 +972,7 @@ def run_job(job_dict: dict) -> dict:
             "case_id": job.case_id, "effect_id": job.effect_id, "kind": job.kind,
             "chain_effects": job.chain_effects, "note": job.note,
             "width": job.width, "height": job.height, "time": job.time,
-            "frame": job.frame, "seed": job.seed,
+            "frame": job.frame, "repeat": job.repeat, "seed": job.seed,
             "js_returncode": js_rc, "cpp_returncode": cpp_rc,
             "js_elapsed_s": round(js_elapsed, 3), "cpp_elapsed_s": round(cpp_elapsed, 3),
         }
@@ -1187,7 +1191,7 @@ def write_summary(all_rows: list[dict], out_dir: Path, meta: dict) -> None:
         first = rows[0]
         lines.append(f"### {effect_id}")
         lines.append(f"- case `{first['case_id']}` ({first['width']}x{first['height']}, time={first['time']}, "
-                     f"frame={first.get('frame', 0)}, seed={first['seed']})")
+                     f"frame={first.get('frame', 0)}, repeat={first.get('repeat', 1)}, seed={first['seed']})")
         if "diagnostics" in first:
             lines.append(f"  - {first['diagnostics']}")
         else:

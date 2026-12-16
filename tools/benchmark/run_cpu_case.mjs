@@ -64,7 +64,10 @@ const options = {
   externalTextures: Object.keys(externalTextures).length ? externalTextures : undefined,
   externalInputs,
 }
-const result = renderer.render(record.source, options)
+const repeat = record.repeat ?? 1
+if (!Number.isInteger(repeat) || repeat < 1) throw new Error('repeat must be a positive integer')
+let result
+for (let iteration = 0; iteration < repeat; iteration++) result = renderer.render(record.source, options)
 const bytes = Buffer.from(result.toRgba8())
 const rawOutput = path.resolve(rawArg); const metadataOutput = path.resolve(metadataArg)
 const outputs = [rawOutput, metadataOutput]

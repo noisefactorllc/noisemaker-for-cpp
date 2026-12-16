@@ -43,7 +43,7 @@ constexpr std::string_view kSchema = "noisemaker-cpp.dsl-cpu-run.v1";
             << "usage: noisemaker-dsl-cpu-case --source-file ABS --source-sha256 HEX"
                " --width N --height N --time D --frame N --seed D"
                " --rgba8-output ABS --metadata-output ABS"
-               " [--record-id STRING] [--repo-root ABS]"
+               " [--repeat N] [--record-id STRING] [--repo-root ABS]"
                " [--plan-relation-output ABS] [--float32-output ABS]"
                " [--external-texture NAME=WxH:HEX ...]"
                " [--mesh-size WxH --mesh-positions-file ABS --mesh-normals-file ABS]"
@@ -334,6 +334,9 @@ int main(int argc, char** argv) {
   options.time = number(argument(args, "--time"), "--time");
   options.frame = whole_number<std::uint32_t>(argument(args, "--frame"), "--frame", 0.0);
   options.seed = number(argument(args, "--seed"), "--seed");
+  const auto repeat_text = argument(args, "--repeat", false);
+  const auto repeat = repeat_text.empty() ? std::size_t{1}
+                                          : positive_integer(repeat_text, "--repeat");
   options.external_textures = parse_external_textures(args);
   options.mesh_data = parse_mesh_data(args);
   options.audio_state = parse_audio_state(args);
@@ -347,20 +350,22 @@ int main(int argc, char** argv) {
   try {
     const auto registry = nb::build_registry();
     const auto plan = nb::compile_case(source, registry, source_path, actual_sha256);
-    const auto result = nb::execute_case(plan, options);
-    bytes = result.surface.to_rgba8();
-    width = result.surface.width();
-    height = result.surface.height();
-    if (!float32_output.empty()) {
-      const auto surface_data = result.surface.data();
-      const auto* begin = reinterpret_cast<const std::uint8_t*>(surface_data.data());
-      float32_bytes.assign(begin, begin + surface_data.size() * sizeof(float));
-    }
-    if (!relation_output.empty()) {
-      const auto relation = nb::project_relation(
-          plan, result, record_id.empty() ? source_path : record_id, actual_sha256,
-          options.width, options.height);
-      relation_document = nb::serialize_relation(relation, 0) + "\n";
+    for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
+      const auto result = nb::execute_case(plan, options);
+      bytes = result.surface.to_rgba8();
+      width = result.surface.width();
+      height = result.surface.height();
+      if (!float32_output.empty()) {
+        const auto surface_data = result.surface.data();
+        const auto* begin = reinterpret_cast<const std::uint8_t*>(surface_data.data());
+        float32_bytes.assign(begin, begin + surface_data.size() * sizeof(float));
+      }
+      if (!relation_output.empty() && iteration + 1 == repeat) {
+        const auto relation = nb::project_relation(
+            plan, result, record_id.empty() ? source_path : record_id, actual_sha256,
+            options.width, options.height);
+        relation_document = nb::serialize_relation(relation, 0) + "\n";
+      }
     }
   } catch (const nb::CaseContractError& error) {
     std::cerr << "noisemaker-dsl-cpu-case: " << error.what() << "\n";

@@ -26,15 +26,18 @@ class CaseDriverDimensionsTests(unittest.TestCase):
         self.digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
 
     def invoke(self, texture: str, width: str = "2", height: str = "2",
-               frame: str = "0") -> subprocess.CompletedProcess:
-        return subprocess.run([
+               frame: str = "0", repeat: str | None = None) -> subprocess.CompletedProcess:
+        command = [
             str(self.driver), "--source-file", str(self.source),
             "--source-sha256", self.digest,
             "--width", width, "--height", height, "--time", "0", "--frame", frame, "--seed", "1",
             "--external-texture", texture,
             "--rgba8-output", str(self.work / "out.rgba8"),
             "--metadata-output", str(self.work / "out.json"),
-        ], text=True, capture_output=True, timeout=20)
+        ]
+        if repeat is not None:
+            command += ["--repeat", repeat]
+        return subprocess.run(command, text=True, capture_output=True, timeout=20)
 
     def test_invalid_external_dimensions_exit_usage_without_undefined_conversion(self) -> None:
         upper_bound = str(1 << (struct.calcsize("P") * 8))
@@ -91,6 +94,23 @@ class CaseDriverDimensionsTests(unittest.TestCase):
                 result = self.invoke(f"imageTex={size}x{size}:" + "ff0000ff" * (size * size))
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertEqual(bytes.fromhex("ff0000ff" * 4), (self.work / "out.rgba8").read_bytes())
+
+    def test_invalid_repeat_exits_usage_before_any_render(self) -> None:
+        upper_bound = str(1 << (struct.calcsize("P") * 8))
+        for invalid in ("0", "-1", "1.5", "nan", "inf", "-inf", upper_bound):
+            with self.subTest(value=invalid):
+                result = self.invoke("imageTex=1x1:ff0000ff", repeat=invalid)
+                self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+                self.assertIn("must be a positive integer", result.stderr)
+                self.assertNotIn("runtime error:", result.stderr)
+
+    def test_repeated_render_returns_the_same_bytes_as_a_single_render(self) -> None:
+        expected = bytes.fromhex("ff0000ff" * 4)
+        for repeat in (None, "1", "2", "3"):
+            with self.subTest(repeat=repeat):
+                result = self.invoke("imageTex=1x1:ff0000ff", repeat=repeat)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(expected, (self.work / "out.rgba8").read_bytes())
 
 
 if __name__ == "__main__":
