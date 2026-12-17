@@ -32,7 +32,7 @@ _BUILTIN_IDS = {name: -(index + 1) for index, name in enumerate((
     # _NODE_SIGNATURE_ID for round). Appending keeps every existing id
     # unchanged; only a brand-new name gets the newly free id.
     "greaterThan", "acos", "cross", "uintBitsToFloat", "isnan", "tan",
-    "asin",
+    "asin", "sinh", "cosh", "asinh",
 ))}
 
 # Declarative GLSL ES builtin surface.  Names select a reusable signature
@@ -60,6 +60,7 @@ _BUILTIN_FAMILIES = {
     "sign": ("unary_float",), "sin": ("unary_float",), "smoothstep": ("smoothstep",),
     "sqrt": ("unary_float",), "step": ("step",), "tanh": ("unary_float",),
     "tan": ("unary_float",),
+    "sinh": ("unary_float",), "cosh": ("unary_float",), "asinh": ("unary_float",),
     "texelFetch": ("texel_fetch",), "texture": ("texture",),
     "textureLod": ("texture_lod",), "textureSize": ("texture_size",),
     "unpackHalf2x16": ("unpack_half",),

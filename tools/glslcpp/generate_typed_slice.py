@@ -1217,6 +1217,7 @@ APPROVED_CAPABILITIES = (
     "assign", "abs", "acos", "asin", "atan", "blocks", "clamp", "conditional", "cos", "constructors", "distance", "dot", "exp",
     "floor", "fract", "functions", "if", "integer-modulo", "length", "mat2-vector-multiply", "max", "min", "mix", "mod", "multi-declarations", "normalize", "pow",
     "radians", "scalar-vector-arithmetic", "sign", "sin", "smoothstep", "sqrt", "step",
+    "sinh", "cosh", "asinh",
     "swizzles", "texelFetch", "texture", "textureSize", "uint-vector-bitwise", "counted-for-v1",
     LOCAL_COUNTER_CAPABILITY,
     FIXED_NINE_CAPABILITY,

@@ -44,7 +44,7 @@ class AsinAdmissionTests(unittest.TestCase):
 
     def test_builtin_id_is_appended_not_inserted(self):
         from tools.glslcpp.frontend.body_semantic import _BUILTIN_IDS
-        self.assertEqual(min(_BUILTIN_IDS.values()), _BUILTIN_IDS["asin"])
+        self.assertEqual(min(_BUILTIN_IDS.values()), _BUILTIN_IDS["asinh"])
         self.assertGreater(_BUILTIN_IDS["tan"], _BUILTIN_IDS["asin"])
 
 

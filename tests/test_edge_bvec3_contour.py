@@ -504,7 +504,7 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "488ceb961bf6dd6517bf4a231de013c54cf25a4dcee5118aad9cdaab8ee1c610",
             "src/typed_generated/typed_manifest.json":
-                "f97bef1b21e26e3f54310cc9a75d5c8a50444de98988066a17fd698c8bb1ac4c",
+                "09d746dcc6c49e37858502bf9331a3be588683e7945a0893e7366b4c809cbc08",
             "include/noisemaker/generated/catalog.hpp":
                 "b493116184614b37edc2416ebb9c16822bab9032aaadc28e60650020f33b8f42",
         }
@@ -512,7 +512,7 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "2822d25f26041505e8d42933bac246bbd518ba4f90ab31aa5087a242f791b5b5",
             "src/typed_generated/typed_manifest.json":
-                "98fd9643f5464c2a5994a5997f1e44bd4d615b5d5df6a9bdc387652875d8f0af",
+                "33c204e5e6f3aa236ef2ff2b2e46903350ddc0af7c456a05940f89f94762af9a",
             "include/noisemaker/generated/catalog.hpp":
                 "a9e99e5bc57bb06d2e0307b8255fc39a2fb769b7e9aff808e18b2bd4de1b4f53",
         }
@@ -566,8 +566,8 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
 
     def test_global_vocabularies_remain_frozen(self):
         values = {
-            "capabilities": (generate_typed_slice.APPROVED_CAPABILITIES, 46,
-                "b3209035336823875b400b322b06a0d759fd3e6f630345bd5deea87817fb6695"),
+            "capabilities": (generate_typed_slice.APPROVED_CAPABILITIES, 49,
+                "35bca796340e2c6bde7fe6717ce6d7b63104356ef6980094c500d0f630a2daaf"),
             "types": (generate_typed_slice.APPROVED_TYPES, 17,
                 "aa4ab00ac3b34ece6681eaa55435817b7908c9b8ea421a6eca1931f6ab4791c7"),
             "binary": (generate_typed_slice.APPROVED_BINARY_OPERATORS, 17,
@@ -576,11 +576,11 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
                 "99a6ede7544a02082e0b72d83690c3b68d8c846e221078e3e90ac10463d498e2"),
             "emitter-types": (emit_typed_cpp._TYPES, 16,
                 "35bc343afc6ddda237a7d27601b214abdcd5fe668d0dc1d6d5aebd03ad5f7fba"),
-            "validator-builtins": (tuple(sorted(generate_typed_slice._BUILTINS)), 27,
-                "f79b11dc78fb3e814bc5360ab5a939446fff762897f9f633cfad283d485e34cb"),
+            "validator-builtins": (tuple(sorted(generate_typed_slice._BUILTINS)), 30,
+                "4c570bab4c75205a45e910ca10fe87e930f44975e45b3310bb5908c19bb8bc39"),
             # 23 -> 24: `acos` added in commit 935e882; 24 -> 25: `asin`
-            "emitter-builtins": (emit_typed_cpp._BUILTIN_NAMES, 25,
-                "5f36e338cd04d7feefeec72943e4536206ec5f567c64ef0456c0b5b2320a6bb4"),
+            "emitter-builtins": (emit_typed_cpp._BUILTIN_NAMES, 28,
+                "c5780f9cd9ede05ef7aa639136de1a782f120112d745bf3b5c2933dacced1922"),
         }
         for name, (value, count, digest) in values.items():
             with self.subTest(name=name):

@@ -99,6 +99,15 @@ template <std::size_t N, class Function>
   return noisemaker::f32(1.0 / std::sqrt(value));
 }
 [[nodiscard]] inline float tanh(double value) { return noisemaker::f32(noisemaker::fdlibm::tanh(value)); }
+// GLSL's hyperbolic builtins follow the CPU oracle's component-wise ES3
+// adapter: the JavaScript lane evaluates Math.sinh/Math.cosh/Math.asinh in
+// Number precision and the float materializes afterward. Those three are
+// fdlibm routines in V8, so the port calls its own transcriptions of the same
+// routines and tests/test_hyperbolic_v8_parity.py compares every lane with
+// node's Math.* bit for bit.
+[[nodiscard]] inline float sinh(double value) { return noisemaker::f32(noisemaker::fdlibm::sinh(value)); }
+[[nodiscard]] inline float cosh(double value) { return noisemaker::f32(noisemaker::fdlibm::cosh(value)); }
+[[nodiscard]] inline float asinh(double value) { return noisemaker::f32(noisemaker::fdlibm::asinh(value)); }
 
 #define NOISEMAKER_GLSL_UNARY_VECTOR(name) \
 template <std::size_t N> [[nodiscard]] inline Vec<N,float> name(const Vec<N,float>& value) { return detail::map_float(value, [](double lane) { return glsl::name(lane); }); } \

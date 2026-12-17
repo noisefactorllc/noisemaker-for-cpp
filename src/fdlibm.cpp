@@ -1478,6 +1478,170 @@ double expm1(double x) noexcept { return fd_expm1(x); }
 
 double exp(double x) noexcept { return fd_exp(x); }
 
+// ============================================================
+// log1p(x), sinh(x), cosh(x), asinh(x)
+//
+// Transcribed from V8's ieee754.cc (docs/port-engineering/fdlibm/
+// v8_ieee754_reference.cc: log1p at 1779, cosh at 2546, sinh at 2920,
+// asinh at 1067). V8 backs Math.log1p, Math.cosh, Math.sinh and Math.asinh
+// with these routines, so the CPU oracle's JavaScript lanes and the port
+// below evaluate the same operations in the same order.
+// ============================================================
+double log1p(double x) noexcept {
+  static const double ln2_hi = 6.93147180369123816490e-01,
+                      ln2_lo = 1.90821492927058770002e-10,
+                      two54 = 1.80143985094819840000e+16,
+                      Lp1 = 6.666666666666735130e-01,
+                      Lp2 = 3.999999999940941908e-01,
+                      Lp3 = 2.857142874366239149e-01,
+                      Lp4 = 2.222219843214978396e-01,
+                      Lp5 = 1.818357216161805012e-01,
+                      Lp6 = 1.531383769920937332e-01,
+                      Lp7 = 1.479819860511658591e-01;
+  static const double zero = 0.0;
+
+  double hfsq, f, c, s, z, R, u;
+  std::int32_t k, hx, hu, ax;
+
+  hx = static_cast<std::int32_t>(hi_word(x));
+  ax = hx & 0x7FFFFFFF;
+
+  k = 1;
+  if (hx < 0x3FDA827A) {
+    if (ax >= 0x3FF00000) {
+      if (x == -1.0) return -std::numeric_limits<double>::infinity();
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (ax < 0x3E200000) {
+      if (two54 + x > zero && ax < 0x3C900000) return x;
+      return x - x * x * 0.5;
+    }
+    if (hx > 0 || hx <= static_cast<std::int32_t>(0xBFD2BEC4)) {
+      k = 0;
+      f = x;
+      hu = 1;
+    }
+  }
+  if (hx >= 0x7FF00000) return x + x;
+  if (k != 0) {
+    if (hx < 0x43400000) {
+      u = 1.0 + x;
+      hu = static_cast<std::int32_t>(hi_word(u));
+      k = (hu >> 20) - 1023;
+      c = (k > 0) ? 1.0 - (u - x) : x - (u - 1.0);
+      c /= u;
+    } else {
+      u = x;
+      hu = static_cast<std::int32_t>(hi_word(u));
+      k = (hu >> 20) - 1023;
+      c = 0;
+    }
+    hu &= 0x000FFFFF;
+    if (hu < 0x6A09E) {
+      set_high_word(u, static_cast<std::uint32_t>(hu) | 0x3FF00000u);
+    } else {
+      k += 1;
+      set_high_word(u, static_cast<std::uint32_t>(hu) | 0x3FE00000u);
+      hu = (0x00100000 - hu) >> 2;
+    }
+    f = u - 1.0;
+  }
+  hfsq = 0.5 * f * f;
+  if (hu == 0) {
+    if (f == zero) {
+      if (k == 0) return zero;
+      c += k * ln2_lo;
+      return k * ln2_hi + c;
+    }
+    R = hfsq * (1.0 - 0.66666666666666666 * f);
+    if (k == 0) return f - R;
+    return k * ln2_hi - ((R - (k * ln2_lo + c)) - f);
+  }
+  s = f / (2.0 + f);
+  z = s * s;
+  R = z * (Lp1 + z * (Lp2 + z * (Lp3 + z * (Lp4 + z * (Lp5 + z * (Lp6 + z * Lp7))))));
+  if (k == 0) return f - (hfsq - s * (hfsq + R));
+  return k * ln2_hi - ((hfsq - (s * (hfsq + R) + (k * ln2_lo + c))) - f);
+}
+
+double sinh(double x) noexcept {
+  static const double KSINH_OVERFLOW = 710.4758600739439, TWO_M28 = 3.725290298461914e-9,
+                      LOG_MAXD = 709.7822265625;
+  static const double shuge = 1.0e307;
+
+  double h = (x < 0) ? -0.5 : 0.5;
+  double ax = std::fabs(x);
+  if (ax < 22) {
+    if (ax < TWO_M28) return x;
+    double t = fd_expm1(ax);
+    if (ax < 1) {
+      return h * (2 * t - t * t / (t + 1));
+    }
+    return h * (t + t / (t + 1));
+  }
+  if (ax < LOG_MAXD) return h * fd_exp(ax);
+  if (ax <= KSINH_OVERFLOW) {
+    double w = fd_exp(0.5 * ax);
+    double t = h * w;
+    return t * w;
+  }
+  return x * shuge;
+}
+
+double cosh(double x) noexcept {
+  static const double KCOSH_OVERFLOW = 710.4758600739439;
+  static const double one = 1.0, half = 0.5;
+  static const double huge = 1.0e+300;
+
+  std::int32_t ix = static_cast<std::int32_t>(hi_word(x));
+  ix &= 0x7FFFFFFF;
+
+  if (ix < 0x3FD62E43) {
+    double t = fd_expm1(std::fabs(x));
+    double w = one + t;
+    if (ix < 0x3C800000) return w;
+    return one + (t * t) / (w + w);
+  }
+  if (ix < 0x40360000) {
+    double t = fd_exp(std::fabs(x));
+    return half * t + half / t;
+  }
+  if (ix < 0x40862E42) return half * fd_exp(std::fabs(x));
+  if (std::fabs(x) <= KCOSH_OVERFLOW) {
+    double w = fd_exp(half * std::fabs(x));
+    double t = half * w;
+    return t * w;
+  }
+  if (ix >= 0x7FF00000) return x * x;
+  return huge * huge;
+}
+
+double asinh(double x) noexcept {
+  static const double one = 1.0,
+                      ln2 = 6.93147180559945286227e-01,
+                      huge = 1.0e+300;
+
+  double t, w;
+  std::int32_t hx, ix;
+  hx = static_cast<std::int32_t>(hi_word(x));
+  ix = hx & 0x7FFFFFFF;
+  if (ix >= 0x7FF00000) return x + x;
+  if (ix < 0x3E300000) {
+    if (huge + x > one) return x;
+  }
+  if (ix > 0x41B00000) {
+    w = fd_log(std::fabs(x)) + ln2;
+  } else if (ix > 0x40000000) {
+    t = std::fabs(x);
+    w = fd_log(2.0 * t + one / (std::sqrt(x * x + one) + t));
+  } else {
+    t = x * x;
+    w = log1p(std::fabs(x) + t / (one + std::sqrt(one + t)));
+  }
+  if (hx > 0) return w;
+  return -w;
+}
+
 double sin(double x) noexcept {
   double y[2], z = 0.0;
   std::int32_t n, ix;

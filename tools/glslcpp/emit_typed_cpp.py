@@ -1297,6 +1297,7 @@ _BUILTIN_NAMES = {
     "fract": "fract", "length": "length", "max": "component_max", "min": "component_min",
     "mix": "mix", "mod": "mod", "normalize": "normalize", "pow": "pow", "radians": "radians",
     "sign": "sign", "sin": "sin", "smoothstep": "smoothstep", "sqrt": "sqrt", "step": "step",
+    "sinh": "sinh", "cosh": "cosh", "asinh": "asinh",
 }
 
 # createCanonicalBindings() (noisemaker-for-cpu's src/csl/glsl-kernel.js)

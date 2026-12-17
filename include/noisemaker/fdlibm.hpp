@@ -140,6 +140,18 @@ double expm1(double x) noexcept;
 // e^x.
 double exp(double x) noexcept;
 
+// log(1+x), accurate for x close to 0. asinh() below needs it, and V8's
+// Math.log1p is the same fdlibm routine.
+double log1p(double x) noexcept;
+
+// Hyperbolic sine / cosine and inverse hyperbolic sine, each transcribed from
+// V8's Math.sinh / Math.cosh / Math.asinh (docs/port-engineering/fdlibm/
+// v8_ieee754_reference.cc), including their small-argument shortcuts, so the
+// lanes agree with the CPU oracle's JavaScript evaluation bit for bit.
+double sinh(double x) noexcept;
+double cosh(double x) noexcept;
+double asinh(double x) noexcept;
+
 // Hyperbolic tangent. Implemented as (1 - 2/(expm1(2|x|)+2)) for x>=1 and
 // (-expm1(-2|x|))/(expm1(-2|x|)+2) for 0<=x<1, exactly as V8 does, so it
 // depends on expm1() above rather than calling exp() directly.
