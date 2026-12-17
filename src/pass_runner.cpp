@@ -108,29 +108,6 @@ double weight(Factor factor, double src, double dst, double src_alpha, double ds
     default: return 1;
   }
 }
-}  // namespace
-
-void blend_pass_output(const effects::BlendDefinition& blend, Surface& source,
-                       const Surface* previous) {
-  if (blend.kind == effects::BlendKind::boolean && !blend.enabled) return;
-  const auto source_factor = blend.kind == effects::BlendKind::boolean ? Factor::one : blend_factor(blend.factors[0]);
-  const auto destination_factor = blend.kind == effects::BlendKind::boolean ? Factor::one : blend_factor(blend.factors[1]);
-  const auto output = source.data();
-  const auto backdrop = previous && previous->width() == source.width() && previous->height() == source.height()
-      ? previous->data() : std::span<const float>{};
-  for (std::size_t p = 0; p < output.size(); p += 4) {
-    const double source_alpha = output[p + 3];
-    const double destination_alpha = backdrop.empty() ? 0 : backdrop[p + 3];
-    for (std::size_t c = 0; c < 4; ++c) {
-      const double src = output[p + c];
-      const double dst = backdrop.empty() ? 0 : backdrop[p + c];
-      output[p + c] = static_cast<float>(
-          src * weight(source_factor, src, dst, source_alpha, destination_alpha) +
-          dst * weight(destination_factor, src, dst, source_alpha, destination_alpha));
-    }
-  }
-}
-
 // renderer.js runPass/runCanonicalMrtPass `viewport` scoping (38a0ffa): the
 // pass renders only inside its box on the full-size attachment. Rows are
 // addressed in storage order (destinationIndex = (y * width + colStart) * 4),
@@ -141,21 +118,6 @@ struct BoxBounds {
   long long col_start = 0;
   long long col_end = 0;
 };
-
-void apply_backdrop(Surface& surface, const PassBackdropRestore& restore) {
-  if (restore.clear) {
-    surface.clear();
-    return;
-  }
-  if (restore.previous != nullptr &&
-      restore.previous->data().size() == surface.data().size()) {
-    const auto& source = restore.previous->data();
-    const auto& target = surface.data();
-    std::copy(source.begin(), source.end(), target.begin());
-    return;
-  }
-  surface.clear();
-}
 
 [[nodiscard]] BoxBounds pass_box_bounds(std::size_t width, std::size_t height,
                                         const PassViewportBox* viewport) noexcept {
@@ -173,6 +135,48 @@ void apply_backdrop(Surface& surface, const PassBackdropRestore& restore) {
   bounds.col_start = std::max(0LL, box_x);
   bounds.col_end = std::min(static_cast<long long>(width), box_x + box_w);
   return bounds;
+}
+}  // namespace
+
+void blend_pass_output(const effects::BlendDefinition& blend, Surface& source,
+                       const Surface* previous, const PassViewportBox* viewport) {
+  if (blend.kind == effects::BlendKind::boolean && !blend.enabled) return;
+  const auto source_factor = blend.kind == effects::BlendKind::boolean ? Factor::one : blend_factor(blend.factors[0]);
+  const auto destination_factor = blend.kind == effects::BlendKind::boolean ? Factor::one : blend_factor(blend.factors[1]);
+  const auto output = source.data();
+  const auto backdrop = previous && previous->width() == source.width() && previous->height() == source.height()
+      ? previous->data() : std::span<const float>{};
+  const BoxBounds box = pass_box_bounds(source.width(), source.height(), viewport);
+  const std::size_t width = source.width();
+  for (long long y = box.row_start; y < box.row_end; ++y) {
+    for (long long x = box.col_start; x < box.col_end; ++x) {
+      const std::size_t p = (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4U;
+      const double source_alpha = output[p + 3];
+      const double destination_alpha = backdrop.empty() ? 0 : backdrop[p + 3];
+      for (std::size_t c = 0; c < 4; ++c) {
+        const double src = output[p + c];
+        const double dst = backdrop.empty() ? 0 : backdrop[p + c];
+        output[p + c] = static_cast<float>(
+            src * weight(source_factor, src, dst, source_alpha, destination_alpha) +
+            dst * weight(destination_factor, src, dst, source_alpha, destination_alpha));
+      }
+    }
+  }
+}
+
+void apply_backdrop(Surface& surface, const PassBackdropRestore& restore) {
+  if (restore.clear) {
+    surface.clear();
+    return;
+  }
+  if (restore.previous != nullptr &&
+      restore.previous->data().size() == surface.data().size()) {
+    const auto& source = restore.previous->data();
+    const auto& target = surface.data();
+    std::copy(source.begin(), source.end(), target.begin());
+    return;
+  }
+  surface.clear();
 }
 
 Surface run_pass(const BoundKernel& kernel, std::size_t width, std::size_t height,

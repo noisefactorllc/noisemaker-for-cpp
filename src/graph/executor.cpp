@@ -4553,8 +4553,15 @@ struct GroupIterationBundle {
           // needed since a group step's return value is always threaded
           // forward regardless of route name, unlike the chain-level
           // `current`).
+          const bool clears = pass_clears_backdrop(pass);
+          const auto* viewport_ptr = group_viewport ? &*group_viewport : nullptr;
           for (std::size_t slot = 0; slot < destinations.size(); ++slot) {
-            if (pass.blend) noisemaker::blend_pass_output(*pass.blend, rendered[slot], lookup_group_step_route(&route_context, destinations[slot].route));
+            if (pass.blend) {
+              noisemaker::blend_pass_output(
+                  *pass.blend, rendered[slot],
+                  clears ? nullptr : lookup_group_step_route(&route_context, destinations[slot].route),
+                  viewport_ptr);
+            }
             noisemaker::quantize_texture(rendered[slot], destinations[slot].format);
             noisemaker::Surface published_slot = rendered[slot].clone();
             store_group_output(destinations[slot].route, std::move(rendered[slot]), destinations[slot].format, state,
@@ -4656,7 +4663,12 @@ struct GroupIterationBundle {
                                              noisemaker::f32(iteration_inputs.delta_time),
                                              group_viewport ? &*group_viewport : nullptr,
                                              group_viewport ? &group_backdrop : nullptr);
-          if (pass.blend) noisemaker::blend_pass_output(*pass.blend, destination, lookup_group_step_route(&route_context, output_route));
+          if (pass.blend) {
+            noisemaker::blend_pass_output(
+                *pass.blend, destination,
+                pass_clears_backdrop(pass) ? nullptr : lookup_group_step_route(&route_context, output_route),
+                group_viewport ? &*group_viewport : nullptr);
+          }
           noisemaker::quantize_texture(destination, format);
         }
       } catch (const GraphError& error) {
@@ -5688,8 +5700,15 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                   noisemaker::f32(inputs.delta_time), destinations.size(),
                   iterated_viewport ? &*iterated_viewport : nullptr,
                   iterated_viewport ? &iterated_backdrops : nullptr);
+              const bool clears = pass_clears_backdrop(pass);
+              const auto* viewport_ptr = iterated_viewport ? &*iterated_viewport : nullptr;
               for (std::size_t slot = 0; slot < destinations.size(); ++slot) {
-                if (pass.blend) noisemaker::blend_pass_output(*pass.blend, rendered[slot], lookup_resource(destinations[slot].route));
+                if (pass.blend) {
+                  noisemaker::blend_pass_output(
+                      *pass.blend, rendered[slot],
+                      clears ? nullptr : lookup_resource(destinations[slot].route),
+                      viewport_ptr);
+                }
                 noisemaker::quantize_texture(rendered[slot], destinations[slot].format);
                 auto& destination = store_output(destinations[slot].route, std::move(rendered[slot]), destinations[slot].format);
                 effect_output = &destination;
@@ -5834,14 +5853,20 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                 [](const std::string&) -> const noisemaker::Surface* { return nullptr; });
             const noisemaker::PassBackdropRestore iterated_backdrop{
                 pass_clears_backdrop(pass), lookup_resource(output_route)};
-            return noisemaker::run_pass(kernel, width, height,
+            auto output = noisemaker::run_pass(kernel, width, height,
                                                  noisemaker::f32(inputs.time),
                                                  noisemaker::f32(inputs.seed), inputs.frame,
                                                  noisemaker::f32(inputs.delta_time),
                                                  iterated_viewport ? &*iterated_viewport : nullptr,
                                                  iterated_viewport ? &iterated_backdrop : nullptr);
+            if (pass.blend) {
+              noisemaker::blend_pass_output(
+                  *pass.blend, output,
+                  pass_clears_backdrop(pass) ? nullptr : lookup_resource(output_route),
+                  iterated_viewport ? &*iterated_viewport : nullptr);
+            }
+            return output;
             }();
-            if (pass.blend && !mesh_adapter_available(admission)) noisemaker::blend_pass_output(*pass.blend, rendered, lookup_resource(output_route));
             noisemaker::quantize_texture(rendered, format);
             auto& destination = store_output(output_route, std::move(rendered), format);
             effect_output = &destination;

@@ -627,6 +627,55 @@ TEST(graph_fragment_blend_uses_a_step_local_destination) {
   }
 }
 
+TEST(graph_fragment_blend_honors_clear_and_viewport) {
+  Renderer renderer;
+  // 1. Fragment pass with `clear: true` + `blend: ["one", "one"]` blends against
+  // transparent black instead of pre-clear attachment contents on both
+  // non-iterated and iterated paths.
+  for (const bool grouped : {false, true}) {
+    for (const bool clear_pass : {false, true}) {
+      auto plan = renderer.compile("search synth, filter\nsolid(color:#f0f).invert().write(o0)\n");
+      auto& snapshot = snapshot_for(plan, "filter/invert");
+      auto& step = effect_step(plan, "filter/invert");
+      snapshot.definition.iterated = grouped;
+      set_iteration_count(step, 1.0);
+      effects::ParameterDefinition accum;
+      accum.name = "outputTex";
+      accum.type = "surface";
+      snapshot.definition.parameters.push_back(accum);
+      snapshot.definition.output_tex = accum.name;
+      step.params.push_back({accum.name, PlanValue::surface_value(SurfaceReference::named("o1", 1))});
+
+      auto& pass = snapshot.definition.passes.front();
+      auto& blend = pass.blend.emplace();
+      blend.kind = effects::BlendKind::factors;
+      blend.enabled = true;
+      blend.factors = {"one", "one"};
+      if (clear_pass) pass.raw.emplace_back("clear", effects::Value::boolean_value(true));
+
+      auto& authority = snapshot.admissions.front().authority_pass;
+      authority.blend_kind = "factors";
+      authority.blend = true;
+      authority.blend_factors = blend.factors;
+      step.passes.front().authority_pass = authority;
+      reauthenticate(plan);
+
+      auto inputs = options(4, 4, 0, 0);
+      Surface prior(4U, 4U);
+      prior.clear({0.5f, 0.0f, 0.0f, 1.0f});
+      inputs.seed_surfaces.push_back({"o1", std::move(prior)});
+      const auto result = renderer.render(plan, inputs);
+      const auto data = result.surface().data();
+      const std::array<float, 4> expected =
+          clear_pass ? std::array<float, 4>{0.0f, 1.0f, 0.0f, 1.0f}
+                     : std::array<float, 4>{0.5f, 1.0f, 0.0f, 2.0f};
+      for (std::size_t p = 0; p < data.size(); p += 4U) {
+        for (std::size_t c = 0; c < 4U; ++c) REQUIRE(data[p + c] == expected[c]);
+      }
+    }
+  }
+}
+
 TEST(graph_dispatches_declared_fragment_attachments_in_shader_order) {
   Renderer renderer;
   const auto inputs = options(5,3,0,0);

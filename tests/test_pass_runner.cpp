@@ -251,3 +251,50 @@ TEST(fullscreen_fragment_blend_uses_each_previous_pixel_before_quantization) {
   noisemaker::blend_pass_output(state, source, &wrong_size);
   for (auto value : source.data()) REQUIRE(value == 0);
 }
+
+TEST(blend_pass_output_restricts_blending_to_viewport_box) {
+  auto write_green = [](const noisemaker::KernelState&, const noisemaker::glsl::PixelContext&,
+                        noisemaker::glsl::Vec4& out) noexcept {
+    out = noisemaker::glsl::Vec4(0.0f, 0.5f, 0.0f, 1.0f);
+  };
+  const noisemaker::BoundKernel kernel(std::make_shared<EmptyState>(), write_green, false);
+  noisemaker::Surface previous(8U, 8U);
+  previous.clear({0.5f, 0.0f, 0.0f, 1.0f});
+  const noisemaker::PassViewportBox viewport{0U, 0U, 4U, 4U};
+
+  noisemaker::effects::BlendDefinition additive;
+  additive.kind = noisemaker::effects::BlendKind::factors;
+  additive.factors = {"one", "one"};
+
+  // Uncleared partial viewport: blend inside the box against previous and keep
+  // restored outside-viewport texels untouched.
+  const noisemaker::PassBackdropRestore keep_backdrop{false, &previous};
+  auto kept = noisemaker::run_pass(kernel, 8U, 8U, 0.0f, 1.0f, 0U, 0.0f, &viewport, &keep_backdrop);
+  noisemaker::blend_pass_output(additive, kept, &previous, &viewport);
+  for (std::size_t y = 0; y < 8U; ++y) {
+    for (std::size_t x = 0; x < 8U; ++x) {
+      const bool inside = (x < 4U && y >= 4U);
+      const std::size_t p = (y * 8U + x) * 4U;
+      const std::array<float, 4> expected =
+          inside ? std::array<float, 4>{0.5f, 0.5f, 0.0f, 2.0f}
+                 : std::array<float, 4>{0.5f, 0.0f, 0.0f, 1.0f};
+      for (std::size_t c = 0; c < 4U; ++c) REQUIRE(kept.data()[p + c] == expected[c]);
+    }
+  }
+
+  // Cleared partial viewport: blend inside the box against transparent black
+  // (nullptr backdrop) and keep cleared outside-viewport texels zero.
+  const noisemaker::PassBackdropRestore clear_backdrop{true, &previous};
+  auto cleared = noisemaker::run_pass(kernel, 8U, 8U, 0.0f, 1.0f, 0U, 0.0f, &viewport, &clear_backdrop);
+  noisemaker::blend_pass_output(additive, cleared, nullptr, &viewport);
+  for (std::size_t y = 0; y < 8U; ++y) {
+    for (std::size_t x = 0; x < 8U; ++x) {
+      const bool inside = (x < 4U && y >= 4U);
+      const std::size_t p = (y * 8U + x) * 4U;
+      const std::array<float, 4> expected =
+          inside ? std::array<float, 4>{0.0f, 0.5f, 0.0f, 1.0f}
+                 : std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.0f};
+      for (std::size_t c = 0; c < 4U; ++c) REQUIRE(cleared.data()[p + c] == expected[c]);
+    }
+  }
+}

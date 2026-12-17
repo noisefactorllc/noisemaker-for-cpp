@@ -29,9 +29,12 @@ struct PassBackdropRestore {
   const Surface* previous = nullptr;
 };
 
-// Composite a fullscreen fragment attachment before storage-format conversion.
+// Composite a fragment attachment before storage-format conversion. When
+// `viewport` is non-null, only texels inside the viewport box are blended and
+// restored texels outside the box remain untouched.
 void blend_pass_output(const effects::BlendDefinition& blend, Surface& source,
-                       const Surface* previous);
+                       const Surface* previous,
+                       const PassViewportBox* viewport = nullptr);
 
 [[nodiscard]] Surface run_pass(const BoundKernel& kernel, std::size_t width,
                                std::size_t height, float time = 0.0f,
