@@ -55,8 +55,6 @@ class Parser {
   }
 
  private:
-  // The keywords that start a control-flow statement. `elif` and `else` only
-  // continue an `if`.
   static bool is_control_keyword(std::string_view lexeme) {
     return lexeme == "if" || lexeme == "break" || lexeme == "continue" || lexeme == "return";
   }
@@ -113,8 +111,6 @@ class Parser {
     return result;
   }
 
-  // The authority's Block ::= '{' ( Statement ';'* )* '}'. A block holds lets,
-  // chains and control flow, and no render directive.
   std::vector<BlockEntry> block() {
     consume("{");
     std::vector<BlockEntry> body;
@@ -137,8 +133,6 @@ class Parser {
     return body;
   }
 
-  // The tokens that can begin an expression (upstream exprStartTokens), so a
-  // bare `return` takes no value.
   bool at_expression_start() const {
     const Token& token = peek();
     if (token.type == TokenType::number || token.type == TokenType::string ||
@@ -531,9 +525,6 @@ class Parser {
     throw DslError("Expected DSL value", location(token));
   }
 
-  // The authority's Segment ::= Ident | SurfaceRef | ( Keyword - 'search' ): a
-  // member path may name a keyword, so reserving the control-flow words leaves
-  // `x.return` a path.
   const Token& enum_segment() {
     const Token& token = peek();
     if (token.type == TokenType::surface ||

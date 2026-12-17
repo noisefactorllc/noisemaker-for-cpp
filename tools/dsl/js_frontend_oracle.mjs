@@ -448,16 +448,12 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
     // A step without chain arguments keeps the original `effect` grammar.
     writer.token(value.inlineChains ? 'effect+inline' : 'effect'); writer.token(value.effectId); writer.token(value.domain); writer.token(value.effectKind); writer.size(value.snapshotIndex); writer.size(value.params.length); value.params.forEach((item) => { writer.token(item.name); writePlanValue(writer, item.value) }); writer.size(value.explicitParams.length); value.explicitParams.forEach((item) => writer.token(item)); writer.size(value.passes.length); value.passes.forEach((item) => writeAdmission(writer, item)); if (value.inlineChains) { writer.size(value.inlineChains.length); value.inlineChains.forEach((item) => { writer.token(item.surface); writeChain(writer, item.chain) }) } const location = value.loc; writer.token(location.sourceName); writer.size(location.line); writer.size(location.column); writer.size(location.index)
   }
-  // A control-flow entry's condition or return value is a parsed AST node; its
-  // canonical bytes match the native compiler's dsl_value writer.
   function writeAstValue(writer, value) {
     if (typeof value === 'number') { writer.size(2); writer.number(value); return }
     if (typeof value === 'boolean') { writer.size(1); writer.boolean(value); return }
     if (typeof value === 'string') { writer.size(3); writer.token(value); return }
     if (Array.isArray(value)) { writer.size(4); writer.size(value.length); value.forEach((item) => writeAstValue(writer, item)); return }
     if (value?.kind === 'surface' && typeof value.name === 'string') { writer.size(5); writer.token(value.name); writer.size(Number(String(value.name).slice(1))); return }
-    // The projected plan carries a condition as a tagged value; the native
-    // writer emits the same bytes as the authority's dsl_value writer.
     if (value?.kind === 'number') { writer.size(2); writer.number(Number(String(value.value).slice(7))); return }
     if (value?.kind === 'boolean') { writer.size(1); writer.boolean(value.value); return }
     if (value?.kind === 'string') { writer.size(3); writer.token(value.value); return }
@@ -648,10 +644,6 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         result.loc = loc(step.loc)
         return result
       })
-      // A control-flow entry keeps its conditions and return values as written.
-      // The JSON keys, order and values match the native compiler oracle.
-      // A block's compiled entries line up with its AST statements: a binding
-      // compiles to no entry, so only statements are matched by position.
       const astStatements = (block) => (block ?? []).filter((item) => item && item.kind !== 'Binding')
       const projectEntry = (entry, astEntry) => {
         if (entry.kind === 'branch') {
@@ -680,8 +672,6 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: '2ac451dba14584c05aa82b42d9a911cd93eea77ed165c07a3097c67f6d27ae9a', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
         : { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'custom', schema: 'noisemaker-cpp.execution-plan.custom', backendSchema: '', corpusRevision: '', generatedPayloadSha256: '', normalizedRecordStreamSha256: 'custom', authorityLock: 'custom', cpuRevision: '', sourceLockSha256: '', cpuPackageSha256: '', cpuPackageLockSha256: '', cpuSourceLockSha256: '', upstreamRevision: '', upstreamTree: '', upstreamPackageSha256: '', upstreamPackageLockSha256: '', compatibilitySha256: 'custom', counts: { definitions: 0, passes: 0, referenceProgramKeys: 0, backendPrograms: 0, compatiblePrograms: 0, incompatiblePrograms: 0, missingPasses: 0, scatterPasses: 0, executableDefinitions: 0, incompleteDefinitions: 0 } }
       const plan = { schema: 'noisemaker-cpp.execution-plan.v1', search: [...compiled.search], effects: snapshots, chains, renderSurface: compiled.renderSurface, requireExecutable: !!fixture.options?.requireExecutable, executable, availability, provenance }
-      // The fallback render location is the last write anywhere in the plan,
-      // including writes inside a control-flow body.
       const flattenEntries = (entries) => entries.flatMap((entry) => entry.kind === 'branch'
         ? [...flattenEntries(entry.then), ...entry.elif.flatMap((clause) => flattenEntries(clause.then)), ...flattenEntries(entry.else)]
         : [entry])

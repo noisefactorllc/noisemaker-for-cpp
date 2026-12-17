@@ -8,8 +8,6 @@
 namespace noisemaker {
 namespace {
 
-// The reference expander refuses control flow before any passes execute: it
-// compiles the statements into plans but does not run them.
 void refuse_control_flow(const graph::ExecutionPlan& plan) {
   for (const auto& entry : plan.chains) {
     if (entry.kind == graph::ExecutionChain::Kind::chain) continue;

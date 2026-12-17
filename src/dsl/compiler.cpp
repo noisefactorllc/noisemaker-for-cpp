@@ -242,9 +242,6 @@ void chain_steps(CanonicalWriter& writer, const ExecutionChain& input) {
   vector_values(writer, input.steps, [](auto& out, const auto& item) { step(out, item); });
 }
 
-// A control-flow plan entry's condition or return value stays the parsed AST
-// node, so its canonical bytes project that node: a number, a boolean, a
-// string, an array or a colour, a surface, and otherwise the null value.
 void dsl_value(CanonicalWriter& writer, const dsl::Value& input) {
   switch (input.kind) {
     case dsl::Value::Kind::number: writer.size(2); writer.number(input.number()); return;
@@ -596,8 +593,6 @@ const EnumTables& enums_for(const Scope& scope) {
   if (const auto* palette = scope.registry->get("filter", "palette"); palette != nullptr) {
     for (const auto& parameter : palette->parameters) {
       if (parameter.name != "index") continue;
-      // The table is an object even when it starts empty: a default Value is
-      // null, which would refuse every palette member path.
       auto& palette_table = tables.standard["palette"];
       palette_table = effects::Value::object_value({});
       for (const auto& [name, value] : parameter.choices) {
@@ -608,8 +603,6 @@ const EnumTables& enums_for(const Scope& scope) {
     }
   }
   for (const auto* effect : scope.registry->list()) {
-    // A namespace table is an object even before its first function lands: a
-    // default Value is null, which would refuse every member path.
     auto& namespace_object = tables.registered[effect->name_space];
     if (namespace_object.kind != effects::ValueKind::object) namespace_object = effects::Value::object_value({});
     for (const auto& parameter : effect->parameters) {
@@ -649,8 +642,6 @@ std::optional<effects::Value> resolve_enum_path(const std::vector<std::string>& 
     bool member_found = false;
     for (const auto& member : current->object) {
       if (member.first == segments[index]) {
-        // A copy before assignment: the member lives inside the value that the
-        // assignment destroys.
         const effects::Value next = member.second;
         current = next;
         member_found = true;
@@ -1738,8 +1729,6 @@ void declare_binding(const Binding& binding, Scope& scope) {
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
 }
 
-// Upstream validator.js stateValues: names a condition reads from the runtime
-// state when no let binds them.
 const std::set<std::string>& condition_state_names() {
   static const std::set<std::string> names{
       "time", "frame", "mouse", "resolution", "seed", "a", "u1", "u2", "u3", "u4",
@@ -1759,8 +1748,6 @@ std::vector<std::string> split_path(const std::string& name) {
   return segments;
 }
 
-// Upstream resolveEnum for a condition's member path. A path headed by a value
-// binding follows the binding's own expression.
 std::optional<effects::Value> resolve_condition_enum(const std::vector<std::string>& segments,
                                                      Scope& scope, const std::set<std::string>& seen) {
   if (segments.empty()) return std::nullopt;
@@ -1792,8 +1779,6 @@ std::optional<effects::Value> resolve_condition_enum(const std::vector<std::stri
 
 void check_pending_reads(const Call& call, const Scope& scope);
 
-// Upstream reportReadsBeforeLet: a condition or return value that reads a name
-// a later let declares reports S003.
 void check_pending_reads(const Value& value, const Scope& scope) {
   if (scope.pending_names.empty()) return;
   if (value.kind == Value::Kind::identifier) {
@@ -1831,9 +1816,6 @@ void check_pending_reads(const Call& call, const Scope& scope) {
   for (const auto& argument : call.arguments) check_pending_reads(argument.value, scope);
 }
 
-// Upstream evalCondition's checks. A number, a boolean, a string, a chain or a
-// call is a condition without a diagnostic. A bare name must be a let or a
-// runtime state name (S003), and a member path must resolve as an enum (S001).
 void check_condition(const Value& value, Scope& scope, std::set<std::string>& seen) {
   if (value.kind != Value::Kind::identifier) return;
   const std::string& name = value.identifier_value().name;
@@ -1859,8 +1841,6 @@ void check_condition(const Value& value, Scope& scope, std::set<std::string>& se
   throw DslError("Variable used before assignment: '" + name + "'", value.loc, "S003");
 }
 
-// Upstream compileBlock: a let inside a block applies to the rest of that block
-// only, so a block cannot change how statements outside it compile.
 ExecutionChain compile_statement(const Statement& statement, Scope& scope);
 
 std::vector<ExecutionChain> compile_block(const std::vector<BlockEntry>& body, Scope& scope) {
@@ -1886,8 +1866,6 @@ std::vector<ExecutionChain> compile_block(const std::vector<BlockEntry>& body, S
   return result;
 }
 
-// Upstream compileStmt for control flow. The plans keep their conditions and
-// return values as written: the runtime does not execute control flow.
 ExecutionChain compile_statement(const Statement& statement, Scope& scope) {
   if (statement.kind == Statement::Kind::chain) return compile_chain(statement.chain, scope, false);
   ExecutionChain entry;
@@ -2003,7 +1981,6 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   plan.render_surface = program.render.has_value()
                            ? SurfaceReference::named(program.render->name, program.render->index, program.render->loc)
                            : last_written;
-  // Control flow reaches the expander's refusal even without an output.
   const bool has_control_flow = std::any_of(plan.chains.begin(), plan.chains.end(), [](const auto& entry) {
     return entry.kind != ExecutionChain::Kind::chain;
   });
@@ -2039,8 +2016,6 @@ bool validate_execution_plan(const ExecutionPlan& plan) noexcept {
       }
       return true;
     };
-    // A control-flow entry keeps its branch bodies as nested entries; validate
-    // them too, so an exec plan can never carry an unaudited nested chain.
     const std::function<bool(const ExecutionChain&)> valid_entry = [&](const ExecutionChain& entry) {
       if (!valid_chain(entry)) return false;
       for (const auto& body : entry.then_body) if (!valid_entry(body)) return false;

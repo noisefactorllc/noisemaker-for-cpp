@@ -930,7 +930,6 @@ TEST(dsl_compiler_compiles_control_flow_into_plan_entries) {
   REQUIRE(plan.chains[1].else_body[0].kind == Entry::Kind::return_statement);
   REQUIRE(plan.chains[1].else_body[0].return_value.has_value());
   REQUIRE(plan.chains[1].else_body[0].return_value->number() == 3.0);
-  // The block's `let x = 2` does not reach the statement after the block.
   REQUIRE(param_value(effect_step(plan.chains[2], 0), "scaleX").number == 5.0);
 }
 
@@ -956,7 +955,6 @@ TEST(dsl_compiler_accepts_control_flow_conditions_as_the_authority_accepts_them)
           (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::branch}));
   REQUIRE(kinds("search synth\nnoise().write(o0)\nif (oscKind.sine) {\n  noise().write(o1)\n}\nrender(o0)\n") ==
           (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::branch}));
-  // A member path may name a reserved keyword, so `x.return` is a path.
   REQUIRE(kinds("search synth\nlet x = foo.return\nnoise().write(o0)\nrender(o0)\n") ==
           std::vector<Entry::Kind>{Entry::Kind::chain});
   REQUIRE(kinds("search synth\nif (true) {\n  noise().write(o1)\n}\n") ==
@@ -1367,8 +1365,6 @@ std::string oracle_step(const noisemaker::graph::CompiledStep& step) {
 }
 
 std::string oracle_dsl_value(const noisemaker::dsl::Value& value) {
-  // A control-flow condition or return value is a parsed AST node; the
-  // authority projects it as the value it read.
   using Kind = noisemaker::dsl::Value::Kind;
   if (value.kind == Kind::number) return "{\"kind\":\"number\",\"value\":" + oracle_escape(oracle_number(value.number())) + "}";
   if (value.kind == Kind::boolean) return "{\"kind\":\"boolean\",\"value\":" + std::string(value.boolean() ? "true" : "false") + "}";
