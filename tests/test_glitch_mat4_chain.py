@@ -758,7 +758,7 @@ class GlitchMat4ChainProfileTests(unittest.TestCase):
             corpus_census.typed_key_sha256(),
             hashlib.sha256(("\n".join(
                 item["program_key"] for item in spec["programs"]) + "\n").encode()).hexdigest())
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
         self.assertNotIn("mat4", generate_typed_slice.APPROVED_TYPES)
 

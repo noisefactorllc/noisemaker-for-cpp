@@ -535,11 +535,11 @@ class LinearSrgbVisitationLedgerTests(unittest.TestCase):
 
 
 class LinearSrgbFrozenVocabularyTests(unittest.TestCase):
-    def test_capability_vocabulary_remains_exactly_forty_four_entries(self):
+    def test_capability_vocabulary_remains_at_the_frozen_size(self):
         _module()
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(
-            "aee50eef847f1fe176c6a22e73a7400b342e766566a71996c38621945809549f",
+            "35bca796340e2c6bde7fe6717ce6d7b63104356ef6980094c500d0f630a2daaf",
             hashlib.sha256(repr(
                 generate_typed_slice.APPROVED_CAPABILITIES).encode()).hexdigest())
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))

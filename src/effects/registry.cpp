@@ -199,6 +199,24 @@ void required_binding_array(const Value& value, const std::string& context, bool
   }
 }
 
+// The two admitted capability vocabularies, as space-separated token lists: the
+// live typed vocabulary and the frozen 1.5.46 edition vocabulary. A row must
+// carry exactly the vocabulary of the catalog that owns it.
+constexpr std::string_view kCurrentCapabilityCensusText = "assign abs acos asin atan blocks clamp conditional cos constructors distance dot exp floor fract functions if integer-modulo length mat2-vector-multiply max min mix mod multi-declarations normalize pow radians scalar-vector-arithmetic sign sin smoothstep sqrt step sinh cosh asinh swizzles texelFetch texture textureSize uint-vector-bitwise counted-for-v1 discarded-local-counter-statement-v1 fixed-nine-local-literal-init-counted-read-v1 fixed-grid-counter-store-v1 fixed-array-in-parameter-v1 fixed-affine-centers13-v1 source-global-literal-int-v1";
+constexpr std::string_view kLegacyCapabilityCensusText = "assign abs acos atan blocks clamp conditional cos constructors distance dot exp floor fract functions if integer-modulo length mat2-vector-multiply max min mix mod multi-declarations normalize pow radians scalar-vector-arithmetic sign sin smoothstep sqrt step swizzles texelFetch texture textureSize uint-vector-bitwise counted-for-v1 discarded-local-counter-statement-v1 fixed-nine-local-literal-init-counted-read-v1 fixed-grid-counter-store-v1 fixed-array-in-parameter-v1 fixed-affine-centers13-v1 source-global-literal-int-v1";
+
+std::set<std::string> census_tokens(std::string_view text) {
+  std::set<std::string> tokens;
+  std::size_t start = 0;
+  while (start < text.size()) {
+    const auto end = text.find(' ', start);
+    tokens.insert(std::string(text.substr(start, end == std::string_view::npos ? text.size() - start : end - start)));
+    if (end == std::string_view::npos) break;
+    start = end + 1;
+  }
+  return tokens;
+}
+
 void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351, bool is_v1_5_46) {
   const auto& raw = row.raw;
   const std::string context = row.program_key;
@@ -310,8 +328,10 @@ void validate_compatible_raw(const ProgramCompatibility& row, bool is_v1_0_351, 
   {
     const auto& capabilities = field(raw, "capabilities")->array;
     std::set<std::string> unique;
-    if (capabilities.size() != 49) throw std::invalid_argument("Malformed compatible compatibility row " + context + ": capability census");
+    const auto census = census_tokens(is_v1_0_351 || is_v1_5_46 ? kLegacyCapabilityCensusText : kCurrentCapabilityCensusText);
+    if (capabilities.size() != census.size()) throw std::invalid_argument("Malformed compatible compatibility row " + context + ": capability census");
     for (const auto& capability : capabilities) if (capability.kind != ValueKind::string || capability.string.empty() || !unique.insert(capability.string).second) throw std::invalid_argument("Malformed compatible compatibility row " + context + ": duplicate capability");
+    if (unique != census) throw std::invalid_argument("Malformed compatible compatibility row " + context + ": capability vocabulary");
   }
   required_binding_array(required_field(raw, "samplers", ValueKind::array, context), context + ".samplers", false);
   required_binding_array(required_field(raw, "uniforms", ValueKind::array, context), context + ".uniforms", false);

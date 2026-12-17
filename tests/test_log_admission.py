@@ -687,8 +687,8 @@ class PreparedDisciplineTests(unittest.TestCase):
         _module()
         frozen = {
             "capabilities": (
-                45, generate_typed_slice.APPROVED_CAPABILITIES,
-                "aee50eef847f1fe176c6a22e73a7400b342e766566a71996c38621945809549f"),
+                49, generate_typed_slice.APPROVED_CAPABILITIES,
+                "35bca796340e2c6bde7fe6717ce6d7b63104356ef6980094c500d0f630a2daaf"),
             "types": (
                 17, generate_typed_slice.APPROVED_TYPES,
                 "aa4ab00ac3b34ece6681eaa55435817b7908c9b8ea421a6eca1931f6ab4791c7"),
@@ -705,7 +705,7 @@ class PreparedDisciplineTests(unittest.TestCase):
         unary_float overload) but the validator's APPROVED_CAPABILITIES and
         its derived _BUILTINS both reject it, and the emitter has no arm --
         so BOTH authority arms are integration work and the frozen
-        44-entry vocabulary does not move."""
+        frozen vocabulary does not move."""
         from tools.glslcpp.frontend import body_semantic
         self.assertIn("log", body_semantic._BUILTIN_FAMILIES)
         self.assertEqual(("unary_float",),

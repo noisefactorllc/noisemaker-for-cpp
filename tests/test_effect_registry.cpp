@@ -139,6 +139,7 @@ TEST(effect_registry_rejects_typed_compatibility_value_mutants) {
   mutate([&](auto& row) { object_field(*raw_field(row, "authority_pass"), "blend")->boolean = true; });
   mutate([&](auto& row) { object_field(*object_field(*raw_field(row, "factory"), "route"), "factory")->string = "wrong"; });
   mutate([&](auto& row) { object_field(raw_field(row, "uniforms")->array.front(), "source")->string = "forged_source"; });
+  mutate([&](auto& row) { raw_field(row, "capabilities")->array.front().string = "foreign-capability"; });
 }
 
 TEST(effect_registry_admits_only_authenticated_scope_and_spectrum_audio_arrays) {

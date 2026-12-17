@@ -17721,24 +17721,24 @@ class Task30ExtrudeBvec2RelationalReductionTests(unittest.TestCase):
         self.assertNotIn("lessThanEqual", emit_typed_cpp._BUILTIN_NAMES)
         self.assertNotIn("bvec2", emit_typed_cpp._TYPES)
 
-        # The capability vocabulary is still exactly the 44 entries frozen
+        # The capability vocabulary is still exactly the entries frozen
         # before this task; the two-node relational/reduction closure never
         # widened it.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         spec = generate_typed_slice.load_slice(REPOSITORY)
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(tuple(spec["capabilities"]),
                          generate_typed_slice.APPROVED_CAPABILITIES)
 
         # Behavioral proof, not just a static list check: validate_capabilities
         # raises "missing capabilities" if ANYTHING reaches its internal
-        # bookkeeping (`used`) that is absent from the declared 44-entry
+        # bookkeeping (`used`) that is absent from the declared frozen
         # vocabulary — see generate_typed_slice.py's `missing = used -
         # set(capabilities)` gate. `all`/`lessThanEqual` are deliberately
         # skipped from `used.add`, exactly like `round`
         # (`if value.callee not in {"round", "all", "lessThanEqual"}:
         # used.add(value.callee)`). Since this call succeeds against the
-        # UNMODIFIED 44-entry tuple that itself excludes `all`/`lessThanEqual`,
+        # UNMODIFIED frozen tuple that itself excludes `all`/`lessThanEqual`,
         # it is direct evidence that neither builtin ever entered `used` —
         # had they, this call would have raised "missing capabilities all,
         # lessThanEqual".
@@ -17857,7 +17857,7 @@ class Task30ExtrudeBvec2RelationalReductionTests(unittest.TestCase):
         from tools.glslcpp.frontend import extrude_bvec2_relational_reduction_profile as profile_module
         self.assertEqual(PROFILE, profile_module.PROFILE)
         self.assertEqual(EXTRUDE_KEY, profile_module.EXTRUDE_KEY)
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
 
     @full_run_only
@@ -17953,7 +17953,7 @@ class Task30ExtrudeBvec2RelationalReductionTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "374b223e936ab7ee3b0c564f12cbc020af55ba2a27a779f609b95602694d323a",
             "src/typed_generated/typed_manifest.json":
-                "51a53caca1ce3566dcb28357f8f798135d99077144dc2e29e07f30249c2eef8c",
+                "89316a60e3fe9d9eb24eb3759a454959f2b1b8011d5c452654b3185226a8d74f",
             "include/noisemaker/generated/catalog.hpp":
                 "a0bbb90c96f6647ede3e6910b97010a35e33d1e1191325883a11073ad6a45fb0",
         }
@@ -18598,16 +18598,16 @@ class Task31CurlVectorMathTests(unittest.TestCase):
     def test_task31_capability_and_type_vocabulary_are_identity_scoped_not_widened(self) -> None:
         from tools.glslcpp import emit_typed_cpp, generate_typed_slice
 
-        # tanh is absent from the 44-entry vocabulary and from both
+        # tanh is absent from the frozen vocabulary and from both
         # authorities' builtin-name tables everywhere -- it follows the
         # identity-scoped skip pattern used by round/all/lessThanEqual/
         # floatBitsToUint, never a bare vocabulary addition.
         self.assertNotIn("tanh", generate_typed_slice.APPROVED_CAPABILITIES)
         self.assertNotIn("tanh", generate_typed_slice._BUILTINS)
         self.assertNotIn("tanh", emit_typed_cpp._BUILTIN_NAMES)
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         spec = generate_typed_slice.load_slice(REPOSITORY)
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(tuple(spec["capabilities"]),
                          generate_typed_slice.APPROVED_CAPABILITIES)
 
@@ -18629,7 +18629,7 @@ class Task31CurlVectorMathTests(unittest.TestCase):
         self.assertEqual(1, emitter_source.count(literal))
 
         # Behavioral proof, not just a static list check: validate_capabilities
-        # succeeds against the UNMODIFIED 44-entry tuple (which itself
+        # succeeds against the UNMODIFIED frozen tuple (which itself
         # excludes tanh) when authenticating Curl -- direct evidence tanh
         # never enters `used`, mirroring round/all/lessThanEqual.
         _, source_hash, exact = self.exact_program()
@@ -18966,7 +18966,7 @@ class Task31CurlVectorMathTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "a3edc49bae34b8035bf41601a6b519a1d47f5bc25665143baea57a77a7be2aa4",
             "src/typed_generated/typed_manifest.json":
-                "8eea57989a687b456c2baf2967f3ab7f6245f588743ba9c6a2294aa38a6c10bb",
+                "698f1be91c8b82ecbf14b4f896a5b7c16699e58d027338d28dfe911a23397703",
             "include/noisemaker/generated/catalog.hpp":
                 "a47c84fb2bd9a5fbe7c336f5aad7c002c1a06101149cc117d7b3a73e0a9923f4",
         }
@@ -19151,7 +19151,7 @@ class Task32GradeClusterTests(unittest.TestCase):
             authenticate_grade_luma_weights(
                 lut_typed, lut_hash, LUMA_PROFILES["filter/grade:primary"])
 
-    def test_task32_capability_vocabulary_stays_frozen_at_forty_four_entries(self) -> None:
+    def test_task32_capability_vocabulary_stays_frozen_at_its_size(self) -> None:
         from tools.glslcpp import generate_typed_slice
         from tools.glslcpp.emit_typed_cpp import render_typed_cpp
         from tools.glslcpp.frontend.grade_luma_weights_profile import (
@@ -19160,7 +19160,7 @@ class Task32GradeClusterTests(unittest.TestCase):
             PROFILES as INDEX_PROFILES)
 
         before = tuple(generate_typed_slice.APPROVED_CAPABILITIES)
-        self.assertEqual(45, len(before))
+        self.assertEqual(49, len(before))
         for key in self.ALL_KEYS:
             with self.subTest(key=key):
                 _, source_hash, typed = self.exact_program(key)
@@ -19172,7 +19172,7 @@ class Task32GradeClusterTests(unittest.TestCase):
                     source_hash=source_hash, **kwargs)
                 render_typed_cpp(typed, key, source_hash, **kwargs)
         self.assertEqual(before, tuple(generate_typed_slice.APPROVED_CAPABILITIES))
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
 
     def test_task32_validator_and_emitter_require_both_profiles_where_expected(self) -> None:
         from tools.glslcpp import generate_typed_slice
@@ -19539,7 +19539,7 @@ class Task32GradeClusterTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "a6a009f08a2a1d9929370317d8bd428c9b8b5e4b69bf94932d70df12e4b44434",
             "src/typed_generated/typed_manifest.json":
-                "e3e0185b13a46594ac5ed4ac8cdac549a730ab9c00119924c81fb7d5368834cc",
+                "8c16fe218f954d9cebbcb65b14a1a2539a08eb6e0bc31aef7aef754f0be203bb",
             "include/noisemaker/generated/catalog.hpp":
                 "25b838ccd789bbe5163023ba112917c70f7c6bc3f78cade1eb08a4d795b3b663",
         }
@@ -19644,7 +19644,7 @@ class Task32GradeClusterTests(unittest.TestCase):
             generate_typed_slice.GATHER_SORTED_ROUND_PROFILE,
         }
         self.assertEqual(set(), set(all_names) & other_profiles)
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
 
 
@@ -20048,12 +20048,12 @@ class Task33DerivativeAdmissionTests(unittest.TestCase):
             self.assertNotIn(name, generate_typed_slice.APPROVED_CAPABILITIES)
             self.assertNotIn(name, generate_typed_slice._BUILTINS)
             self.assertNotIn(name, emit_typed_cpp._BUILTIN_NAMES)
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         spec = generate_typed_slice.load_slice(REPOSITORY)
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
 
         # Behavioral proof: validate_capabilities succeeds against the
-        # UNMODIFIED 44-entry tuple for every one of the 17 admitted
+        # UNMODIFIED frozen tuple for every one of the 17 admitted
         # programs -- direct evidence none of dFdx/dFdy/fwidth ever enters
         # `used`.
         from tools.glslcpp.frontend.derivative_admission_profile import PROFILE
@@ -20328,9 +20328,9 @@ class MutableGlobalFrameIntegrationTests(unittest.TestCase):
 
         # Neither frozen vocabulary grows: it is the STORAGE CLASS, not the
         # type, that this mechanism admits, and there is no capability token.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn("mutable-global-frame",
                          generate_typed_slice.APPROVED_CAPABILITIES)
@@ -21081,9 +21081,9 @@ class ConstGlobalNineTableIntegrationTests(unittest.TestCase):
         # Neither frozen vocabulary grows. `ivec2` and `float` were already
         # approved; only the ARRAY WRAPPER is new, and it is admitted by node
         # identity, so there is no capability token and no type entry.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn("const-global-nine-table",
                          generate_typed_slice.APPROVED_CAPABILITIES)
@@ -22815,9 +22815,9 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
 
         # Neither frozen vocabulary grows: it is the STORAGE CLASS, not the
         # type, that this mechanism admits, and there is no capability token.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn("mutable-global-array",
                          generate_typed_slice.APPROVED_CAPABILITIES)
@@ -23595,9 +23595,9 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
 
         # Neither frozen vocabulary grows: it is the STORAGE CLASS, not the
         # type, that this mechanism admits, and there is no capability token.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn("mutable-global-array",
                          generate_typed_slice.APPROVED_CAPABILITIES)
@@ -24362,9 +24362,9 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
 
         # Neither frozen vocabulary grows: it is the STORAGE CLASS, not the
         # type, that this mechanism admits, and there is no capability token.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn("mutable-global-array",
                          generate_typed_slice.APPROVED_CAPABILITIES)
@@ -24904,9 +24904,9 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
 
         # Neither frozen vocabulary grows: varying admission is pure
         # expression lowering, and there is no capability token for it.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn(self.PROFILE,
                          generate_typed_slice.APPROVED_CAPABILITIES)
@@ -25503,9 +25503,9 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
 
         # Neither frozen vocabulary grows: the textureLod admission is an
         # identity alias over the existing texture path.
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(17, len(generate_typed_slice.APPROVED_TYPES))
-        self.assertEqual(45, len(spec["capabilities"]))
+        self.assertEqual(49, len(spec["capabilities"]))
         self.assertEqual(17, len(spec["types"]))
         self.assertNotIn(self.PROFILE,
                          generate_typed_slice.APPROVED_CAPABILITIES)

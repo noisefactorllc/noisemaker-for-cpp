@@ -333,7 +333,7 @@ class GlyphMapNonnegativeIntShiftProfileTests(unittest.TestCase):
 
     def test_global_vocabularies_remain_frozen(self):
         frozen = {
-            "capabilities": (45, "aee50eef847f1fe176c6a22e73a7400b342e766566a71996c38621945809549f"),
+            "capabilities": (49, "35bca796340e2c6bde7fe6717ce6d7b63104356ef6980094c500d0f630a2daaf"),
             "types": (17, "aa4ab00ac3b34ece6681eaa55435817b7908c9b8ea421a6eca1931f6ab4791c7"),
             "binary": (17, "cceb35790b79fa895906c57d7e81f0056fac404cf7448eec9b8d9dbb49b705b0"),
             "assignment": (6, "99a6ede7544a02082e0b72d83690c3b68d8c846e221078e3e90ac10463d498e2"),
@@ -425,7 +425,7 @@ class GlyphMapNonnegativeIntShiftProfileTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "2822d25f26041505e8d42933bac246bbd518ba4f90ab31aa5087a242f791b5b5",
             "src/typed_generated/typed_manifest.json":
-                "4cfa671d662e17c17adc20044dcb606223c75713a25b1b957802b2c54466e914",
+                "33c204e5e6f3aa236ef2ff2b2e46903350ddc0af7c456a05940f89f94762af9a",
             "include/noisemaker/generated/catalog.hpp":
                 "a9e99e5bc57bb06d2e0307b8255fc39a2fb769b7e9aff808e18b2bd4de1b4f53",
         }
@@ -433,7 +433,7 @@ class GlyphMapNonnegativeIntShiftProfileTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "efa667721e7feae965a9d8af61fc9c108ce68b0e8eef4aac7229429d75ddd800",
             "src/typed_generated/typed_manifest.json":
-                "3b7a3325ad26c908429634ffa89eb4b88c667ddb732b563a50cc44aa7f09063e",
+                "4bc0c457c63cb7a30b9542a3f2415f042141d1ff3a163585c444567feb600fc9",
             "include/noisemaker/generated/catalog.hpp":
                 "e1e42ad869ed3095a2fe263d36cc5ca59d45939044d3fa8bc1beaa2f5fb10888",
         }

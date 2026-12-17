@@ -530,9 +530,9 @@ class ShapesFloatBitsIngressLedgerTests(unittest.TestCase):
 class ShapesFloatBitsIngressVocabularyTests(unittest.TestCase):
     def test_no_new_capability_token_is_introduced(self):
         _module()
-        self.assertEqual(45, len(generate_typed_slice.APPROVED_CAPABILITIES))
+        self.assertEqual(49, len(generate_typed_slice.APPROVED_CAPABILITIES))
         self.assertEqual(
-            "aee50eef847f1fe176c6a22e73a7400b342e766566a71996c38621945809549f",
+            "35bca796340e2c6bde7fe6717ce6d7b63104356ef6980094c500d0f630a2daaf",
             hashlib.sha256(repr(
                 generate_typed_slice.APPROVED_CAPABILITIES).encode()).hexdigest())
         self.assertNotIn("floatBitsToUint",
