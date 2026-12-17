@@ -914,7 +914,11 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
   } else if (parameter.type == "vec2" || parameter.type == "vec3" || parameter.type == "vec4") {
     const std::size_t width = static_cast<std::size_t>(parameter.type.back() - '0');
     if (value.kind != PlanValue::Kind::array || value.array.size() != width) type_error(name, "must be a " + parameter.type);
-    for (const auto& item : value.array) if (item.kind != PlanValue::Kind::number) type_error(name, "must be a " + parameter.type);
+    for (const auto& item : value.array) {
+      if (item.kind != PlanValue::Kind::number && item.kind != PlanValue::Kind::oscillator) {
+        type_error(name, "must be a " + parameter.type);
+      }
+    }
   } else if (parameter.type == "mat3") {
     if (value.kind != PlanValue::Kind::array || value.array.size() != 9) type_error(name, "must be a mat3");
     for (const auto& item : value.array) if (item.kind != PlanValue::Kind::number || !std::isfinite(item.number)) type_error(name, "must be a mat3");

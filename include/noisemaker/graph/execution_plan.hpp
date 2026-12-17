@@ -244,6 +244,12 @@ struct ParsedShadersPragma {
   std::string path_segment;
 };
 
+struct CompileDiagnostic {
+  std::string code;
+  std::string severity;
+  std::string message;
+};
+
 struct ExecutionPlan {
   std::vector<std::string> search;
   std::optional<std::string> shaders_pragma;
@@ -257,6 +263,7 @@ struct ExecutionPlan {
   bool require_executable = false;
   bool executable = false;
   std::vector<PassAdmission> availability;
+  std::vector<CompileDiagnostic> diagnostics;
   PlanProvenance provenance;
 };
 

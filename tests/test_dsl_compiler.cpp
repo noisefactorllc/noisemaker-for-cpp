@@ -1021,6 +1021,90 @@ TEST(dsl_compiler_direct_registry_api_still_rejects_non_finite_member_and_numeri
                     std::invalid_argument);
 }
 
+TEST(dsl_compiler_vector_osc_and_non_numeric_array_or_color_s002_fallback) {
+  using noisemaker::graph::EffectStep;
+  using noisemaker::graph::PlanValue;
+  noisemaker::Renderer renderer;
+
+  // vec3 with osc(...) component compiles with zero diagnostics and preserves the oscillator.
+  {
+    const auto plan = renderer.compile(
+        "search synth, render\n"
+        "solid().meshRender(rotation: vec3(osc(min: 0, max: 1), 10, 20)).write(o0)\n");
+    REQUIRE(plan.diagnostics.empty());
+    const auto& mesh_step = std::get<EffectStep>(plan.chains.at(0).steps.at(1));
+    const PlanValue* rotation = nullptr;
+    for (const auto& binding : mesh_step.params) {
+      if (binding.name == "rotation") rotation = &binding.value;
+    }
+    REQUIRE(rotation != nullptr);
+    REQUIRE(rotation->kind == PlanValue::Kind::array && rotation->array.size() == 3U);
+    REQUIRE(rotation->array[0].kind == PlanValue::Kind::oscillator);
+    REQUIRE(rotation->array[1].kind == PlanValue::Kind::number && rotation->array[1].number == 10.0);
+    REQUIRE(rotation->array[2].kind == PlanValue::Kind::number && rotation->array[2].number == 20.0);
+  }
+
+  // Animated vec3 component resolves against ExecutionInputs::time across multiple renders,
+  // including when bound through a let variable.
+  {
+    const auto plan = renderer.compile(
+        "search synth, filter\n"
+        "let tint = vec3(osc(min: 0, max: 1), 0, 0)\n"
+        "solid(color: #808080).grade(wheelMidtones: tint).write(o0)\n");
+    REQUIRE(plan.diagnostics.empty());
+    noisemaker::RenderOptions opts;
+    opts.width = 4U;
+    opts.height = 4U;
+    opts.seed = 1.0;
+    opts.time = 0.0;
+    const auto at_zero = renderer.render(plan, opts).to_rgba8();
+    opts.time = 0.5;
+    const auto at_half = renderer.render(plan, opts).to_rgba8();
+    REQUIRE(at_zero != at_half);
+  }
+
+  // Non-numeric element inside array literal emits S002 warning and substitutes 0.
+  {
+    const auto plan = renderer.compile(
+        "search synth\n"
+        "solid(color: [osc(min: 0, max: 1), 0.25, 0.5]).write(o0)\n");
+    REQUIRE(plan.diagnostics.size() == 1U);
+    REQUIRE(plan.diagnostics[0].code == "S002");
+    REQUIRE(plan.diagnostics[0].severity == "warning");
+    const auto& step = std::get<EffectStep>(plan.chains.at(0).steps.at(0));
+    const PlanValue* color = nullptr;
+    for (const auto& binding : step.params) {
+      if (binding.name == "color") color = &binding.value;
+    }
+    REQUIRE(color != nullptr && color->kind == PlanValue::Kind::array && color->array.size() == 3U);
+    REQUIRE(color->array[0].kind == PlanValue::Kind::number && color->array[0].number == 0.0);
+    REQUIRE(color->array[1].kind == PlanValue::Kind::number && color->array[1].number == 0.25);
+    REQUIRE(color->array[2].kind == PlanValue::Kind::number && color->array[2].number == 0.5);
+    noisemaker::RenderOptions opts;
+    opts.width = 2U;
+    opts.height = 2U;
+    const auto rendered = renderer.render(plan, opts);
+    const auto px = rendered.surface().data();
+    REQUIRE(px[0] == 0.0f && px[1] == 0.25f && px[2] == 0.5f && px[3] == 1.0f);
+  }
+
+  // Non-numeric element inside color vec3(...) emits S002 warning and substitutes 0.
+  {
+    const auto plan = renderer.compile(
+        "search synth\n"
+        "solid(color: vec3(osc(min: 0, max: 1), 0.25, 0.5)).write(o0)\n");
+    REQUIRE(plan.diagnostics.size() == 1U);
+    REQUIRE(plan.diagnostics[0].code == "S002");
+    REQUIRE(plan.diagnostics[0].severity == "warning");
+    noisemaker::RenderOptions opts;
+    opts.width = 2U;
+    opts.height = 2U;
+    const auto rendered = renderer.render(plan, opts);
+    const auto px = rendered.surface().data();
+    REQUIRE(px[0] == 0.0f && px[1] == 0.25f && px[2] == 0.5f && px[3] == 1.0f);
+  }
+}
+
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN
 namespace {
 std::string oracle_escape(const std::string& value) {

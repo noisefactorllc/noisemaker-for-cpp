@@ -177,7 +177,9 @@ class Parser {
     Binding result;
     result.name = name.lexeme;
     result.loc = location(start);
-    if (peek().type == TokenType::identifier && peek(1).lexeme == "(") {
+    const bool vector_constructor =
+        peek().lexeme == "vec2" || peek().lexeme == "vec3" || peek().lexeme == "vec4";
+    if (peek().type == TokenType::identifier && peek(1).lexeme == "(" && !vector_constructor) {
       Call first = call();
       if ((first.name == "read" || first.name == "read3d") && is_punctuation(".")) {
         result.value = expression_chain(std::move(first));

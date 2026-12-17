@@ -273,7 +273,31 @@ std::optional<double> declared_number(const std::optional<effects::Value>& value
   return std::numeric_limits<double>::quiet_NaN();
 }
 
+std::optional<double> declared_component_number(const std::optional<effects::Value>& value,
+                                                std::size_t index) {
+  if (!value.has_value()) return std::nullopt;
+  if (value->kind == effects::ValueKind::array) {
+    if (index >= value->array.size()) return std::nullopt;
+    const auto& element = value->array[index];
+    if (element.kind == effects::ValueKind::number && std::isfinite(element.number)) {
+      return element.number;
+    }
+    return std::nullopt;
+  }
+  if (value->kind == effects::ValueKind::number && std::isfinite(value->number)) {
+    return value->number;
+  }
+  return std::nullopt;
+}
+
 }  // namespace
+
+bool is_bound_value(const PlanValue& value) noexcept {
+  if (value.kind == PlanValue::Kind::oscillator) return true;
+  if (value.kind != PlanValue::Kind::array) return false;
+  return std::any_of(value.array.begin(), value.array.end(),
+                     [](const PlanValue& item) { return item.kind == PlanValue::Kind::oscillator; });
+}
 
 std::optional<AutomationSpec> automation_spec(const effects::ParameterDefinition* parameter, bool legacy1x) {
   if (parameter == nullptr) return std::nullopt;
@@ -297,6 +321,17 @@ std::optional<AutomationSpec> automation_spec(const effects::ParameterDefinition
   return std::nullopt;
 }
 
+std::optional<AutomationSpec> component_automation_spec(
+    const effects::ParameterDefinition* parameter, std::size_t index) {
+  if (parameter == nullptr) return std::nullopt;
+  const auto min = declared_component_number(parameter->min, index);
+  const auto max = declared_component_number(parameter->max, index);
+  if (min.has_value() && max.has_value()) {
+    return AutomationSpec{min, max, false, false};
+  }
+  return std::nullopt;
+}
+
 double resolve_automation(const PlanValue& value, double normalized_time, const std::optional<AutomationSpec>& spec) {
   std::optional<Range> range;
   if (spec.has_value() && spec->min.has_value() && spec->max.has_value()) range = Range{*spec->min, *spec->max};
@@ -307,6 +342,31 @@ double resolve_automation(const PlanValue& value, double normalized_time, const 
   const auto coerced = coerce_discrete_int(resolved, spec->min, spec->max);
   if (!coerced.ok) throw std::range_error("integer automation exceeds the exact numeric range");
   return coerced.value;
+}
+
+PlanValue resolve_automation_value(const PlanValue& value, double normalized_time,
+                                   const effects::ParameterDefinition* parameter, bool legacy1x) {
+  if (value.kind == PlanValue::Kind::array) {
+    if (!is_bound_value(value)) return value;
+    std::vector<PlanValue> resolved;
+    resolved.reserve(value.array.size());
+    for (std::size_t index = 0; index < value.array.size(); ++index) {
+      const auto& component = value.array[index];
+      if (component.kind == PlanValue::Kind::oscillator) {
+        resolved.push_back(PlanValue::number_value(
+            resolve_automation(component, normalized_time,
+                               component_automation_spec(parameter, index))));
+      } else {
+        resolved.push_back(component);
+      }
+    }
+    return PlanValue::array_value(std::move(resolved));
+  }
+  if (value.kind == PlanValue::Kind::oscillator) {
+    return PlanValue::number_value(
+        resolve_automation(value, normalized_time, automation_spec(parameter, legacy1x)));
+  }
+  return value;
 }
 
 }  // namespace noisemaker::graph

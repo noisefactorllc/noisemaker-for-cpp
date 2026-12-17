@@ -120,7 +120,7 @@ void for_each_chain(const ExecutionChain& chain, F&& visit) {
 
 [[nodiscard]] bool has_automation(const EffectStep& step) {
   return std::any_of(step.params.begin(), step.params.end(), [](const ParameterBinding& binding) {
-    return binding.value.kind == PlanValue::Kind::oscillator;
+    return is_bound_value(binding.value);
   });
 }
 
@@ -132,8 +132,7 @@ void for_each_chain(const ExecutionChain& chain, F&& visit) {
   for (const auto& candidate : definition.parameters) {
     if (candidate.name == name) declared = &candidate;
   }
-  return PlanValue::number_value(
-      resolve_automation(value, inputs.time, automation_spec(declared, legacy1x)));
+  return resolve_automation_value(value, inputs.time, declared, legacy1x);
 }
 
 [[nodiscard]] EffectStep effective_parameters(const EffectStep& step,
@@ -144,7 +143,7 @@ void for_each_chain(const ExecutionChain& chain, F&& visit) {
                                  != step.explicit_params.end();
   for (auto& binding : resolved.params) {
     if (binding.name == "seed" && !has_explicit_seed) binding.value = PlanValue::number_value(inputs.seed);
-    if (binding.value.kind != PlanValue::Kind::oscillator) continue;
+    if (!is_bound_value(binding.value)) continue;
     binding.value = resolve_bound_value(binding.value, binding.name, definition, inputs, legacy1x);
   }
   return resolved;
@@ -1522,7 +1521,7 @@ ChainChannels publish_channels(const effects::EffectDefinition& definition, std:
                                                const ExecutionInputs& inputs, std::string_view name,
                                                PlanValue& resolved) {
   const auto* value = parameter(step, name);
-  if (!value || value->kind != PlanValue::Kind::oscillator) return value;
+  if (!value || !is_bound_value(*value)) return value;
   const auto& definition = plan.effects.at(step.snapshot_index).definition;
   resolved = resolve_bound_value(*value, name, definition, inputs, is_legacy_1x_edition(plan));
   return &resolved;

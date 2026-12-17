@@ -420,11 +420,7 @@ bool add_unique_ref(std::vector<UnboundRef>& refs, UnboundRef ref) {
 // The authority's CompileScope: the bindings of a program plus the compiler of
 // chain arguments. A chain in an argument compiles to its own chain that writes
 // a hidden surface named `inline:N`; the consuming step carries it.
-struct Diagnostic {
-  std::string code;
-  std::string severity;
-  std::string message;
-};
+using Diagnostic = graph::CompileDiagnostic;
 
 struct EnumTables {
   // effect namespace -> object(function -> object(parameter -> object(choice -> value)))
@@ -903,10 +899,12 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
     }
     case Value::Kind::vector: {
       std::vector<PlanValue> values;
+      values.reserve(value.vector().values.size());
       for (const auto& item : value.vector().values) values.push_back(evaluate(item, scope, 0, resolving));
-      bool numeric = values.size() == value.vector().width;
-      for (const auto& item : values) numeric = numeric && item.kind == PlanValue::Kind::number;
-      if (!numeric) value_error("vec" + std::to_string(value.vector().width) + " requires " + std::to_string(value.vector().width) + " numeric values", value.loc);
+      if (values.size() != value.vector().width) {
+        value_error("vec" + std::to_string(value.vector().width) + " requires " +
+                    std::to_string(value.vector().width) + " numeric values", value.loc);
+      }
       return PlanValue::array_value(std::move(values));
     }
     case Value::Kind::unary: {
@@ -1280,6 +1278,35 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
           }
         }
         resolved = resolve_numeric_argument(*parameter, std::move(resolved), call, argument, scope);
+      } else if (resolved.kind == PlanValue::Kind::array) {
+        const auto& expr = bound_expression(argument.value, scope);
+        if (expr.kind == Value::Kind::array) {
+          for (auto& item : resolved.array) {
+            if (item.kind != PlanValue::Kind::number) {
+              scope.diagnostics.push_back(Diagnostic{
+                  "S002", "warning",
+                  "Array element must be a number for '" + *name + "' in " + call.name + "()"});
+              item = PlanValue::number_value(0.0);
+            }
+          }
+        } else if (expr.kind == Value::Kind::vector) {
+          const std::size_t vec_width = expr.vector().width;
+          const bool matching_vector =
+              (parameter->type == "vec2" && vec_width == 2U) ||
+              (parameter->type == "vec3" && vec_width == 3U) ||
+              (parameter->type == "vec4" && vec_width == 4U) ||
+              (parameter->type == "color" && (vec_width == 3U || vec_width == 4U));
+          if (matching_vector) {
+            for (auto& item : resolved.array) {
+              if (item.kind == PlanValue::Kind::number) continue;
+              if (parameter->type == "vec3" && item.kind == PlanValue::Kind::oscillator) continue;
+              scope.diagnostics.push_back(Diagnostic{
+                  "S002", "warning",
+                  "Argument out of range for '" + *name + "' in " + call.name + "()"});
+              item = PlanValue::number_value(0.0);
+            }
+          }
+        }
       }
     }
     result.push_back({argument.name, resolved, source_form(argument.value, scope), argument.loc,
@@ -2095,6 +2122,7 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
       if (admission.status != graph::AvailabilityStatus::compatible && admission.status != graph::AvailabilityStatus::scatter) throw DslError(availability_text(admission), scope.first_unavailable);
     }
   }
+  plan.diagnostics = std::move(scope.diagnostics);
   plan.provenance.plan_payload_sha256 = graph::detail::plan_payload_sha256(plan);
   return plan;
 }

@@ -103,3 +103,58 @@ TEST(automation_spec_follows_the_parameter_declaration) {
   REQUIRE(!noisemaker::graph::automation_spec(&color).has_value());
   REQUIRE(!noisemaker::graph::automation_spec(nullptr).has_value());
 }
+
+TEST(bound_vector_automation_resolves_components_across_times) {
+  using noisemaker::effects::ParameterDefinition;
+  using noisemaker::effects::Value;
+  using noisemaker::graph::is_bound_value;
+  using noisemaker::graph::PlanValue;
+  using noisemaker::graph::resolve_automation_value;
+
+  const PlanValue plain_vec = PlanValue::array_value({n(1.0), n(2.0)});
+  REQUIRE(!is_bound_value(plain_vec));
+
+  // vec2 with per-component array min/max bounds (sine: 0 at t=0, 0.5 at t=0.25, 1 at t=0.5).
+  ParameterDefinition v2_param{};
+  v2_param.type = "vec2";
+  v2_param.min = Value::array_value({Value::number_value(-10.0), Value::number_value(0.0)});
+  v2_param.max = Value::array_value({Value::number_value(10.0), Value::number_value(100.0)});
+  const PlanValue v2_bound = PlanValue::array_value({osc(0, n(0.0), n(1.0)), n(42.0)});
+  REQUIRE(is_bound_value(v2_bound));
+  const auto v2_t0 = resolve_automation_value(v2_bound, 0.0, &v2_param);
+  const auto v2_t25 = resolve_automation_value(v2_bound, 0.25, &v2_param);
+  const auto v2_t50 = resolve_automation_value(v2_bound, 0.5, &v2_param);
+  REQUIRE(v2_t0.kind == PlanValue::Kind::array && v2_t0.array.size() == 2U);
+  REQUIRE(std::fabs(v2_t0.array[0].number - (-10.0)) < 1e-12);
+  REQUIRE(v2_t0.array[1].number == 42.0);
+  REQUIRE(std::fabs(v2_t25.array[0].number - 0.0) < 1e-12);
+  REQUIRE(std::fabs(v2_t50.array[0].number - 10.0) < 1e-12);
+
+  // vec3 with scalar min/max bounds across render times.
+  ParameterDefinition v3_param{};
+  v3_param.type = "vec3";
+  v3_param.min = Value::number_value(-180.0);
+  v3_param.max = Value::number_value(180.0);
+  const PlanValue v3_bound = PlanValue::array_value({osc(0, n(0.0), n(1.0)), n(10.0), n(20.0)});
+  REQUIRE(is_bound_value(v3_bound));
+  const auto v3_t0 = resolve_automation_value(v3_bound, 0.0, &v3_param);
+  const auto v3_t50 = resolve_automation_value(v3_bound, 0.5, &v3_param);
+  REQUIRE(std::fabs(v3_t0.array[0].number - (-180.0)) < 1e-12);
+  REQUIRE(v3_t0.array[1].number == 10.0 && v3_t0.array[2].number == 20.0);
+  REQUIRE(std::fabs(v3_t50.array[0].number - 180.0) < 1e-12);
+
+  // vec4 without min/max uses unscaled oscillator output [min..max].
+  ParameterDefinition v4_param{};
+  v4_param.type = "vec4";
+  const PlanValue v4_bound = PlanValue::array_value(
+      {osc(0, n(0.25), n(0.75)), n(0.1), osc(0, n(0.0), n(1.0)), n(1.0)});
+  REQUIRE(is_bound_value(v4_bound));
+  const auto v4_t0 = resolve_automation_value(v4_bound, 0.0, &v4_param);
+  const auto v4_t50 = resolve_automation_value(v4_bound, 0.5, &v4_param);
+  REQUIRE(std::fabs(v4_t0.array[0].number - 0.25) < 1e-12);
+  REQUIRE(v4_t0.array[1].number == 0.1);
+  REQUIRE(std::fabs(v4_t0.array[2].number - 0.0) < 1e-12);
+  REQUIRE(v4_t0.array[3].number == 1.0);
+  REQUIRE(std::fabs(v4_t50.array[0].number - 0.75) < 1e-12);
+  REQUIRE(std::fabs(v4_t50.array[2].number - 1.0) < 1e-12);
+}
