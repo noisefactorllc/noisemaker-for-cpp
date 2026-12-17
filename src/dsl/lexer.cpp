@@ -56,9 +56,12 @@ bool ascii_identifier_start(std::uint32_t cp) noexcept {
 bool ascii_identifier_part(std::uint32_t cp) noexcept { return ascii_identifier_start(cp) || ascii_digit(cp); }
 // `subchain` is reserved as in the authority's tokenizer (upstream's
 // RESERVED_KEYWORDS), so it can only open a subchain block after a '.'.
+// The control-flow words are reserved too: they start statements and never
+// name an effect or a binding.
 bool is_keyword(std::string_view word) noexcept {
   return word == "search" || word == "let" || word == "render" || word == "true" || word == "false" ||
-         word == "subchain";
+         word == "subchain" || word == "if" || word == "elif" || word == "else" || word == "break" ||
+         word == "continue" || word == "return";
 }
 bool is_punctuation(char ch) noexcept {
   return ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '{' || ch == '}' || ch == ',' ||

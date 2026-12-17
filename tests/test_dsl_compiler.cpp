@@ -1,6 +1,7 @@
 #include "noisemaker/dsl/compiler.hpp"
 #include "noisemaker/js_number.hpp"
 #include "noisemaker/renderer.hpp"
+#include "noisemaker/graph/executor.hpp"
 #include "noisemaker/effects/catalog.hpp"
 
 #include "test_harness.hpp"
@@ -908,6 +909,110 @@ TEST(dsl_compiler_direct_registry_api_still_rejects_non_finite_member_and_numeri
                     std::invalid_argument);
 }
 
+TEST(dsl_compiler_compiles_control_flow_into_plan_entries) {
+  noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
+  using Entry = noisemaker::graph::ExecutionChain;
+  const auto plan = noisemaker::dsl::compile(
+      "search synth\nlet x = 5\nnoise().write(o0)\nif (1) {\n  let x = 2\n  noise(scaleX: x).write(o1)\n} elif (0) {\n  break\n} else {\n  return 3\n}\nnoise(scaleX: x).write(o2)\nrender(o0)\n", registry);
+  REQUIRE(plan.chains.size() == 3);
+  REQUIRE(plan.chains[0].kind == Entry::Kind::chain);
+  REQUIRE(plan.chains[1].kind == Entry::Kind::branch);
+  REQUIRE(plan.chains[1].condition.kind == noisemaker::dsl::Value::Kind::number);
+  REQUIRE(plan.chains[1].condition.number() == 1.0);
+  REQUIRE(plan.chains[1].then_body.size() == 1);
+  REQUIRE(plan.chains[1].then_body[0].kind == Entry::Kind::chain);
+  REQUIRE(param_value(effect_step(plan.chains[1].then_body[0], 0), "scaleX").number == 2.0);
+  REQUIRE(plan.chains[1].elif_clauses.size() == 1);
+  REQUIRE(plan.chains[1].elif_clauses[0].condition.number() == 0.0);
+  REQUIRE(plan.chains[1].elif_clauses[0].body.size() == 1);
+  REQUIRE(plan.chains[1].elif_clauses[0].body[0].kind == Entry::Kind::break_statement);
+  REQUIRE(plan.chains[1].else_body.size() == 1);
+  REQUIRE(plan.chains[1].else_body[0].kind == Entry::Kind::return_statement);
+  REQUIRE(plan.chains[1].else_body[0].return_value.has_value());
+  REQUIRE(plan.chains[1].else_body[0].return_value->number() == 3.0);
+  // The block's `let x = 2` does not reach the statement after the block.
+  REQUIRE(param_value(effect_step(plan.chains[2], 0), "scaleX").number == 5.0);
+}
+
+TEST(dsl_compiler_accepts_control_flow_conditions_as_the_authority_accepts_them) {
+  noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
+  using Entry = noisemaker::graph::ExecutionChain;
+  const auto kinds = [&](const std::string& source) {
+    std::vector<noisemaker::graph::ExecutionChain::Kind> result;
+    for (const auto& entry : noisemaker::dsl::compile(source, registry).chains) result.push_back(entry.kind);
+    return result;
+  };
+  REQUIRE(kinds("search synth\nlet x = synth.noise\nlet y = x\nif (y.type.simplex) {}\nrender(o0)\n") ==
+          std::vector<Entry::Kind>{Entry::Kind::branch});
+  REQUIRE(kinds("search synth\nlet x = synth.noise.type\nlet y = x\nif (y.simplex) {}\nrender(o0)\n") ==
+          std::vector<Entry::Kind>{Entry::Kind::branch});
+  REQUIRE(kinds("search synth\nnoise().write(o0)\nif (chance(0.5)) {\n  noise().write(o1)\n}\nrender(o0)\n") ==
+          (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::branch}));
+  REQUIRE(kinds("search synth\nnoise().write(o0)\nreturn\nrender(o0)\n") ==
+          (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::return_statement}));
+  REQUIRE(kinds("search synth\nnoise().write(o0)\ncontinue\nrender(o0)\n") ==
+          (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::continue_statement}));
+  REQUIRE(kinds("search synth\nnoise().write(o0)\nif (time) {\n  noise().write(o1)\n}\nrender(o0)\n") ==
+          (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::branch}));
+  REQUIRE(kinds("search synth\nnoise().write(o0)\nif (oscKind.sine) {\n  noise().write(o1)\n}\nrender(o0)\n") ==
+          (std::vector<Entry::Kind>{Entry::Kind::chain, Entry::Kind::branch}));
+  // A member path may name a reserved keyword, so `x.return` is a path.
+  REQUIRE(kinds("search synth\nlet x = foo.return\nnoise().write(o0)\nrender(o0)\n") ==
+          std::vector<Entry::Kind>{Entry::Kind::chain});
+  REQUIRE(kinds("search synth\nif (true) {\n  noise().write(o1)\n}\n") ==
+          std::vector<Entry::Kind>{Entry::Kind::branch});
+}
+
+TEST(dsl_compiler_refuses_control_flow_as_the_authority_refuses_it) {
+  noisemaker::effects::EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto refused = [&](const std::string& source) {
+    try {
+      static_cast<void>(noisemaker::dsl::compile(source, registry));
+      return std::string{};
+    } catch (const noisemaker::dsl::DslError& error) {
+      return std::string(error.what()) + (error.code.has_value() ? " [" + *error.code + "]" : "");
+    }
+  };
+  REQUIRE(refused("search synth\nlet a = noise\nif (a.type.simplex) {}\nrender(o0)\n").find(
+              "Unknown enum path: 'a.type.simplex'") != std::string::npos);
+  REQUIRE(refused("search synth\nlet x = noise\nlet y = x\nif (y) {}\nrender(o0)\n").find(
+              "Variable used before assignment: 'noise'") != std::string::npos);
+  REQUIRE(refused("search synth\nif (noise(scaleX: t)) {}\nlet t = 4\nrender(o0)\n").find(
+              "Variable used before assignment: 't'") != std::string::npos);
+  REQUIRE(refused("search synth\nif (oscKind.return) {}\nrender(o0)\n").find(
+              "Unknown enum path: 'oscKind.return'") != std::string::npos);
+  REQUIRE(refused("search synth\nnoise().write(o0)\nif (-chance(0.5)) {\n  noise().write(o1)\n}\nrender(o0)\n").find(
+              "Expected number") != std::string::npos);
+  REQUIRE(refused("search synth\nnoise().write(o0)\nif 1 {\n}\nrender(o0)\n").find("Expected \"(\"") != std::string::npos);
+  REQUIRE(refused("search synth\nlet if = 1\nnoise().write(o0)\nrender(o0)\n").find(
+              "Expected binding name after let") != std::string::npos);
+}
+
+TEST(dsl_renderer_refuses_a_plan_with_control_flow_before_running_passes) {
+  noisemaker::Renderer renderer;
+  noisemaker::RenderOptions options;
+  options.width = 2U;
+  options.height = 2U;
+  const auto message = [&](const std::string& source) {
+    try {
+      static_cast<void>(renderer.render(source, options));
+      return std::string{};
+    } catch (const noisemaker::graph::GraphError& error) {
+      return std::string(error.detail());
+    }
+  };
+  REQUIRE(message("search synth\nnoise().write(o0)\nif (true) {}\nrender(o0)\n") ==
+          "The runtime does not yet execute control flow ('if')");
+  REQUIRE(message("search synth\nnoise().write(o0)\nreturn\nrender(o0)\n") ==
+          "The runtime does not yet execute control flow ('return')");
+  REQUIRE(message("search synth\nnoise().write(o0)\ncontinue\nrender(o0)\n") ==
+          "The runtime does not yet execute control flow ('continue')");
+  REQUIRE(message("search synth\nnoise().write(o0)\nbreak\nrender(o0)\n") ==
+          "The runtime does not yet execute control flow ('break')");
+  REQUIRE(message("search synth\nnoise().write(o0)\nif (chance(0.5)) {\n  noise().write(o1)\n}\nrender(o0)\n") ==
+          "The runtime does not yet execute control flow ('if')");
+}
+
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN
 namespace {
 std::string oracle_escape(const std::string& value) {
@@ -1261,6 +1366,63 @@ std::string oracle_step(const noisemaker::graph::CompiledStep& step) {
   }, step);
 }
 
+std::string oracle_dsl_value(const noisemaker::dsl::Value& value) {
+  // A control-flow condition or return value is a parsed AST node; the
+  // authority projects it as the value it read.
+  using Kind = noisemaker::dsl::Value::Kind;
+  if (value.kind == Kind::number) return "{\"kind\":\"number\",\"value\":" + oracle_escape(oracle_number(value.number())) + "}";
+  if (value.kind == Kind::boolean) return "{\"kind\":\"boolean\",\"value\":" + std::string(value.boolean() ? "true" : "false") + "}";
+  if (value.kind == Kind::string) return "{\"kind\":\"string\",\"value\":" + oracle_escape(value.string_value()) + "}";
+  if (value.kind == Kind::array || value.kind == Kind::color) {
+    std::string result = "{\"kind\":\"array\",\"values\":[";
+    if (value.kind == Kind::array) {
+      const auto& values = value.array_value().values;
+      for (std::size_t index = 0; index < values.size(); ++index) { if (index) result += ','; result += oracle_dsl_value(values[index]); }
+    } else {
+      const auto& components = value.color_value().components;
+      std::vector<noisemaker::dsl::Value> values;
+      for (const double component : components) values.push_back(noisemaker::dsl::Value::number(component, value.loc));
+      for (std::size_t index = 0; index < values.size(); ++index) { if (index) result += ','; result += oracle_dsl_value(values[index]); }
+    }
+    return result + "]}";
+  }
+  if (value.kind == Kind::surface) {
+    const std::string& name = value.surface_value().name;
+    const bool numbered = name.size() > 1 && name.front() == 'o' &&
+        name.find_first_not_of("0123456789", 1) == std::string::npos;
+    return "{\"kind\":\"surface\",\"value\":{\"kind\":\"named\",\"name\":" + oracle_escape(name) + ",\"index\":" +
+           (numbered ? std::to_string(value.surface_value().index) : std::string("null")) + "}}";
+  }
+  return "{\"kind\":\"null\"}";
+}
+
+std::string oracle_entry(const noisemaker::graph::ExecutionChain& entry) {
+  using Kind = noisemaker::graph::ExecutionChain::Kind;
+  if (entry.kind == Kind::chain) return oracle_chain(entry);
+  const std::string loc = oracle_loc(entry.loc);
+  const auto entries = [](const std::vector<noisemaker::graph::ExecutionChain>& body) {
+    std::string result;
+    for (std::size_t index = 0; index < body.size(); ++index) { if (index) result += ','; result += oracle_entry(body[index]); }
+    return result;
+  };
+  if (entry.kind == Kind::branch) {
+    std::string result = "{\"kind\":\"branch\",\"loc\":" + loc + ",\"condition\":" + oracle_dsl_value(entry.condition) + ",\"then\":[" + entries(entry.then_body) + "],\"elif\":[";
+    for (std::size_t index = 0; index < entry.elif_clauses.size(); ++index) {
+      if (index) result += ',';
+      const auto& clause = entry.elif_clauses[index];
+      result += "{\"loc\":" + oracle_loc(clause.loc) + ",\"condition\":" + oracle_dsl_value(clause.condition) +
+                ",\"then\":[" + entries(clause.body) + "]}";
+    }
+    return result + "],\"else\":[" + entries(entry.else_body) + "]}";
+  }
+  if (entry.kind == Kind::return_statement) {
+    return "{\"kind\":\"return\",\"loc\":" + loc +
+           (entry.return_value.has_value() ? ",\"value\":" + oracle_dsl_value(*entry.return_value) : std::string{}) + "}";
+  }
+  return "{\"kind\":\"" + std::string(entry.kind == Kind::break_statement ? "break" : "continue") +
+         "\",\"loc\":" + loc + "}";
+}
+
 std::string oracle_snapshot(const noisemaker::graph::PlanEffectSnapshot& snapshot) {
   std::string result = "{\"effectId\":" + oracle_escape(snapshot.definition.id) +
                        ",\"definition\":" + oracle_definition(snapshot.definition) + ",\"admissions\":[";
@@ -1338,7 +1500,7 @@ int main(int argc, char** argv) {
     output += "],\"effects\":[";
     for (std::size_t index = 0; index < plan.effects.size(); ++index) { if (index) output += ','; output += oracle_snapshot(plan.effects[index]); }
     output += "],\"chains\":[";
-    for (std::size_t chain_index = 0; chain_index < plan.chains.size(); ++chain_index) { if (chain_index) output += ','; output += oracle_chain(plan.chains[chain_index]); }
+    for (std::size_t chain_index = 0; chain_index < plan.chains.size(); ++chain_index) { if (chain_index) output += ','; output += oracle_entry(plan.chains[chain_index]); }
     output += "],\"renderSurface\":" + oracle_surface(plan.render_surface) + ",\"requireExecutable\":" + (require_executable ? "true" : "false") + ",\"executable\":" + (plan.executable ? "true" : "false") + ",\"availability\":[";
     for (std::size_t index = 0; index < plan.availability.size(); ++index) { if (index) output += ','; output += oracle_admission(plan.availability[index]); }
     const auto& p = plan.provenance;

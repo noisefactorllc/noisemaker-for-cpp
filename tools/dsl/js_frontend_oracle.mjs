@@ -29,8 +29,8 @@ if (compilerMode) {
   process.exit(0)
 }
 const EXPECTED_MODULE_SHA256 = new Map([
-  ['src/dsl/parser.js', '7e05488a91bafe5e206c14de9dd373c51468d2f0111db2db2dcf60a5b1b96b45'],
-  ['src/dsl/tokenize.js', '3f19bfa80cb7fb87302d4025c671597e2f7d42384f941690b2e35fe23fa18a2c'],
+  ['src/dsl/parser.js', '0859d0ba7be1a100f1d78f215a1f16971853c264f7a61ffde353cb9f415af0ac'],
+  ['src/dsl/tokenize.js', 'beafe09cfd97b19f19dce2205572f3bcf9d3e00950a10b673263c24fb5fa6b0c'],
   ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b']
 ])
 if (!cpuRoot || !fixturesPath || !path.isAbsolute(cpuRoot)) usage('explicit absolute --cpu-root is required')
@@ -190,17 +190,17 @@ else process.stdout.write(text)
 
 async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath }) {
   function fail(message) { console.error(`js_frontend_oracle: ${message}`); process.exit(2) }
-  const FIXTURE_SHA256 = '334e00598b453de7ed5ac726613ea816be6a429df95558000d91d0b0eb6bff3d'
-  const EXPECTED_STREAM_SHA256 = '146369658c010502a9df086199d85fab1197871acf1427ce9da44854568f49e5'
+  const FIXTURE_SHA256 = '550ac526cbdc3a9adfdafa9e4054ac0f302cf5c8762762314670044c588db965'
+  const EXPECTED_STREAM_SHA256 = 'd74ba687cb7aea026ca67369fa5b69533cfd36ba4671ff84b81bca598671a3cc'
   if (!cpuRoot || (!fixturesPath && !args.includes('--list')) || !path.isAbsolute(cpuRoot)) fail('explicit absolute --cpu-root is required')
   const root = path.resolve(cpuRoot)
   if (!fs.existsSync(root) || !fs.lstatSync(root).isDirectory()) fail('CPU root is not a directory')
   if (fs.realpathSync(root) !== root || fs.lstatSync(root).isSymbolicLink()) fail('CPU root must be a real path, not a symlink')
   const expected = new Map([
-    ['src/dsl/compiler.js', '0cb3520616db44ef7de69e31afe1c9f381e1be259a41e64655b45208eeb19727'],
+    ['src/dsl/compiler.js', 'f0a6c640254855bb821b08fdafb51c9d4d332d02a2a88da5325ded08554ad433'],
     ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b'],
-    ['src/dsl/parser.js', '7e05488a91bafe5e206c14de9dd373c51468d2f0111db2db2dcf60a5b1b96b45'],
-    ['src/dsl/tokenize.js', '3f19bfa80cb7fb87302d4025c671597e2f7d42384f941690b2e35fe23fa18a2c'],
+    ['src/dsl/parser.js', '0859d0ba7be1a100f1d78f215a1f16971853c264f7a61ffde353cb9f415af0ac'],
+    ['src/dsl/tokenize.js', 'beafe09cfd97b19f19dce2205572f3bcf9d3e00950a10b673263c24fb5fa6b0c'],
     ['src/effects/definition.js', 'a254eb4c4e452462d00bea1e13b79938f299004959a3eda5924498a74b557e7e'],
     ['src/runtime/automation.js', '7ec5b11a269eae6899a2e2d78a4687d87e82b0e623a8b150d0fa7d8feb09065f'],
     ['src/effects/registry.js', '8b3eac7fd4df8699bf27995987eb534625adbce5fe7aa432649a83f278af9618'],
@@ -255,7 +255,7 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
   if (snapshot) {
     const compatibilityBytes = fs.readFileSync(compatibilityPath)
     const compatibilityHash = crypto.createHash('sha256').update(compatibilityBytes).digest('hex')
-    if (compatibilityHash !== '3366441d47af504e5ddabe35262c43d770b8463b20c9644f007bc35670918725') fail('compatibility manifest sha256 mismatch')
+    if (compatibilityHash !== '2ac451dba14584c05aa82b42d9a911cd93eea77ed165c07a3097c67f6d27ae9a') fail('compatibility manifest sha256 mismatch')
     compatibility = JSON.parse(compatibilityBytes)
   }
   function customDefinitions() {
@@ -448,7 +448,39 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
     // A step without chain arguments keeps the original `effect` grammar.
     writer.token(value.inlineChains ? 'effect+inline' : 'effect'); writer.token(value.effectId); writer.token(value.domain); writer.token(value.effectKind); writer.size(value.snapshotIndex); writer.size(value.params.length); value.params.forEach((item) => { writer.token(item.name); writePlanValue(writer, item.value) }); writer.size(value.explicitParams.length); value.explicitParams.forEach((item) => writer.token(item)); writer.size(value.passes.length); value.passes.forEach((item) => writeAdmission(writer, item)); if (value.inlineChains) { writer.size(value.inlineChains.length); value.inlineChains.forEach((item) => { writer.token(item.surface); writeChain(writer, item.chain) }) } const location = value.loc; writer.token(location.sourceName); writer.size(location.line); writer.size(location.column); writer.size(location.index)
   }
-  function hashPlan(value, renderLocation) { const writer = new CanonicalWriter(); writer.size(value.search.length); value.search.forEach((item) => writer.token(item)); writer.size(value.effects.length); value.effects.forEach((item) => { writeDefinition(writer, item.definition); writer.size(item.admissions.length); item.admissions.forEach((admissionValue) => writeAdmission(writer, admissionValue)) }); writer.size(value.chains.length); value.chains.forEach((chain) => writeChain(writer, chain)); writeSurface(writer, surfaceValue(value.renderSurface, renderLocation)); writer.boolean(value.requireExecutable); writer.boolean(value.executable); writer.size(value.availability.length); value.availability.forEach((item) => writeAdmission(writer, item)); return crypto.createHash('sha256').update(writer.output()).digest('hex') }
+  // A control-flow entry's condition or return value is a parsed AST node; its
+  // canonical bytes match the native compiler's dsl_value writer.
+  function writeAstValue(writer, value) {
+    if (typeof value === 'number') { writer.size(2); writer.number(value); return }
+    if (typeof value === 'boolean') { writer.size(1); writer.boolean(value); return }
+    if (typeof value === 'string') { writer.size(3); writer.token(value); return }
+    if (Array.isArray(value)) { writer.size(4); writer.size(value.length); value.forEach((item) => writeAstValue(writer, item)); return }
+    if (value?.kind === 'surface' && typeof value.name === 'string') { writer.size(5); writer.token(value.name); writer.size(Number(String(value.name).slice(1))); return }
+    // The projected plan carries a condition as a tagged value; the native
+    // writer emits the same bytes as the authority's dsl_value writer.
+    if (value?.kind === 'number') { writer.size(2); writer.number(Number(String(value.value).slice(7))); return }
+    if (value?.kind === 'boolean') { writer.size(1); writer.boolean(value.value); return }
+    if (value?.kind === 'string') { writer.size(3); writer.token(value.value); return }
+    if (value?.kind === 'surface' && value.value) { writer.size(5); writer.token(value.value.name); writer.size(typeof value.value.index === 'number' ? value.value.index : Number(String(value.value.name).slice(1))); return }
+    writer.size(0)
+  }
+  function writeEntry(writer, entry) {
+    if (entry.kind === 'branch') {
+      writer.token('branch'); writer.token(entry.loc.sourceName); writer.size(entry.loc.line); writer.size(entry.loc.column); writer.size(entry.loc.index)
+      writeAstValue(writer, entry.condition); writer.size(entry.then.length); entry.then.forEach((item) => writeEntry(writer, item))
+      writer.size(entry.elif.length); entry.elif.forEach((clause) => { writer.token(clause.loc.sourceName); writer.size(clause.loc.line); writer.size(clause.loc.column); writer.size(clause.loc.index); writeAstValue(writer, clause.condition); writer.size(clause.then.length); clause.then.forEach((item) => writeEntry(writer, item)) })
+      writer.size(entry.else.length); entry.else.forEach((item) => writeEntry(writer, item))
+      return
+    }
+    if (entry.kind === 'return') {
+      writer.token('return'); writer.token(entry.loc.sourceName); writer.size(entry.loc.line); writer.size(entry.loc.column); writer.size(entry.loc.index)
+      writer.optional(entry.value !== undefined); if (entry.value !== undefined) writeAstValue(writer, entry.value)
+      return
+    }
+    if (entry.kind === 'break' || entry.kind === 'continue') { writer.token(entry.kind); writer.token(entry.loc.sourceName); writer.size(entry.loc.line); writer.size(entry.loc.column); writer.size(entry.loc.index); return }
+    writeChain(writer, entry)
+  }
+  function hashPlan(value, renderLocation) { const writer = new CanonicalWriter(); writer.size(value.search.length); value.search.forEach((item) => writer.token(item)); writer.size(value.effects.length); value.effects.forEach((item) => { writeDefinition(writer, item.definition); writer.size(item.admissions.length); item.admissions.forEach((admissionValue) => writeAdmission(writer, admissionValue)) }); writer.size(value.chains.length); value.chains.forEach((entry) => writeEntry(writer, entry)); writeSurface(writer, surfaceValue(value.renderSurface, renderLocation)); writer.boolean(value.requireExecutable); writer.boolean(value.executable); writer.size(value.availability.length); value.availability.forEach((item) => writeAdmission(writer, item)); return crypto.createHash('sha256').update(writer.output()).digest('hex') }
 
   // Mirrors of the C++ admission projection: the authenticated output extent,
   // the custom-adapter compile defines, and the ordered binding-ABI digest.
@@ -616,8 +648,28 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         result.loc = loc(step.loc)
         return result
       })
-      const chains = compiled.chains.map((chain, chainIndex) => ({ loc: loc(chain.loc), steps: projectSteps(chain.steps, flatCalls(compiled.ast?.chains?.[chainIndex])) }))
-      const allSteps = (chainList) => chainList.flatMap((chain) => chain.steps.flatMap((step) => [...allSteps((step.inlineChains ?? []).map((item) => item.chain)), step]))
+      // A control-flow entry keeps its conditions and return values as written.
+      // The JSON keys, order and values match the native compiler oracle.
+      // A block's compiled entries line up with its AST statements: a binding
+      // compiles to no entry, so only statements are matched by position.
+      const astStatements = (block) => (block ?? []).filter((item) => item && item.kind !== 'Binding')
+      const projectEntry = (entry, astEntry) => {
+        if (entry.kind === 'branch') {
+          const thenNodes = astStatements(astEntry?.then)
+          const elseNodes = astStatements(astEntry?.else)
+          return {
+            kind: 'branch', loc: loc(entry.loc), condition: tagged(entry.condition),
+            then: entry.then.map((item, index) => projectEntry(item, thenNodes[index])),
+            elif: entry.elif.map((clause, index) => ({ loc: loc(clause.loc), condition: tagged(clause.condition), then: clause.then.map((item, inner) => projectEntry(item, astStatements(astEntry?.elif?.[index]?.then)[inner])) })),
+            else: entry.else.map((item, index) => projectEntry(item, elseNodes[index]))
+          }
+        }
+        if (entry.kind === 'return') return { kind: 'return', loc: loc(entry.loc), ...(entry.value !== undefined ? { value: tagged(entry.value) } : {}) }
+        if (entry.kind === 'break' || entry.kind === 'continue') return { kind: entry.kind, loc: loc(entry.loc) }
+        return { loc: loc(entry.loc), steps: projectSteps(entry.steps, flatCalls(astEntry)) }
+      }
+      const chains = compiled.chains.map((entry, chainIndex) => projectEntry(entry, compiled.ast?.chains?.[chainIndex]))
+      const allSteps = (chainList) => chainList.flatMap((chain) => (chain.steps ?? []).flatMap((step) => [...allSteps((step.inlineChains ?? []).map((item) => item.chain)), step]))
       const executable = availability.every((pass) => pass.status === 'compatible' || pass.status === 'scatter')
       if (fixture.options?.requireExecutable && !executable) {
         const unavailable = availability.find((pass) => pass.status !== 'compatible' && pass.status !== 'scatter')
@@ -625,12 +677,21 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         throw Object.assign(new Error(`${step.loc.sourceName}:${step.loc.line}:${step.loc.column}: Effect pass "${unavailable.programKey}" unavailable: ${unavailable.reasons.map((reason) => `${reason.code} (${reason.detail})`).join(': ')}`), { sourceName: step.loc.sourceName, line: step.loc.line, column: step.loc.column })
       }
       const provenance = fixture.registryMode === 'catalog_records'
-        ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: '3366441d47af504e5ddabe35262c43d770b8463b20c9644f007bc35670918725', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
+        ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: '2ac451dba14584c05aa82b42d9a911cd93eea77ed165c07a3097c67f6d27ae9a', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
         : { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'custom', schema: 'noisemaker-cpp.execution-plan.custom', backendSchema: '', corpusRevision: '', generatedPayloadSha256: '', normalizedRecordStreamSha256: 'custom', authorityLock: 'custom', cpuRevision: '', sourceLockSha256: '', cpuPackageSha256: '', cpuPackageLockSha256: '', cpuSourceLockSha256: '', upstreamRevision: '', upstreamTree: '', upstreamPackageSha256: '', upstreamPackageLockSha256: '', compatibilitySha256: 'custom', counts: { definitions: 0, passes: 0, referenceProgramKeys: 0, backendPrograms: 0, compatiblePrograms: 0, incompatiblePrograms: 0, missingPasses: 0, scatterPasses: 0, executableDefinitions: 0, incompleteDefinitions: 0 } }
       const plan = { schema: 'noisemaker-cpp.execution-plan.v1', search: [...compiled.search], effects: snapshots, chains, renderSurface: compiled.renderSurface, requireExecutable: !!fixture.options?.requireExecutable, executable, availability, provenance }
-      const renderLocation = compiled.ast?.render?.loc ?? [...chains].reverse().flatMap((chain) => [...chain.steps].reverse()).find((step) => step.kind === 'write')?.surfaceLocation ?? null
+      // The fallback render location is the last write anywhere in the plan,
+      // including writes inside a control-flow body.
+      const flattenEntries = (entries) => entries.flatMap((entry) => entry.kind === 'branch'
+        ? [...flattenEntries(entry.then), ...entry.elif.flatMap((clause) => flattenEntries(clause.then)), ...flattenEntries(entry.else)]
+        : [entry])
+      const renderLocation = compiled.ast?.render?.loc ?? [...flattenEntries(chains)].reverse().flatMap((entry) => [...(entry.steps ?? [])].reverse()).find((step) => step.kind === 'write')?.surfaceLocation ?? null
       provenance.planPayloadSha256 = hashPlan(plan, renderLocation)
-      const dropSurfaceLocations = (chain) => chain.steps.forEach((step) => { delete step.surfaceLocation; (step.inlineChains ?? []).forEach((item) => dropSurfaceLocations(item.chain)) })
+      const dropSurfaceLocations = (entry) => {
+        if (entry.kind === 'branch') { entry.then.forEach(dropSurfaceLocations); entry.elif.forEach((clause) => clause.then.forEach(dropSurfaceLocations)); entry.else.forEach(dropSurfaceLocations); return }
+        if (!entry.steps) return
+        entry.steps.forEach((step) => { delete step.surfaceLocation; (step.inlineChains ?? []).forEach((item) => dropSurfaceLocations(item.chain)) })
+      }
       chains.forEach(dropSurfaceLocations)
       return { name: fixture.name, plan }
     } catch (error) {

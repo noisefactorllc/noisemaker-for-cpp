@@ -1,6 +1,7 @@
 #pragma once
 
 #include "noisemaker/effects/catalog_types.hpp"
+#include "noisemaker/dsl/ast.hpp"
 #include "noisemaker/dsl/error.hpp"
 
 #include <cstddef>
@@ -220,8 +221,33 @@ struct EffectStep {
 };
 using CompiledStep = std::variant<ReadStep, EffectStep, WriteStep, Write3DStep, Read3DStep>;
 
+struct ExecutionChain;
+struct ControlBranch;
+
 struct ExecutionChain {
+  // One compiled plan entry. A `chain` carries steps; `branch`, `return`,
+  // `break` and `continue` are control-flow entries, which keep their
+  // conditions and return values as written because the runtime does not
+  // execute control flow.
+  enum class Kind { chain, branch, return_statement, break_statement, continue_statement };
+
   std::vector<CompiledStep> steps;
+  dsl::SourceLocation loc{};
+  Kind kind = Kind::chain;
+  // `branch`: the first condition, the branch bodies and the `elif` clauses.
+  dsl::Value condition;
+  std::vector<ExecutionChain> then_body;
+  std::vector<ControlBranch> elif_clauses;
+  std::vector<ExecutionChain> else_body;
+  // `return`: absent for a bare `return`.
+  std::optional<dsl::Value> return_value;
+};
+
+// An `elif` clause of a compiled branch: its condition, its body and the
+// clause's location.
+struct ControlBranch {
+  dsl::Value condition;
+  std::vector<ExecutionChain> body;
   dsl::SourceLocation loc{};
 };
 

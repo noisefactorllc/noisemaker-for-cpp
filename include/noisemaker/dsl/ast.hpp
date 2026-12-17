@@ -163,10 +163,56 @@ struct Binding {
   std::size_t plan_index = 0;
 };
 
+// The entry types of a block or a statement body. A `let` applies to the rest
+// of the block only. Block elements are only ever held by std::vector, which
+// permits the incomplete types below.
+struct Statement;
+struct BlockEntry;
+struct BranchClause;
+
+// One top-level or block entry. A `Chain` is a chain; `If`, `Return`, `Break`
+// and `Continue` are control-flow statements that compile into plans the
+// runtime does not execute.
+struct Statement {
+  enum class Kind { chain, if_statement, return_statement, break_statement, continue_statement };
+
+  Kind kind = Kind::chain;
+  Chain chain;
+  // `if`: the first condition and block, the `elif` clauses, and the `else`
+  // block (empty when the statement has no `else`).
+  Value condition;
+  std::vector<BlockEntry> then_body;
+  std::vector<BranchClause> elif_clauses;
+  // Whether the statement wrote an `else` block: an `if` without one has an
+  // absent else, not an empty block.
+  bool has_else = false;
+  std::vector<BlockEntry> else_body;
+  // `return`: absent for a bare `return`.
+  std::optional<Value> return_value;
+  SourceLocation loc{};
+};
+
+// One entry of a block body: a `let` binding or a statement.
+struct BlockEntry {
+  enum class Kind { binding, statement };
+
+  Kind kind = Kind::binding;
+  Binding binding;
+  Statement statement;
+};
+
+// An `elif` clause of an `if` statement: its condition, its block and the
+// clause's location.
+struct BranchClause {
+  Value condition;
+  std::vector<BlockEntry> body;
+  SourceLocation loc{};
+};
+
 struct Program {
   std::vector<std::string> search;
   std::vector<Binding> bindings;
-  std::vector<Chain> chains;
+  std::vector<Statement> chains;
   std::optional<SurfaceValue> render;
   SourceLocation loc{};
 };

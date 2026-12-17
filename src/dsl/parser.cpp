@@ -47,7 +47,7 @@ class Parser {
         consume(")");
         static_cast<void>(match(";"));
       } else {
-        result.chains.push_back(chain());
+        result.chains.push_back(statement());
         static_cast<void>(match(";"));
       }
     }
@@ -55,6 +55,99 @@ class Parser {
   }
 
  private:
+  // The keywords that start a control-flow statement. `elif` and `else` only
+  // continue an `if`.
+  static bool is_control_keyword(std::string_view lexeme) {
+    return lexeme == "if" || lexeme == "break" || lexeme == "continue" || lexeme == "return";
+  }
+
+  Statement statement() {
+    const Token& token = peek();
+    return token.type == TokenType::keyword && is_control_keyword(token.lexeme) ? control() : chain_statement();
+  }
+
+  Statement chain_statement() {
+    Statement result;
+    result.kind = Statement::Kind::chain;
+    result.chain = chain();
+    result.loc = result.chain.loc;
+    return result;
+  }
+
+  Statement control() {
+    const Token start = tokens_[current_++];
+    Statement result;
+    result.loc = location(start);
+    if (start.lexeme == "if") {
+      consume("(");
+      Value condition = value_expression();
+      consume(")");
+      result.kind = Statement::Kind::if_statement;
+      result.condition = std::move(condition);
+      result.then_body = block();
+      while (match("elif")) {
+        BranchClause clause;
+        clause.loc = location(previous());
+        consume("(");
+        clause.condition = value_expression();
+        consume(")");
+        clause.body = block();
+        result.elif_clauses.push_back(std::move(clause));
+      }
+      if (match("else")) {
+        result.has_else = true;
+        result.else_body = block();
+      }
+      return result;
+    }
+    if (start.lexeme == "break") {
+      result.kind = Statement::Kind::break_statement;
+      return result;
+    }
+    if (start.lexeme == "continue") {
+      result.kind = Statement::Kind::continue_statement;
+      return result;
+    }
+    result.kind = Statement::Kind::return_statement;
+    if (at_expression_start()) result.return_value = value_expression();
+    return result;
+  }
+
+  // The authority's Block ::= '{' ( Statement ';'* )* '}'. A block holds lets,
+  // chains and control flow, and no render directive.
+  std::vector<BlockEntry> block() {
+    consume("{");
+    std::vector<BlockEntry> body;
+    while (!check("}")) {
+      if (at_end()) throw DslError("Expected '}'", location(peek()));
+      if (match("let")) {
+        BlockEntry entry;
+        entry.kind = BlockEntry::Kind::binding;
+        entry.binding = binding(previous());
+        body.push_back(std::move(entry));
+      } else {
+        BlockEntry entry;
+        entry.kind = BlockEntry::Kind::statement;
+        entry.statement = statement();
+        body.push_back(std::move(entry));
+      }
+      while (match(";")) { /* trailing separators */ }
+    }
+    consume("}");
+    return body;
+  }
+
+  // The tokens that can begin an expression (upstream exprStartTokens), so a
+  // bare `return` takes no value.
+  bool at_expression_start() const {
+    const Token& token = peek();
+    if (token.type == TokenType::number || token.type == TokenType::string ||
+        token.type == TokenType::color || token.type == TokenType::surface ||
+        token.type == TokenType::identifier) return true;
+    if (token.type == TokenType::keyword) return token.lexeme == "true" || token.lexeme == "false";
+    return check("(") || check("[") || check("+") || check("-");
+  }
+
   const Token& peek(std::size_t offset = 0) const {
     const std::size_t index = std::min(current_ + offset, tokens_.size() - 1);
     return tokens_[index];
@@ -430,12 +523,25 @@ class Parser {
         return expression_chain(call());
       }
       std::vector<std::string> path{name};
-      while (match(".")) path.push_back(identifier("Expected enum member").lexeme);
+      while (match(".")) path.push_back(enum_segment().lexeme);
       std::string qualified = path.front();
       for (std::size_t i = 1; i < path.size(); ++i) qualified += "." + path[i];
       return Value::identifier(std::move(qualified), std::move(path), location(name_token));
     }
     throw DslError("Expected DSL value", location(token));
+  }
+
+  // The authority's Segment ::= Ident | SurfaceRef | ( Keyword - 'search' ): a
+  // member path may name a keyword, so reserving the control-flow words leaves
+  // `x.return` a path.
+  const Token& enum_segment() {
+    const Token& token = peek();
+    if (token.type == TokenType::surface ||
+        (token.type == TokenType::keyword && token.lexeme != "search")) {
+      ++current_;
+      return token;
+    }
+    return identifier("Expected enum member");
   }
 
   Value surface_value() {

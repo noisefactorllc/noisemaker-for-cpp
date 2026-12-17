@@ -26,6 +26,15 @@ if [ "${NM_CHANGED_FILES:-}" != "" ]; then
       tests/test_*.py)
         # A deleted test file selects nothing; the module no longer exists.
         [ -f "$path" ] && echo "$path" >> "$selected" ;;
+      # The DSL front end, the plans it compiles, and its oracle tools and
+      # fixtures: the canonical stream lanes and the authority pins cover them.
+      src/dsl/*|include/noisemaker/dsl/*|tools/dsl/*|tests/fixtures/dsl/*|tests/oracles/dsl_*|src/renderer.cpp|include/noisemaker/renderer.hpp|scripts/parity-summary|scripts/authority-pins)
+        echo tests/test_dsl_frontend_oracle.py >> "$selected"
+        echo tests/test_authority_pins.py >> "$selected" ;;
+      # Generated catalog artifacts and their provenance: the pins module
+      # compares every digest, and the native catalog tests run above.
+      src/effects/*|include/noisemaker/effects/*|tools/glslcpp/*)
+        echo tests/test_authority_pins.py >> "$selected" ;;
       *)
         stem="$(basename "$path")"; stem="${stem%.*}"
         if [ -n "$stem" ]; then

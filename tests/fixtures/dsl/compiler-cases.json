@@ -160,158 +160,313 @@
     "sourceSha256": "bd26ff05780bc6961fdd0d64d7db772269a35b70662c099a09a81b7d304fe6d3"
   },
   {
-    "name": "custom-wrong-type", "registryMode": "custom", "sourceName": "wrong.dsl",
-    "source": "search fixture\nall(f: true).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-wrong-type",
+    "registryMode": "custom",
+    "sourceName": "wrong.dsl",
+    "source": "search fixture\nall(f: true).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "47304cc464434e3e6842d7a7c79dd65b2366226e4147db3a078e5618a1ab00ab"
   },
   {
-    "name": "custom-bound-low", "registryMode": "custom", "sourceName": "bounds.dsl",
-    "source": "search fixture\nbounded(amount: -1).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-bound-low",
+    "registryMode": "custom",
+    "sourceName": "bounds.dsl",
+    "source": "search fixture\nbounded(amount: -1).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "4849586efc04289eb27c1f005d01177764d8b447d74bc8e4e8e5367fbb968abf"
   },
   {
-    "name": "custom-choice-null", "registryMode": "custom", "sourceName": "choice.dsl",
-    "source": "search fixture\nall(e: marker).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-choice-null",
+    "registryMode": "custom",
+    "sourceName": "choice.dsl",
+    "source": "search fixture\nall(e: marker).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "9065e475bbbd8b775ff458117d27920cbec29cfd864f18230db4593946c3e0df"
   },
   {
-    "name": "custom-required", "registryMode": "custom", "sourceName": "required.dsl",
-    "source": "search fixture\nrequired().write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-required",
+    "registryMode": "custom",
+    "sourceName": "required.dsl",
+    "source": "search fixture\nrequired().write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "a0116ad398146d023601605a4268dc9427be0b1345e72bb3c12c15c96547a461"
   },
   {
-    "name": "custom-duplicate-binding", "registryMode": "custom", "sourceName": "duplicate.dsl",
-    "source": "search fixture\nlet x = 1\nlet x = 2\nsource().write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-duplicate-binding",
+    "registryMode": "custom",
+    "sourceName": "duplicate.dsl",
+    "source": "search fixture\nlet x = 1\nlet x = 2\nsource().write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "1f8750a578ee4d37142a8effb7654193a36c87b0c7f5caba899f466f9ec74497"
   },
   {
-    "name": "custom-forward-binding", "registryMode": "custom", "sourceName": "forward.dsl",
-    "source": "search fixture\nlet x = y\nlet y = 1\nsource(first: x).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-forward-binding",
+    "registryMode": "custom",
+    "sourceName": "forward.dsl",
+    "source": "search fixture\nlet x = y\nlet y = 1\nsource(first: x).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "5bd9fc2746f0a749025b89afc8bf08392e702fa380a799aac84d54bf0efe62a0"
   },
   {
-    "name": "custom-partial-positional", "registryMode": "custom", "sourceName": "partial-pos.dsl",
-    "source": "search fixture\nlet p = source(1)\np(2).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-partial-positional",
+    "registryMode": "custom",
+    "sourceName": "partial-pos.dsl",
+    "source": "search fixture\nlet p = source(1)\np(2).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "72c7adcfce96bfdd163cdb4442296cd80eebb55e334c97fdca718baa439466c4"
   },
   {
-    "name": "custom-read-write", "registryMode": "custom", "sourceName": "read-write.dsl",
-    "source": "search fixture\nread(o0).mixer().write(o1)\n", "options": {"requireExecutable": false},
+    "name": "custom-read-write",
+    "registryMode": "custom",
+    "sourceName": "read-write.dsl",
+    "source": "search fixture\nread(o0).mixer().write(o1)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "4434ad6255c45a6292cf0e908ba1e2869bce6e215f06e9512d4252ea986add58"
   },
   {
-    "name": "custom-generator-placement", "registryMode": "custom", "sourceName": "generator.dsl",
-    "source": "search fixture\nread(o0).source().write(o1)\n", "options": {"requireExecutable": false},
+    "name": "custom-generator-placement",
+    "registryMode": "custom",
+    "sourceName": "generator.dsl",
+    "source": "search fixture\nread(o0).source().write(o1)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "17aca54732fdf3ec42e8607125ca4497b8e3d601ab7f0400ca036f787116f54b"
   },
   {
-    "name": "custom-loop-unmatched", "registryMode": "custom", "sourceName": "loop.dsl",
-    "source": "search fixture\nloopEnd().write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-loop-unmatched",
+    "registryMode": "custom",
+    "sourceName": "loop.dsl",
+    "source": "search fixture\nloopEnd().write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "9a7bb9e12aa0ccf6a6cf861811a6350d4bae7001eae1479425f1d6e1d086cd05"
   },
   {
-    "name": "custom-loop-no-image", "registryMode": "custom", "sourceName": "loop-no-image.dsl",
-    "source": "search fixture\nloopBegin().write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-loop-no-image",
+    "registryMode": "custom",
+    "sourceName": "loop-no-image.dsl",
+    "source": "search fixture\nloopBegin().write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "191f0f600461cb5a6c779e62ab9dc92d2d7d48c767c58fe0c860dabc82e41603"
   },
   {
-    "name": "custom-last-write", "registryMode": "custom", "sourceName": "last-write.dsl",
-    "source": "search fixture\nsource().write(o2)\n", "options": {"requireExecutable": false},
+    "name": "custom-last-write",
+    "registryMode": "custom",
+    "sourceName": "last-write.dsl",
+    "source": "search fixture\nsource().write(o2)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "b2606c7349b082b03eb9879fbaa33473099d51ffb68b0355a4822177bb3854d6"
   },
   {
-    "name": "custom-unknown-effect", "registryMode": "custom", "sourceName": "unknown.dsl",
-    "source": "search fixture\nunknown().write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-unknown-effect",
+    "registryMode": "custom",
+    "sourceName": "unknown.dsl",
+    "source": "search fixture\nunknown().write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "11972bb17ba8b726bf02b2be6ff0de1c5960b15ba4214bb1f1820dd87ff6a888"
   },
   {
-    "name": "custom-no-search", "registryMode": "custom", "sourceName": "no-search.dsl",
-    "source": "source().write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-no-search",
+    "registryMode": "custom",
+    "sourceName": "no-search.dsl",
+    "source": "source().write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "5878562abb8ecd644e87f363771c58165a4b429252c68c75a3edcc120f86d9b0"
   },
   {
-    "name": "custom-partial-mode-precedence", "registryMode": "custom", "sourceName": "order.dsl",
-    "source": "search fixture\nlet p = source(first: 3)\np(-true).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-partial-mode-precedence",
+    "registryMode": "custom",
+    "sourceName": "order.dsl",
+    "source": "search fixture\nlet p = source(first: 3)\np(-true).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "20b24af209d3d5f95f7e9f59bd555a4fa615b4307c7a08f9fcde3211daaba5e4"
   },
   {
-    "name": "custom-noncallable-precedence", "registryMode": "custom", "sourceName": "noncallable.dsl",
-    "source": "search fixture\nlet x = 1\nx(-true).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-noncallable-precedence",
+    "registryMode": "custom",
+    "sourceName": "noncallable.dsl",
+    "source": "search fixture\nlet x = 1\nx(-true).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "cf136fcd88669e8516f4caf553f95482325b723bceb182f4865b9a2e212c8357"
   },
   {
-    "name": "custom-duplicate-incoming-map-set", "registryMode": "custom", "sourceName": "map-set.dsl",
-    "source": "search fixture\nlet p = all(f: 2)\np(flag: true, flag: false).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-duplicate-incoming-map-set",
+    "registryMode": "custom",
+    "sourceName": "map-set.dsl",
+    "source": "search fixture\nlet p = all(f: 2)\np(flag: true, flag: false).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "e4b1f8eb5c335532aeb0ef2bec4525fa15c75adf5c45c974bf57eabcd4cbb105"
   },
   {
-    "name": "custom-duplicate-stored-map-set", "registryMode": "custom", "sourceName": "stored-map.dsl",
-    "source": "search fixture\nlet p = source(first: 1, first: 2)\np(first: 3).write(o0)\n", "options": {"requireExecutable": false},
+    "name": "custom-duplicate-stored-map-set",
+    "registryMode": "custom",
+    "sourceName": "stored-map.dsl",
+    "source": "search fixture\nlet p = source(first: 1, first: 2)\np(first: 3).write(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "391c18708b4d8a1af296de6d7cba062d2dc3104d4a92c7f6600b2e185010fa6a"
   },
   {
-    "name": "catalog-osc-positional", "registryMode": "catalog_records", "sourceName": "osc-positional.dsl",
-    "source": "search synth\npattern(scale: osc(sine, 0.2, 0.8, 2, 0.1, 7), thickness: osc()).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-positional",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-positional.dsl",
+    "source": "search synth\npattern(scale: osc(sine, 0.2, 0.8, 2, 0.1, 7), thickness: osc()).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "3a908fd70d19ed446dd775275b3d59b18985a78b0dd8da952293e744fc3c2107"
   },
   {
-    "name": "catalog-osc-named-nested", "registryMode": "catalog_records", "sourceName": "osc-nested.dsl",
-    "source": "search synth\nlet wobble = osc(type: saw, speed: -0.5)\npattern(rotation: osc(type: oscKind.tri, min: 0.1, max: wobble, speed: osc(noise, 0.25, 0.75), offset: 0.25, seed: 3), type: osc(square, 0, 1)).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-named-nested",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-nested.dsl",
+    "source": "search synth\nlet wobble = osc(type: saw, speed: -0.5)\npattern(rotation: osc(type: oscKind.tri, min: 0.1, max: wobble, speed: osc(noise, 0.25, 0.75), offset: 0.25, seed: 3), type: osc(square, 0, 1)).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "608ab267527317d631e5ed0d5abfdc856a5f0ff49c2147182800c54365b13550"
   },
   {
-    "name": "catalog-osc-noise2d-int", "registryMode": "catalog_records", "sourceName": "osc-noise2d.dsl",
-    "source": "search synth\npattern(speed: osc(noise2d, 0, 1, 1.5, 0, 42), smoothness: osc(3, true, false)).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-noise2d-int",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-noise2d.dsl",
+    "source": "search synth\npattern(speed: osc(noise2d, 0, 1, 1.5, 0, 42), smoothness: osc(3, true, false)).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "3cb7c8ca0fa8cdaec95102d8852ef577152a472735210c526e8ecb3b7fecc91b"
   },
   {
-    "name": "catalog-osc-unknown-parameter", "registryMode": "catalog_records", "sourceName": "osc-unknown.dsl",
-    "source": "search synth\npattern(scale: osc(kind: sine)).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-unknown-parameter",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-unknown.dsl",
+    "source": "search synth\npattern(scale: osc(kind: sine)).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "7197ae1eb04ad1946e2b505f72b2412b08a6a130b527308025955c4f34702a89"
   },
   {
-    "name": "catalog-osc-type-out-of-range", "registryMode": "catalog_records", "sourceName": "osc-type7.dsl",
-    "source": "search synth\npattern(scale: osc(7)).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-type-out-of-range",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-type7.dsl",
+    "source": "search synth\npattern(scale: osc(7)).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "e268038b5d20e991870e037e7ce8dbf90d7f2d1edc597e2d268c3150c1145fed"
   },
   {
-    "name": "catalog-osc-type-unknown-name", "registryMode": "catalog_records", "sourceName": "osc-type-name.dsl",
-    "source": "search synth\npattern(scale: osc(wobble)).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-type-unknown-name",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-type-name.dsl",
+    "source": "search synth\npattern(scale: osc(wobble)).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "a1572ab1bfed3655c8f6f4ccf9f9232018bad15800081144a76d161586cfa4bf"
   },
   {
-    "name": "catalog-osc-min-not-number", "registryMode": "catalog_records", "sourceName": "osc-min-string.dsl",
-    "source": "search synth\npattern(scale: osc(sine, \"a\")).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-min-not-number",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-min-string.dsl",
+    "source": "search synth\npattern(scale: osc(sine, \"a\")).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "ea53fdc9efcd5f46378bbe8193168fa6954fb7b8b5f434a4fe038a59bc16a6e6"
   },
   {
-    "name": "catalog-osc-color-parameter", "registryMode": "catalog_records", "sourceName": "osc-color.dsl",
-    "source": "search synth\npattern(fgColor: osc()).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-color-parameter",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-color.dsl",
+    "source": "search synth\npattern(fgColor: osc()).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "e9b490dd09e744c2e50b379fa9b89d04a9bdbe6272749b10214be53d888af701"
   },
   {
-    "name": "catalog-osc-depth-limit", "registryMode": "catalog_records", "sourceName": "osc-depth.dsl",
-    "source": "search synth\npattern(scale: osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, 0.5))))))))))).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-depth-limit",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-depth.dsl",
+    "source": "search synth\npattern(scale: osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, osc(sine, 0.5))))))))))).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "4d8b756cc969acddd3e4ab29fdcf1e905463319bfc00fc1bff94b2eb139ddc9d"
   },
   {
-    "name": "catalog-osc-arithmetic", "registryMode": "catalog_records", "sourceName": "osc-arithmetic.dsl",
-    "source": "search synth\npattern(scale: osc() + 1).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-arithmetic",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-arithmetic.dsl",
+    "source": "search synth\npattern(scale: osc() + 1).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "8974c64bdb1a4e947a67f43f2db7c87e093d15c3a657e34dfeeb5d2aa591f2f6"
   },
   {
-    "name": "catalog-osc-type-empty-string", "registryMode": "catalog_records", "sourceName": "osc-type-empty.dsl",
-    "source": "search synth\npattern(scale: osc(type: \"\")).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-type-empty-string",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-type-empty.dsl",
+    "source": "search synth\npattern(scale: osc(type: \"\")).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "4471f639bc11ad166aa4d45fa06a83f26210d268f36f32048396cbd3d17b3cd6"
   },
   {
-    "name": "catalog-osc-type-string-literal-label", "registryMode": "catalog_records", "sourceName": "osc-type-label.dsl",
-    "source": "search synth\npattern(scale: osc(type: \"type\")).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-osc-type-string-literal-label",
+    "registryMode": "catalog_records",
+    "sourceName": "osc-type-label.dsl",
+    "source": "search synth\npattern(scale: osc(type: \"type\")).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "3a3283bf93ec33deb5cdaf5184c8db8fff46be4443fed1ce15cf6ea13fa0d51c"
   },
   {
-    "name": "catalog-value-call-not-osc", "registryMode": "catalog_records", "sourceName": "value-call.dsl",
-    "source": "search synth\npattern(scale: noise()).write(o0)\nrender(o0)\n", "options": {"requireExecutable": false},
+    "name": "catalog-value-call-not-osc",
+    "registryMode": "catalog_records",
+    "sourceName": "value-call.dsl",
+    "source": "search synth\npattern(scale: noise()).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
     "sourceSha256": "33bb2595c4a2f5e72dbf2944e6e0a2626624d9f1aab92fd95316384f7ca4d2a8"
   },
   {
@@ -454,96 +609,96 @@
     },
     "sourceSha256": "e39c1cda7e6e5807f47b62d2d5f17e5674918c1acd2a2a0eec1c7cc595c67d78"
   },
-    {
-      "name": "let-statement-reassignment",
-      "registryMode": "catalog_records",
-      "sourceName": "let-statement-reassignment.dsl",
-      "source": "search synth\nlet x = 10\nnoise(scaleX: x).write(o0)\nlet x = 90\nnoise(scaleX: x).write(o1)\nrender(o1)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "0737f19109e1d087f3447e2fc699db0f9ab1658155efc73efb86721b018b8191"
+  {
+    "name": "let-statement-reassignment",
+    "registryMode": "catalog_records",
+    "sourceName": "let-statement-reassignment.dsl",
+    "source": "search synth\nlet x = 10\nnoise(scaleX: x).write(o0)\nlet x = 90\nnoise(scaleX: x).write(o1)\nrender(o1)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-pending-inline",
-      "registryMode": "catalog_records",
-      "sourceName": "let-pending-inline.dsl",
-      "source": "search synth, mixer\nnoise().blendMode(tex: noise(scaleX: x)).write(o0)\nlet x = 20\nrender(o0)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "0b3cd80de60e5b98f54b736691c199ae993df8ad46fd4aefabd1c71ec71bd61c"
+    "sourceSha256": "0737f19109e1d087f3447e2fc699db0f9ab1658155efc73efb86721b018b8191"
+  },
+  {
+    "name": "let-pending-inline",
+    "registryMode": "catalog_records",
+    "sourceName": "let-pending-inline.dsl",
+    "source": "search synth, mixer\nnoise().blendMode(tex: noise(scaleX: x)).write(o0)\nlet x = 20\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-forward-cached",
-      "registryMode": "catalog_records",
-      "sourceName": "let-forward-cached.dsl",
-      "source": "search synth\nlet a = b + 1\nlet b = 5\nnoise(scaleX: a).write(o0)\nlet b = 90\nnoise(scaleX: a).write(o1)\nrender(o1)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "98f91a3ac69110103082df6b59973005e6d242e8a08f495565c599ea20c2e52b"
+    "sourceSha256": "0b3cd80de60e5b98f54b736691c199ae993df8ad46fd4aefabd1c71ec71bd61c"
+  },
+  {
+    "name": "let-forward-cached",
+    "registryMode": "catalog_records",
+    "sourceName": "let-forward-cached.dsl",
+    "source": "search synth\nlet a = b + 1\nlet b = 5\nnoise(scaleX: a).write(o0)\nlet b = 90\nnoise(scaleX: a).write(o1)\nrender(o1)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-bare-forward",
-      "registryMode": "catalog_records",
-      "sourceName": "let-bare-forward.dsl",
-      "source": "search synth\nlet a = b\nlet b = 5\nnoise().write(o0)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "72aca3cd28553c1dd97ae550f6953169e0e2603d7562be6b7c3a73abec9604ae"
+    "sourceSha256": "98f91a3ac69110103082df6b59973005e6d242e8a08f495565c599ea20c2e52b"
+  },
+  {
+    "name": "let-bare-forward",
+    "registryMode": "catalog_records",
+    "sourceName": "let-bare-forward.dsl",
+    "source": "search synth\nlet a = b\nlet b = 5\nnoise().write(o0)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-bare-trailing",
-      "registryMode": "catalog_records",
-      "sourceName": "let-bare-trailing.dsl",
-      "source": "search synth\nnoise().write(o0)\nlet a = b\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "b195564c386b874bbcfd5f3647bef651b55b78b014c9f4d43588bf7845ebb169"
+    "sourceSha256": "72aca3cd28553c1dd97ae550f6953169e0e2603d7562be6b7c3a73abec9604ae"
+  },
+  {
+    "name": "let-bare-trailing",
+    "registryMode": "catalog_records",
+    "sourceName": "let-bare-trailing.dsl",
+    "source": "search synth\nnoise().write(o0)\nlet a = b\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-forward-oscillator",
-      "registryMode": "catalog_records",
-      "sourceName": "let-forward-oscillator.dsl",
-      "source": "search synth\nlet outer = osc(type: oscKind.sine, speed: inner)\nlet inner = osc(type: oscKind.tri, speed: 2)\nnoise(scaleX: outer).write(o0)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "059934d35114a81e054aa2e71c99ad773ba4a5d92526fcf1a8f6234d9da2d43c"
+    "sourceSha256": "b195564c386b874bbcfd5f3647bef651b55b78b014c9f4d43588bf7845ebb169"
+  },
+  {
+    "name": "let-forward-oscillator",
+    "registryMode": "catalog_records",
+    "sourceName": "let-forward-oscillator.dsl",
+    "source": "search synth\nlet outer = osc(type: oscKind.sine, speed: inner)\nlet inner = osc(type: oscKind.tri, speed: 2)\nnoise(scaleX: outer).write(o0)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-cycle-expression",
-      "registryMode": "catalog_records",
-      "sourceName": "let-cycle-expression.dsl",
-      "source": "search synth\nlet a = b + 1\nlet b = a + 1\nnoise(scaleX: a).write(o0)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "1fcaa6e056a8253724f1b65350c61190d619fab3b0688cdfe5b027063cea73e2"
+    "sourceSha256": "059934d35114a81e054aa2e71c99ad773ba4a5d92526fcf1a8f6234d9da2d43c"
+  },
+  {
+    "name": "let-cycle-expression",
+    "registryMode": "catalog_records",
+    "sourceName": "let-cycle-expression.dsl",
+    "source": "search synth\nlet a = b + 1\nlet b = a + 1\nnoise(scaleX: a).write(o0)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-cycle-oscillator",
-      "registryMode": "catalog_records",
-      "sourceName": "let-cycle-oscillator.dsl",
-      "source": "search synth\nlet a = osc(speed: b)\nlet b = osc(speed: a)\nnoise(scaleX: a).write(o0)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "ce0352bb610144385ec0c628d4176c7bc540596111f945eb9fef5c4bac75a60d"
+    "sourceSha256": "1fcaa6e056a8253724f1b65350c61190d619fab3b0688cdfe5b027063cea73e2"
+  },
+  {
+    "name": "let-cycle-oscillator",
+    "registryMode": "catalog_records",
+    "sourceName": "let-cycle-oscillator.dsl",
+    "source": "search synth\nlet a = osc(speed: b)\nlet b = osc(speed: a)\nnoise(scaleX: a).write(o0)\n",
+    "options": {
+      "requireExecutable": false
     },
-    {
-      "name": "let-partial-reassignment",
-      "registryMode": "catalog_records",
-      "sourceName": "let-partial-reassignment.dsl",
-      "source": "search synth\nlet p = noise(scaleX: x)\nlet q = p\nlet x = 10\nq().write(o0)\nlet x = 90\np().write(o1)\n",
-      "options": {
-        "requireExecutable": false
-      },
-      "sourceSha256": "182a981e1fbd478db24a21b122bce26965b9418c1e14db7cef14e47e4ee249cb"
+    "sourceSha256": "ce0352bb610144385ec0c628d4176c7bc540596111f945eb9fef5c4bac75a60d"
+  },
+  {
+    "name": "let-partial-reassignment",
+    "registryMode": "catalog_records",
+    "sourceName": "let-partial-reassignment.dsl",
+    "source": "search synth\nlet p = noise(scaleX: x)\nlet q = p\nlet x = 10\nq().write(o0)\nlet x = 90\np().write(o1)\n",
+    "options": {
+      "requireExecutable": false
     },
+    "sourceSha256": "182a981e1fbd478db24a21b122bce26965b9418c1e14db7cef14e47e4ee249cb"
+  },
   {
     "name": "saved-element-ids",
     "registryMode": "custom",
@@ -584,24 +739,184 @@
     },
     "sourceSha256": "a4ba8b15ba9eee1574cb81bc87fd090c4166619d4cccf4da5f3f3d8e67a62f44"
   },
-{
-  "name": "catalog-let-shadow-effect-callable",
-  "registryMode": "catalog_records",
-  "sourceName": "catalog-let-shadow-effect-callable.dsl",
-  "source": "search synth, filter\nlet noise = 5\nnoise(scaleX: noise).write(o0)\nrender(o0)\n",
-  "options": {
-    "requireExecutable": false
+  {
+    "name": "catalog-let-shadow-effect-callable",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-let-shadow-effect-callable.dsl",
+    "source": "search synth, filter\nlet noise = 5\nnoise(scaleX: noise).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "b92a0e4bd5b01282d8d798a1fe7c96f3b20122285e92b6e96c90ff135221f877"
   },
-  "sourceSha256": "b92a0e4bd5b01282d8d798a1fe7c96f3b20122285e92b6e96c90ff135221f877"
-},
-{
-  "name": "catalog-let-shadow-unresolved-refused",
-  "registryMode": "catalog_records",
-  "sourceName": "catalog-let-shadow-unresolved-refused.dsl",
-  "source": "search synth\nlet nope = 5\nnope(scaleX: 1).write(o0)\nrender(o0)\n",
-  "options": {
-    "requireExecutable": false
+  {
+    "name": "catalog-let-shadow-unresolved-refused",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-let-shadow-unresolved-refused.dsl",
+    "source": "search synth\nlet nope = 5\nnope(scaleX: 1).write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "d951f109c4de06582875f0d7cc25dde9e958414b4628971684eb5b1cf1d710c8"
   },
-  "sourceSha256": "d951f109c4de06582875f0d7cc25dde9e958414b4628971684eb5b1cf1d710c8"
-}
+  {
+    "name": "catalog-control-if-value-binding-path",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-value-binding-path.dsl",
+    "source": "search synth\nlet x = synth.noise\nlet y = x\nif (y.type.simplex) {}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "bea7e3a8eb9931509551e8f35f5d66ca94bde30114b363ce5a469b1d2e9ff6c9"
+  },
+  {
+    "name": "catalog-control-if-value-binding-member",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-value-binding-member.dsl",
+    "source": "search synth\nlet x = synth.noise.type\nlet y = x\nif (y.simplex) {}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "059ca984304d33c71c005ffc9c6b73ac8839e89adff1bcde5ce88d1fef5ee83d"
+  },
+  {
+    "name": "catalog-control-if-unary-plus-chance",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-unary-plus-chance.dsl",
+    "source": "search synth, filter\nnoise().write(o0)\nif (+chance(0.5)) {\n  noise().write(o1)\n}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "39126cede6e478b1aafe19f54d1161d5611452965ddda9e1e420f76303077e66"
+  },
+  {
+    "name": "catalog-control-if-elif-else-block-let",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-elif-else-block-let.dsl",
+    "source": "search synth\nlet x = 5\nnoise().write(o0)\nif (1) {\n  let x = 2\n  noise(scaleX: x).write(o1)\n} elif (0) {\n  break\n} else {\n  return 3\n}\nnoise(scaleX: x).write(o2)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "3aad3b780c11dbada5c57bef802219cef750c46128ef1fc181f6c8f0b060a13c"
+  },
+  {
+    "name": "catalog-control-if-state-and-enum-conditions",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-state-and-enum-conditions.dsl",
+    "source": "search synth\nnoise().write(o0)\nif (time) {\n  noise().write(o1)\n}\nif (oscKind.sine) {\n  noise().write(o1)\n}\nif (palette.blueSkies) {\n  noise().write(o1)\n}\nif (bogusEffect().blur()) {\n  noise().write(o1)\n}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "28289521b2a2f810f1315b967b87a1c9e3c6b6ea248fd03de44239266498a159"
+  },
+  {
+    "name": "catalog-control-if-nested",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-nested.dsl",
+    "source": "search synth\nnoise().write(o0)\nif (1) {\n  if (0) {\n    noise().write(o1)\n  } else {\n    continue\n  }\n}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "ceb45aae37e457b5fc9f774e71d286731055a18616e7ace96f94c54d93ee9c88"
+  },
+  {
+    "name": "catalog-control-enum-segment-keyword",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-enum-segment-keyword.dsl",
+    "source": "search synth\nlet x = foo.return\nnoise().write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "f5cae5b4cf4a5ac14c07674a876c96a2ceb11020807a41dfda851bd24ca5a810"
+  },
+  {
+    "name": "catalog-control-return-and-continue",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-return-and-continue.dsl",
+    "source": "search synth\nnoise().write(o0)\nreturn undefinedName\ncontinue\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "169123317d7162a143c412060d78ab9fefa08e6ad91d69cc71678fb54d62c0e5"
+  },
+  {
+    "name": "catalog-control-if-without-surface",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-if-without-surface.dsl",
+    "source": "search synth\nif (true) {\n  noise().write(o1)\n}\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "fba7dbe3815ed5ee0ee6c2e88adf7ff3c927fc4db90057bf55121c866bfd0227"
+  },
+  {
+    "name": "catalog-control-refuses-alias-enum-path",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-alias-enum-path.dsl",
+    "source": "search synth\nlet a = noise\nif (a.type.simplex) {}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "a134f5a089d710ea1316a19f1f6fe1ca0707b7413642f055be5f0f8526f5e176"
+  },
+  {
+    "name": "catalog-control-refuses-alias-bare-name",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-alias-bare-name.dsl",
+    "source": "search synth\nlet x = noise\nlet y = x\nif (y) {}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "d3b4cb384cab5da4be167bbea7df34f7f8a14d8a931a87cb325a1ae55cfd96ee"
+  },
+  {
+    "name": "catalog-control-refuses-pending-read",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-pending-read.dsl",
+    "source": "search synth\nif (noise(scaleX: t)) {}\nlet t = 4\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "be6473a0a751a4d5f856308df7107eade305ac0e9fbd6c21da9fc08ee2a7a981"
+  },
+  {
+    "name": "catalog-control-refuses-unknown-keyword-enum",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-unknown-keyword-enum.dsl",
+    "source": "search synth\nif (oscKind.return) {}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "0333c5fcb4d6a6640bfdf3761388d2da8a64a91b3616899ae3a173bdee1254aa"
+  },
+  {
+    "name": "catalog-control-refuses-unary-minus-call",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-unary-minus-call.dsl",
+    "source": "search synth\nnoise().write(o0)\nif (-chance(0.5)) {\n  noise().write(o1)\n}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "8dc5adc9e2cf95d33a4fa01a32873b2084abc07520df22e0aaf5dcdf52a82e3e"
+  },
+  {
+    "name": "catalog-control-refuses-missing-paren",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-missing-paren.dsl",
+    "source": "search synth\nnoise().write(o0)\nif 1 {\n}\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "fb7fedf82b3188b6b4df6553feef5e31e357be27e2b20503e925f31c476d26bb"
+  },
+  {
+    "name": "catalog-control-refuses-keyword-binding",
+    "registryMode": "catalog_records",
+    "sourceName": "catalog-control-refuses-keyword-binding.dsl",
+    "source": "search synth\nlet if = 1\nnoise().write(o0)\nrender(o0)\n",
+    "options": {
+      "requireExecutable": false
+    },
+    "sourceSha256": "bafc07da4622279b5f93a3aa02772dd1a9ccfac4d25fd8b3b6dac6f174f57ce6"
+  }
 ]

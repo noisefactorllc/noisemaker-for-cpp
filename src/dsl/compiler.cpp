@@ -242,6 +242,65 @@ void chain_steps(CanonicalWriter& writer, const ExecutionChain& input) {
   vector_values(writer, input.steps, [](auto& out, const auto& item) { step(out, item); });
 }
 
+// A control-flow plan entry's condition or return value stays the parsed AST
+// node, so its canonical bytes project that node: a number, a boolean, a
+// string, an array or a colour, a surface, and otherwise the null value.
+void dsl_value(CanonicalWriter& writer, const dsl::Value& input) {
+  switch (input.kind) {
+    case dsl::Value::Kind::number: writer.size(2); writer.number(input.number()); return;
+    case dsl::Value::Kind::boolean: writer.size(1); writer.boolean(input.boolean()); return;
+    case dsl::Value::Kind::string: writer.size(3); writer.token(input.string_value()); return;
+    case dsl::Value::Kind::array: {
+      writer.size(4);
+      writer.size(input.array_value().values.size());
+      for (const auto& item : input.array_value().values) dsl_value(writer, item);
+      return;
+    }
+    case dsl::Value::Kind::color: {
+      writer.size(4);
+      writer.size(input.color_value().components.size());
+      for (const double component : input.color_value().components) writer.number(component);
+      return;
+    }
+    case dsl::Value::Kind::surface: {
+      writer.size(5);
+      const auto& surface = input.surface_value();
+      writer.token(surface.name);
+      writer.size(surface.index);
+      return;
+    }
+    default: writer.size(0); return;
+  }
+}
+
+void plan_entry(CanonicalWriter& writer, const ExecutionChain& input) {
+  if (input.kind == ExecutionChain::Kind::chain) {
+    chain_steps(writer, input);
+    return;
+  }
+  if (input.kind == ExecutionChain::Kind::branch) {
+    writer.token("branch");
+    location(writer, input.loc);
+    dsl_value(writer, input.condition);
+    vector_values(writer, input.then_body, [](auto& out, const auto& item) { plan_entry(out, item); });
+    vector_values(writer, input.elif_clauses, [](auto& out, const auto& item) {
+      location(out, item.loc); dsl_value(out, item.condition);
+      vector_values(out, item.body, [](auto& inner, const auto& entry) { plan_entry(inner, entry); });
+    });
+    vector_values(writer, input.else_body, [](auto& out, const auto& item) { plan_entry(out, item); });
+    return;
+  }
+  if (input.kind == ExecutionChain::Kind::return_statement) {
+    writer.token("return");
+    location(writer, input.loc);
+    writer.optional(input.return_value.has_value());
+    if (input.return_value.has_value()) dsl_value(writer, *input.return_value);
+    return;
+  }
+  writer.token(input.kind == ExecutionChain::Kind::break_statement ? "break" : "continue");
+  location(writer, input.loc);
+}
+
 void step(CanonicalWriter& writer, const CompiledStep& input) {
   std::visit([&](const auto& current) {
     using T = std::decay_t<decltype(current)>;
@@ -316,7 +375,7 @@ std::string plan_payload_sha256(const ExecutionPlan& input) {
   CanonicalWriter writer;
   vector_values(writer, input.search, [](auto& out, const auto& item) { out.token(item); });
   vector_values(writer, input.effects, [](auto& out, const auto& item) { snapshot(out, item); });
-  vector_values(writer, input.chains, [](auto& out, const auto& item) { location(out, item.loc); vector_values(out, item.steps, [](auto& inner, const auto& step_value) { step(inner, step_value); }); });
+  vector_values(writer, input.chains, [](auto& out, const auto& item) { plan_entry(out, item); });
   surface(writer, input.render_surface); writer.boolean(input.require_executable); writer.boolean(input.executable);
   vector_values(writer, input.availability, [](auto& out, const auto& item) { admission(out, item); });
   return sha256(writer.bytes());
@@ -537,7 +596,10 @@ const EnumTables& enums_for(const Scope& scope) {
   if (const auto* palette = scope.registry->get("filter", "palette"); palette != nullptr) {
     for (const auto& parameter : palette->parameters) {
       if (parameter.name != "index") continue;
+      // The table is an object even when it starts empty: a default Value is
+      // null, which would refuse every palette member path.
       auto& palette_table = tables.standard["palette"];
+      palette_table = effects::Value::object_value({});
       for (const auto& [name, value] : parameter.choices) {
         if (!name.empty() && name.back() == ':') continue;
         if (value.kind == effects::ValueKind::null_value) continue;
@@ -546,9 +608,13 @@ const EnumTables& enums_for(const Scope& scope) {
     }
   }
   for (const auto* effect : scope.registry->list()) {
+    // A namespace table is an object even before its first function lands: a
+    // default Value is null, which would refuse every member path.
+    auto& namespace_object = tables.registered[effect->name_space];
+    if (namespace_object.kind != effects::ValueKind::object) namespace_object = effects::Value::object_value({});
     for (const auto& parameter : effect->parameters) {
       if (parameter.choices.empty() || parameter.enum_name.has_value()) continue;
-      auto& function_object = object_entry(tables.registered[effect->name_space], effect->function);
+      auto& function_object = object_entry(namespace_object, effect->function);
       auto& parameter_object = object_entry(function_object, parameter.name);
       for (const auto& [choice_name, value] : parameter.choices) {
         if (!choice_name.empty() && choice_name.back() == ':') continue;
@@ -583,7 +649,10 @@ std::optional<effects::Value> resolve_enum_path(const std::vector<std::string>& 
     bool member_found = false;
     for (const auto& member : current->object) {
       if (member.first == segments[index]) {
-        current = member.second;
+        // A copy before assignment: the member lives inside the value that the
+        // assignment destroys.
+        const effects::Value next = member.second;
+        current = next;
         member_found = true;
         break;
       }
@@ -1669,6 +1738,193 @@ void declare_binding(const Binding& binding, Scope& scope) {
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
 }
 
+// Upstream validator.js stateValues: names a condition reads from the runtime
+// state when no let binds them.
+const std::set<std::string>& condition_state_names() {
+  static const std::set<std::string> names{
+      "time", "frame", "mouse", "resolution", "seed", "a", "u1", "u2", "u3", "u4",
+      "s1", "s2", "b1", "b2", "a1", "a2", "deltaTime"};
+  return names;
+}
+
+std::vector<std::string> split_path(const std::string& name) {
+  std::vector<std::string> segments;
+  std::size_t start = 0;
+  while (true) {
+    const std::size_t dot = name.find('.', start);
+    segments.push_back(name.substr(start, dot == std::string::npos ? std::string::npos : dot - start));
+    if (dot == std::string::npos) break;
+    start = dot + 1;
+  }
+  return segments;
+}
+
+// Upstream resolveEnum for a condition's member path. A path headed by a value
+// binding follows the binding's own expression.
+std::optional<effects::Value> resolve_condition_enum(const std::vector<std::string>& segments,
+                                                     Scope& scope, const std::set<std::string>& seen) {
+  if (segments.empty()) return std::nullopt;
+  const std::string& head = segments.front();
+  const auto found = scope.bindings.find(head);
+  if (found != scope.bindings.end()) {
+    if (const auto* alias = std::get_if<Alias>(&found->second)) {
+      if (seen.contains(head)) return std::nullopt;
+      std::vector<std::string> next = split_path(alias->name);
+      next.insert(next.end(), segments.begin() + 1, segments.end());
+      std::set<std::string> visited = seen;
+      visited.insert(head);
+      return resolve_condition_enum(next, scope, visited);
+    }
+    const auto* binding = std::get_if<LazyValue>(&found->second);
+    if (binding == nullptr || seen.contains(head)) return std::nullopt;
+    const auto* expr = std::get_if<Value>(&binding->expression);
+    if (expr != nullptr && expr->kind == Value::Kind::identifier) {
+      std::vector<std::string> next = split_path(expr->identifier_value().name);
+      next.insert(next.end(), segments.begin() + 1, segments.end());
+      std::set<std::string> visited = seen;
+      visited.insert(head);
+      return resolve_condition_enum(next, scope, visited);
+    }
+    return std::nullopt;
+  }
+  return resolve_enum_path(segments, scope);
+}
+
+void check_pending_reads(const Call& call, const Scope& scope);
+
+// Upstream reportReadsBeforeLet: a condition or return value that reads a name
+// a later let declares reports S003.
+void check_pending_reads(const Value& value, const Scope& scope) {
+  if (scope.pending_names.empty()) return;
+  if (value.kind == Value::Kind::identifier) {
+    const auto& name = value.identifier_value().name;
+    if (!scope.bindings.contains(name) &&
+        std::find(scope.pending_names.begin(), scope.pending_names.end(), name) !=
+            scope.pending_names.end()) {
+      throw DslError("Variable used before assignment: '" + name + "'", value.loc, "S003");
+    }
+  }
+  switch (value.kind) {
+    case Value::Kind::call: check_pending_reads(value.call(), scope); break;
+    case Value::Kind::chain:
+      for (const auto& element : value.chain().calls) {
+        if (const auto* call = std::get_if<Call>(&element)) check_pending_reads(*call, scope);
+        else for (const auto& body_call : std::get<Subchain>(element).body) check_pending_reads(body_call, scope);
+      }
+      break;
+    case Value::Kind::array:
+      for (const auto& item : value.array_value().values) check_pending_reads(item, scope);
+      break;
+    case Value::Kind::vector:
+      for (const auto& item : value.vector().values) check_pending_reads(item, scope);
+      break;
+    case Value::Kind::unary: check_pending_reads(*value.unary().argument, scope); break;
+    case Value::Kind::binary:
+      check_pending_reads(*value.binary().left, scope);
+      check_pending_reads(*value.binary().right, scope);
+      break;
+    default: break;
+  }
+}
+
+void check_pending_reads(const Call& call, const Scope& scope) {
+  for (const auto& argument : call.arguments) check_pending_reads(argument.value, scope);
+}
+
+// Upstream evalCondition's checks. A number, a boolean, a string, a chain or a
+// call is a condition without a diagnostic. A bare name must be a let or a
+// runtime state name (S003), and a member path must resolve as an enum (S001).
+void check_condition(const Value& value, Scope& scope, std::set<std::string>& seen) {
+  if (value.kind != Value::Kind::identifier) return;
+  const std::string& name = value.identifier_value().name;
+  if (name.find('.') != std::string::npos) {
+    if (!resolve_condition_enum(split_path(name), scope, seen).has_value()) {
+      throw DslError("Unknown enum path: '" + name + "'", value.loc, "S001");
+    }
+    return;
+  }
+  const auto found = scope.bindings.find(name);
+  if (found != scope.bindings.end()) {
+    if (seen.contains(name)) return;
+    seen.insert(name);
+    if (const auto* alias = std::get_if<Alias>(&found->second)) {
+      check_condition(Value::identifier(alias->name, split_path(alias->name), value.loc), scope, seen);
+    }
+    if (const auto* binding = std::get_if<LazyValue>(&found->second)) {
+      if (const auto* expr = std::get_if<Value>(&binding->expression)) check_condition(*expr, scope, seen);
+    }
+    return;
+  }
+  if (condition_state_names().contains(name)) return;
+  throw DslError("Variable used before assignment: '" + name + "'", value.loc, "S003");
+}
+
+// Upstream compileBlock: a let inside a block applies to the rest of that block
+// only, so a block cannot change how statements outside it compile.
+ExecutionChain compile_statement(const Statement& statement, Scope& scope);
+
+std::vector<ExecutionChain> compile_block(const std::vector<BlockEntry>& body, Scope& scope) {
+  std::map<std::string, std::optional<InternalBinding>> shadowed;
+  std::vector<ExecutionChain> result;
+  for (const auto& entry : body) {
+    if (entry.kind == BlockEntry::Kind::binding) {
+      if (!shadowed.contains(entry.binding.name)) {
+        const auto found = scope.bindings.find(entry.binding.name);
+        shadowed.emplace(entry.binding.name,
+                         found != scope.bindings.end() ? std::optional<InternalBinding>(found->second)
+                                                      : std::nullopt);
+      }
+      declare_binding(entry.binding, scope);
+      continue;
+    }
+    result.push_back(compile_statement(entry.statement, scope));
+  }
+  for (const auto& [name, previous] : shadowed) {
+    if (previous.has_value()) scope.bindings.insert_or_assign(name, *previous);
+    else scope.bindings.erase(name);
+  }
+  return result;
+}
+
+// Upstream compileStmt for control flow. The plans keep their conditions and
+// return values as written: the runtime does not execute control flow.
+ExecutionChain compile_statement(const Statement& statement, Scope& scope) {
+  if (statement.kind == Statement::Kind::chain) return compile_chain(statement.chain, scope, false);
+  ExecutionChain entry;
+  entry.loc = statement.loc;
+  if (statement.kind == Statement::Kind::if_statement) {
+    entry.kind = ExecutionChain::Kind::branch;
+    check_pending_reads(statement.condition, scope);
+    {
+      std::set<std::string> seen;
+      check_condition(statement.condition, scope, seen);
+    }
+    entry.condition = statement.condition;
+    entry.then_body = compile_block(statement.then_body, scope);
+    for (const auto& clause : statement.elif_clauses) {
+      check_pending_reads(clause.condition, scope);
+      std::set<std::string> clause_seen;
+      check_condition(clause.condition, scope, clause_seen);
+      graph::ControlBranch compiled;
+      compiled.loc = clause.loc;
+      compiled.condition = clause.condition;
+      compiled.body = compile_block(clause.body, scope);
+      entry.elif_clauses.push_back(std::move(compiled));
+    }
+    entry.else_body = compile_block(statement.else_body, scope);
+    return entry;
+  }
+  if (statement.kind == Statement::Kind::return_statement) {
+    if (statement.return_value.has_value()) check_pending_reads(*statement.return_value, scope);
+    entry.kind = ExecutionChain::Kind::return_statement;
+    entry.return_value = statement.return_value;
+    return entry;
+  }
+  entry.kind = statement.kind == Statement::Kind::break_statement ? ExecutionChain::Kind::break_statement
+                                                                    : ExecutionChain::Kind::continue_statement;
+  return entry;
+}
+
 }  // namespace
 
 ExecutionPlan compile(std::string_view source, const effects::EffectRegistry& registry,
@@ -1727,18 +1983,31 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
     for (std::size_t index = next_binding; index < program.bindings.size(); ++index) {
       scope.pending_names.push_back(program.bindings[index].name);
     }
-    plan.chains.push_back(compile_chain(program.chains[chain_index], scope, false));
+    plan.chains.push_back(compile_statement(program.chains[chain_index], scope));
     scope.pending_names.clear();
   }
   declare_through(std::numeric_limits<std::size_t>::max());
   SurfaceReference last_written;
-  for (const auto& chain : plan.chains) {
-    for (const auto& step : chain.steps) if (const auto* write = std::get_if<graph::WriteStep>(&step)) last_written = write->surface;
-  }
+  const std::function<void(const std::vector<ExecutionChain>&)> visit = [&](const std::vector<ExecutionChain>& entries) {
+    for (const auto& entry : entries) {
+      if (entry.kind == ExecutionChain::Kind::branch) {
+        visit(entry.then_body);
+        for (const auto& clause : entry.elif_clauses) visit(clause.body);
+        visit(entry.else_body);
+      } else if (entry.kind == ExecutionChain::Kind::chain) {
+        for (const auto& step : entry.steps) if (const auto* write = std::get_if<graph::WriteStep>(&step)) last_written = write->surface;
+      }
+    }
+  };
+  visit(plan.chains);
   plan.render_surface = program.render.has_value()
                            ? SurfaceReference::named(program.render->name, program.render->index, program.render->loc)
                            : last_written;
-  if (plan.render_surface.kind == SurfaceReference::Kind::none) throw DslError("No render surface specified and no write() found - add render(oN) or write(oN)", program.loc);
+  // Control flow reaches the expander's refusal even without an output.
+  const bool has_control_flow = std::any_of(plan.chains.begin(), plan.chains.end(), [](const auto& entry) {
+    return entry.kind != ExecutionChain::Kind::chain;
+  });
+  if (plan.render_surface.kind == SurfaceReference::Kind::none && !has_control_flow) throw DslError("No render surface specified and no write() found - add render(oN) or write(oN)", program.loc);
   plan.executable = !scope.have_unavailable;
   if (options.require_executable && !plan.executable) {
     for (const auto& admission : plan.availability) {
@@ -1770,7 +2039,16 @@ bool validate_execution_plan(const ExecutionPlan& plan) noexcept {
       }
       return true;
     };
-    for (const auto& chain : plan.chains) if (!valid_chain(chain)) return false;
+    // A control-flow entry keeps its branch bodies as nested entries; validate
+    // them too, so an exec plan can never carry an unaudited nested chain.
+    const std::function<bool(const ExecutionChain&)> valid_entry = [&](const ExecutionChain& entry) {
+      if (!valid_chain(entry)) return false;
+      for (const auto& body : entry.then_body) if (!valid_entry(body)) return false;
+      for (const auto& clause : entry.elif_clauses) for (const auto& body : clause.body) if (!valid_entry(body)) return false;
+      for (const auto& body : entry.else_body) if (!valid_entry(body)) return false;
+      return true;
+    };
+    for (const auto& chain : plan.chains) if (!valid_entry(chain)) return false;
     return !plan.provenance.plan_payload_sha256.empty() && plan.provenance.plan_payload_sha256 == detail::plan_payload_sha256(plan);
   } catch (...) {
     return false;
