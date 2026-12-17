@@ -496,11 +496,15 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
         # route, and the authority 7f47340 snow port changed that file
         # (ecc1cf53... -> 454d3194...). With the old source hash substituted,
         # each projection reproduces its previous frozen digest exactly.
+        # Re-frozen 2026-12-17: the analyzer and typed vocabulary admit the
+        # `asin` intrinsic, so every projected manifest records it in its
+        # capability list. The emitted programs and the catalog header are
+        # unchanged, and their frozen digests below still hold.
         expected_current = {
             "src/typed_generated/typed_slice.cpp":
                 "488ceb961bf6dd6517bf4a231de013c54cf25a4dcee5118aad9cdaab8ee1c610",
             "src/typed_generated/typed_manifest.json":
-                "5a30d974867f48d5c2943359d5e992843c80b108d0d3d2c8cfa789e9a5f90cef",
+                "f97bef1b21e26e3f54310cc9a75d5c8a50444de98988066a17fd698c8bb1ac4c",
             "include/noisemaker/generated/catalog.hpp":
                 "b493116184614b37edc2416ebb9c16822bab9032aaadc28e60650020f33b8f42",
         }
@@ -508,7 +512,7 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
             "src/typed_generated/typed_slice.cpp":
                 "2822d25f26041505e8d42933bac246bbd518ba4f90ab31aa5087a242f791b5b5",
             "src/typed_generated/typed_manifest.json":
-                "4cfa671d662e17c17adc20044dcb606223c75713a25b1b957802b2c54466e914",
+                "98fd9643f5464c2a5994a5997f1e44bd4d615b5d5df6a9bdc387652875d8f0af",
             "include/noisemaker/generated/catalog.hpp":
                 "a9e99e5bc57bb06d2e0307b8255fc39a2fb769b7e9aff808e18b2bd4de1b4f53",
         }
@@ -562,8 +566,8 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
 
     def test_global_vocabularies_remain_frozen(self):
         values = {
-            "capabilities": (generate_typed_slice.APPROVED_CAPABILITIES, 45,
-                "aee50eef847f1fe176c6a22e73a7400b342e766566a71996c38621945809549f"),
+            "capabilities": (generate_typed_slice.APPROVED_CAPABILITIES, 46,
+                "b3209035336823875b400b322b06a0d759fd3e6f630345bd5deea87817fb6695"),
             "types": (generate_typed_slice.APPROVED_TYPES, 17,
                 "aa4ab00ac3b34ece6681eaa55435817b7908c9b8ea421a6eca1931f6ab4791c7"),
             "binary": (generate_typed_slice.APPROVED_BINARY_OPERATORS, 17,
@@ -572,11 +576,11 @@ class EdgeBvec3ContourProfileTests(unittest.TestCase):
                 "99a6ede7544a02082e0b72d83690c3b68d8c846e221078e3e90ac10463d498e2"),
             "emitter-types": (emit_typed_cpp._TYPES, 16,
                 "35bc343afc6ddda237a7d27601b214abdcd5fe668d0dc1d6d5aebd03ad5f7fba"),
-            "validator-builtins": (tuple(sorted(generate_typed_slice._BUILTINS)), 26,
-                "8079f7101073af251c7d92f6e14397d7bf0bebea74bcb63c2ff689781b8f5fd8"),
-            # 23 -> 24: `acos` added in commit 935e882
-            "emitter-builtins": (emit_typed_cpp._BUILTIN_NAMES, 24,
-                "c919db08d843cdeb385e68e5609cbfcdef27eac8a868eb05cc244a092fd49f3d"),
+            "validator-builtins": (tuple(sorted(generate_typed_slice._BUILTINS)), 27,
+                "f79b11dc78fb3e814bc5360ab5a939446fff762897f9f633cfad283d485e34cb"),
+            # 23 -> 24: `acos` added in commit 935e882; 24 -> 25: `asin`
+            "emitter-builtins": (emit_typed_cpp._BUILTIN_NAMES, 25,
+                "5f36e338cd04d7feefeec72943e4536206ec5f567c64ef0456c0b5b2320a6bb4"),
         }
         for name, (value, count, digest) in values.items():
             with self.subTest(name=name):
