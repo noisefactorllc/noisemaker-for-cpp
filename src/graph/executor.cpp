@@ -135,6 +135,31 @@ void for_each_chain(const ExecutionChain& chain, F&& visit) {
   return resolve_automation_value(value, inputs.time, declared, legacy1x);
 }
 
+[[nodiscard]] const NamedSurface* find_external_texture(
+    const std::vector<NamedSurface>& external_textures,
+    const EffectStep& step,
+    std::string_view external_name) {
+  const auto find_by_name = [&](std::string_view key) -> const NamedSurface* {
+    const auto it = std::find_if(
+        external_textures.begin(), external_textures.end(),
+        [&](const auto& texture) { return texture.name == key; });
+    return it == external_textures.end() ? nullptr : &(*it);
+  };
+  if (step.media_texture_id.has_value() && !step.media_texture_id->empty()) {
+    if (const auto* found = find_by_name(*step.media_texture_id)) return found;
+  }
+  if (step.state_key.has_value() && !step.state_key->empty()) {
+    const std::string keyed = *step.state_key + "_" + std::string(external_name);
+    if (const auto* found = find_by_name(keyed)) return found;
+  }
+  if (step.step_index.has_value()) {
+    const std::string positional =
+        std::string(external_name) + "_step_" + std::to_string(*step.step_index);
+    if (const auto* found = find_by_name(positional)) return found;
+  }
+  return find_by_name(external_name);
+}
+
 [[nodiscard]] EffectStep effective_parameters(const EffectStep& step,
                                               const effects::EffectDefinition& definition,
                                               const ExecutionInputs& inputs, bool legacy1x) {
@@ -1809,8 +1834,7 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
             seeded_routes.insert(declared.name);
           }
           const auto& external = snapshot.definition.external_texture;
-          if (external && std::any_of(inputs.external_textures.begin(), inputs.external_textures.end(),
-              [&](const auto& texture) { return texture.name == *external; })) {
+          if (external && find_external_texture(inputs.external_textures, effect, *external) != nullptr) {
             seeded_routes.insert(*external);
           }
         }
@@ -1974,6 +1998,13 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
                 for (const auto& input : inputs.seed_surfaces) {
                   if (input.name == expression.input_override) return width ? input.surface.width() : input.surface.height();
                 }
+                if (snapshot.definition.external_texture &&
+                    expression.input_override == *snapshot.definition.external_texture) {
+                  if (const auto* supplied = find_external_texture(
+                          inputs.external_textures, effect, *snapshot.definition.external_texture)) {
+                    return width ? supplied->surface.width() : supplied->surface.height();
+                  }
+                }
                 for (const auto& input : inputs.external_textures) {
                   if (input.name == expression.input_override) return width ? input.surface.width() : input.surface.height();
                 }
@@ -2008,6 +2039,13 @@ void validate_plan_before_allocation(const ExecutionPlan& plan,
               const auto lookup = [&](std::string_view name) -> const noisemaker::Surface* {
                 for (const auto& input : inputs.seed_surfaces)
                   if (input.name == name) return &input.surface;
+                if (snapshot.definition.external_texture &&
+                    name == *snapshot.definition.external_texture) {
+                  if (const auto* supplied = find_external_texture(
+                          inputs.external_textures, effect, *snapshot.definition.external_texture)) {
+                    return &supplied->surface;
+                  }
+                }
                 for (const auto& input : inputs.external_textures)
                   if (input.name == name) return &input.surface;
                 return nullptr;
@@ -4290,9 +4328,8 @@ void seed_group_step_bindings(GroupStepState& state,
   }
   if (definition.external_texture) {
     const auto& name = *definition.external_texture;
-    const auto supplied = std::find_if(inputs.external_textures.begin(), inputs.external_textures.end(),
-        [&](const auto& texture) { return texture.name == name; });
-    if (supplied == inputs.external_textures.end()) {
+    const auto* supplied = find_external_texture(inputs.external_textures, state.effective_step, name);
+    if (supplied == nullptr) {
       throw GraphError(GraphErrorCode::missing_resource, "required external texture is missing",
                        definition.id, 0, {}, name);
     }
@@ -5419,7 +5456,9 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
         }
         GraphResource* external = nullptr;
         if (const auto& name = snapshot.definition.external_texture) {
-          external = arena.find("\x01graph:external:" + *name);
+          if (const auto* supplied = find_external_texture(inputs.external_textures, step, *name)) {
+            external = arena.find("\x01graph:external:" + supplied->name);
+          }
           if (!external) throw GraphError(GraphErrorCode::missing_resource, "required external texture is missing",
                                           snapshot.definition.id, 0, {}, *name);
           if (*name != "inputTex" || !effect_input) bound_textures.erase(*name);

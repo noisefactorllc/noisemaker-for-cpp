@@ -2123,6 +2123,49 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
     }
   }
   plan.diagnostics = std::move(scope.diagnostics);
+  plan.media_steps.clear();
+  std::size_t next_step_index = 0;
+  std::function<void(ExecutionChain&)> assign_media_steps = [&](ExecutionChain& chain) {
+    for (auto& compiled : chain.steps) {
+      if (auto* effect = std::get_if<graph::EffectStep>(&compiled)) {
+        for (auto& inline_arg : effect->inline_chains) {
+          assign_media_steps(inline_arg.chain);
+        }
+        const std::size_t step_index = next_step_index++;
+        effect->step_index = step_index;
+        effect->state_key.reset();
+        effect->media_texture_id.reset();
+        if (effect->snapshot_index >= plan.effects.size()) continue;
+        const auto& def = plan.effects[effect->snapshot_index].definition;
+        const std::string op = def.name_space + "." + def.function;
+        if (effect->id.has_value()) {
+          effect->state_key = graph::element_state_key(*effect->id, op);
+        }
+        if (def.external_texture.has_value() && !def.external_texture->empty()) {
+          const auto& ext_tex = *def.external_texture;
+          const std::string media_texture_id = effect->state_key.has_value()
+              ? (*effect->state_key + "_" + ext_tex)
+              : (ext_tex + "_step_" + std::to_string(step_index));
+          effect->media_texture_id = media_texture_id;
+          graph::MediaStep entry;
+          entry.step_index = step_index;
+          entry.op = op;
+          entry.texture_id = media_texture_id;
+          entry.external_texture = ext_tex;
+          if (effect->state_key.has_value()) {
+            entry.state_key = effect->state_key;
+            entry.id = effect->id;
+          }
+          plan.media_steps.push_back(std::move(entry));
+        }
+      } else {
+        ++next_step_index;
+      }
+    }
+  };
+  for (auto& chain : plan.chains) {
+    assign_media_steps(chain);
+  }
   plan.provenance.plan_payload_sha256 = graph::detail::plan_payload_sha256(plan);
   return plan;
 }

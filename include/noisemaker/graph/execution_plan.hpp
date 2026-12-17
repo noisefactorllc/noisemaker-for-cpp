@@ -223,6 +223,9 @@ struct EffectStep {
   std::vector<InlineChain> inline_chains;
   dsl::SourceLocation loc{};
   std::optional<std::string> id{};
+  std::optional<std::size_t> step_index{};
+  std::optional<std::string> state_key{};
+  std::optional<std::string> media_texture_id{};
   bool inline_starter = false;
   std::vector<std::string> authored_inputs;
 };
@@ -250,6 +253,15 @@ struct CompileDiagnostic {
   std::string message;
 };
 
+struct MediaStep {
+  std::size_t step_index = 0;
+  std::string op;
+  std::string texture_id;
+  std::string external_texture;
+  std::optional<std::string> state_key{};
+  std::optional<std::string> id{};
+};
+
 struct ExecutionPlan {
   std::vector<std::string> search;
   std::optional<std::string> shaders_pragma;
@@ -259,6 +271,7 @@ struct ExecutionPlan {
   std::span<const generated::FactoryRouteMrt> legacy_routes_mrt{};
   std::vector<PlanEffectSnapshot> effects;
   std::vector<ExecutionChain> chains;
+  std::vector<MediaStep> media_steps;
   SurfaceReference render_surface;
   bool require_executable = false;
   bool executable = false;
