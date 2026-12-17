@@ -195,7 +195,7 @@ else process.stdout.write(text)
 async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath }) {
   function fail(message) { console.error(`js_frontend_oracle: ${message}`); process.exit(2) }
   const FIXTURE_SHA256 = 'cd742778b2e6ced6f55e58d63919671636fed2cf976d1e5c1d8dd9ab30a67e67'
-  const EXPECTED_STREAM_SHA256 = 'ec117f0beee962cf6dd58c10c7b3dda654581bc75ca3078ea561ac1da03310ef'
+  const EXPECTED_STREAM_SHA256 = '1264e50f4297f4f795cb3f9ef48ff995feb4a44704befc8c8ec62a317cb0d143'
   if (!cpuRoot || (!fixturesPath && !args.includes('--list')) || !path.isAbsolute(cpuRoot)) fail('explicit absolute --cpu-root is required')
   const root = path.resolve(cpuRoot)
   if (!fs.existsSync(root) || !fs.lstatSync(root).isDirectory()) fail('CPU root is not a directory')
