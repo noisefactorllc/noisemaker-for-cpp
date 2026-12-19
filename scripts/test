@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 # getconf counts online CPUs on Linux and macOS; macOS has no nproc.
 jobs="$(getconf _NPROCESSORS_ONLN)"
 
-# Focused lane: the supervisor may pass changed paths in NM_CHANGED_FILES,
+# Focused lane: the test runner may pass changed paths in NM_CHANGED_FILES,
 # one per line. When it is set, run only the tests that exercise those
 # paths; with the variable unset, the full suite below runs exactly as
 # before and exact-source CI still runs everything.
@@ -38,7 +38,7 @@ if [ "${NM_CHANGED_FILES:-}" != "" ]; then
         fi ;;
     esac
   done <<< "$NM_CHANGED_FILES"
-  # Shard split: when the supervisor passes NM_SHARD_INDEX/NM_SHARD_COUNT
+  # Shard split: when the test runner passes NM_SHARD_INDEX/NM_SHARD_COUNT
   # (the count is declared in .nm-test-shards at the repository root), each
   # shard invocation runs only its round-robin slice of the selected modules
   # so every invocation stays inside the five-minute bound; together the
