@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const sourceHashes = {
-  'src/effects/cpu/mesh-render.js': '832a804f357173542daa4bd66f57fc4a0ae7c8388f0c5fdae7fe5408368a95c8',
+  'src/effects/cpu/mesh-render.js': 'e0fbf7f840873d7e08fe46b84a4a209fe23b42368f4af6356de44a2709a2e2ff',
   'src/runtime/external-input.js': '705f8f27b29e6ddc2334eb1e9af6ad57004063d848ea3bee9356626218c12757',
   'src/runtime/surface.js': '0cd69c920a710f636a5208e05b49633fc2747cdc2f5fc61113433ceb9ec8ba59',
 };
@@ -38,4 +38,4 @@ const results = cases.map(test => {
     destination, externalInputs: {meshData}});
   return {name: test.name, pixels, words: Array.from(new Uint32Array(destination.data.buffer)), rgba8: Array.from(destination.toRgba8())};
 });
-console.log(JSON.stringify({cpu_revision: 'df9ec0eb610da89773d5687fc6b4b4ac33085816', source_hashes: sourceHashes, results}));
+console.log(JSON.stringify({cpu_revision: '2c91bad046a1fa6b82bcdee016a91e04d05f7d87', source_hashes: sourceHashes, results}));

@@ -162,9 +162,9 @@ class MeshRenderAuthorityTests(unittest.TestCase):
 
     def test_capture_has_immutable_cpu_provenance(self):
         expected = json.loads(capture_path().read_text())
-        self.assertEqual(expected["cpu_revision"], "df9ec0eb610da89773d5687fc6b4b4ac33085816")
+        self.assertEqual(expected["cpu_revision"], "2c91bad046a1fa6b82bcdee016a91e04d05f7d87")
         self.assertEqual(expected["source_hashes"], {
-            "src/effects/cpu/mesh-render.js": "832a804f357173542daa4bd66f57fc4a0ae7c8388f0c5fdae7fe5408368a95c8",
+            "src/effects/cpu/mesh-render.js": "e0fbf7f840873d7e08fe46b84a4a209fe23b42368f4af6356de44a2709a2e2ff",
             "src/runtime/external-input.js": "705f8f27b29e6ddc2334eb1e9af6ad57004063d848ea3bee9356626218c12757",
             "src/runtime/surface.js": "0cd69c920a710f636a5208e05b49633fc2747cdc2f5fc61113433ceb9ec8ba59",
         })
@@ -228,6 +228,6 @@ class MeshRenderAuthorityTests(unittest.TestCase):
 
 FIXTURE_HASHES = {
     "cases.json": "161358e3d0bfb3bcb2798d05ff5c2c681982d369441726256d265458b8c65830",
-    "expected.json": "bcf3d0b22a973d76daa3ea39c6a4d16322a6330358f4e2b2417ae10b1c8ceab6",
-    "expected_linux_x86_64_node26.json": "37f12252a1fdb7d6891a5b7fc6f77fa33906ef8b49ad6d7fe3743bf901671bfc",
+    "expected.json": "2a0c38f3f416ff52ca186ba9374fc46078c5477564fc0bb95b163eba49605bc0",
+    "expected_linux_x86_64_node26.json": "97111da1d8e62e6af144b3f35f53ce692775a08ba32ba69dbe2951641d062b32",
 }
