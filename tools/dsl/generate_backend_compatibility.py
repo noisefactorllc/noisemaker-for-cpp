@@ -138,7 +138,7 @@ _SCATTER_CONTRACTS: dict[str, dict[str, Any]] = {
                      "shapeMode", "blendMode", "blurLayer", "depositOpacity", "seed",
                      "sizeVariation", "rotationVar", "pointSize", "sizeDistance",
                      "brightnessDistance", "aperture", "focalDistance"],
-        "source_sha256": "c6981a708d7d9771eacd8e945c4d18b9f811795a4203fb91618b105719221ff1",
+        "source_sha256": "f343b63d1df3551ef9e8cf1a02c9752a86078bd860c251831113f1b2c3c14c95",
         "pass_count": 8,
         "pass_sha256": "84cf4bc42a8f15d306181fb4fd6d22ef497aa9b851244d5eaefe46b216c0c13b",
     },
