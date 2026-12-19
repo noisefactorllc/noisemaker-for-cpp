@@ -16,9 +16,9 @@ CHECK_CORPUS = Path('tools/glslcpp/check_corpus.py')
 COMPATIBILITY = Path('src/effects/generated/backend_compatibility.json')
 CORPUS = Path('tests/fixtures/dsl/executable-corpus.json')
 INPUTS = (PARITY, GENERATOR, CHECK_CORPUS, COMPATIBILITY, CORPUS)
-CPU = '2c91bad046a1fa6b82bcdee016a91e04d05f7d87'
-SHADER = 'fcfc866b7f579c88e0ff36611d2b07583ad5f761'
-TREE = '2fab4ec43a8a779521e42f995a48490194128877'
+CPU = 'ba8a7905548bf8169d3ecf6e68f5486436bf7ae8'
+SHADER = 'c6e427f0867f4df52ae6789255c0946d9e82151d'
+TREE = 'fdf0b41bc69abfee9022f80a3bbf3f25954ea46b'
 BINDINGS = ((PARITY, 'CPU_REV', CPU), (GENERATOR, 'UPSTREAM_REVISION', SHADER),
             (GENERATOR, 'UPSTREAM_TREE', TREE), (CHECK_CORPUS, 'REVISION', SHADER))
 

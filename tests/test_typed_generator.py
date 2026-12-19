@@ -22910,11 +22910,11 @@ class MutableGlobalArrayIntegrationTests(unittest.TestCase):
         # THE GENERATED FILES at regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "50728c09627688f4fccd20d72360a578cbbfbd410825099e767636e913562567"),
+                39480, "4e37a57e4f2f95147749133cfa5421dd55b719090fae45c8d695c34ceaf025ac"),
             "src/typed_generated/typed_slice.cpp": (
-                3934637, "9bb7f4cbcd9f9fa2983e87f6ac13661b730ee3a6ae9371833f0986f3e7174783"),
+                3934637, "0c4fef2b1f929c2b74998d3bc4829bf1f8706620e0193deeb341aba76ea35777"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "326182cd3c7360c21ce8802c688e1a3c76e7376b1120f11fbeca69e0181a765a"),
+                931830, "f2eeeb78b29625234643b3627ba8f5be135e96e68958f029c126fbe78252b324"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -23696,11 +23696,11 @@ class KaleidoMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "50728c09627688f4fccd20d72360a578cbbfbd410825099e767636e913562567"),
+                39480, "4e37a57e4f2f95147749133cfa5421dd55b719090fae45c8d695c34ceaf025ac"),
             "src/typed_generated/typed_slice.cpp": (
-                3934637, "9bb7f4cbcd9f9fa2983e87f6ac13661b730ee3a6ae9371833f0986f3e7174783"),
+                3934637, "0c4fef2b1f929c2b74998d3bc4829bf1f8706620e0193deeb341aba76ea35777"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "326182cd3c7360c21ce8802c688e1a3c76e7376b1120f11fbeca69e0181a765a"),
+                931830, "f2eeeb78b29625234643b3627ba8f5be135e96e68958f029c126fbe78252b324"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -24467,11 +24467,11 @@ class EffectsMutableGlobalArrayIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "50728c09627688f4fccd20d72360a578cbbfbd410825099e767636e913562567"),
+                39480, "4e37a57e4f2f95147749133cfa5421dd55b719090fae45c8d695c34ceaf025ac"),
             "src/typed_generated/typed_slice.cpp": (
-                3934637, "9bb7f4cbcd9f9fa2983e87f6ac13661b730ee3a6ae9371833f0986f3e7174783"),
+                3934637, "0c4fef2b1f929c2b74998d3bc4829bf1f8706620e0193deeb341aba76ea35777"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "326182cd3c7360c21ce8802c688e1a3c76e7376b1120f11fbeca69e0181a765a"),
+                931830, "f2eeeb78b29625234643b3627ba8f5be135e96e68958f029c126fbe78252b324"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -25004,11 +25004,11 @@ class WobbleVaryingUvIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "50728c09627688f4fccd20d72360a578cbbfbd410825099e767636e913562567"),
+                39480, "4e37a57e4f2f95147749133cfa5421dd55b719090fae45c8d695c34ceaf025ac"),
             "src/typed_generated/typed_slice.cpp": (
-                3934637, "9bb7f4cbcd9f9fa2983e87f6ac13661b730ee3a6ae9371833f0986f3e7174783"),
+                3934637, "0c4fef2b1f929c2b74998d3bc4829bf1f8706620e0193deeb341aba76ea35777"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "326182cd3c7360c21ce8802c688e1a3c76e7376b1120f11fbeca69e0181a765a"),
+                931830, "f2eeeb78b29625234643b3627ba8f5be135e96e68958f029c126fbe78252b324"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),
@@ -25605,11 +25605,11 @@ class ParallaxTextureLodIntegrationTests(unittest.TestCase):
         # regeneration time (never hand-computed).
         expected = {
             "tools/glslcpp/typed_slice.json": (
-                39480, "50728c09627688f4fccd20d72360a578cbbfbd410825099e767636e913562567"),
+                39480, "4e37a57e4f2f95147749133cfa5421dd55b719090fae45c8d695c34ceaf025ac"),
             "src/typed_generated/typed_slice.cpp": (
-                3934637, "9bb7f4cbcd9f9fa2983e87f6ac13661b730ee3a6ae9371833f0986f3e7174783"),
+                3934637, "0c4fef2b1f929c2b74998d3bc4829bf1f8706620e0193deeb341aba76ea35777"),
             "src/typed_generated/typed_manifest.json": (
-                931830, "326182cd3c7360c21ce8802c688e1a3c76e7376b1120f11fbeca69e0181a765a"),
+                931830, "f2eeeb78b29625234643b3627ba8f5be135e96e68958f029c126fbe78252b324"),
             "include/noisemaker/generated/catalog.hpp": (
                 29472,
                 "448dd7d1e52e1b7d9417bc2bdf5386748d79dd1d45ea2302b9726dc1e4c8c925"),

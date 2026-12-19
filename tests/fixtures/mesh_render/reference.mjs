@@ -38,4 +38,4 @@ const results = cases.map(test => {
     destination, externalInputs: {meshData}});
   return {name: test.name, pixels, words: Array.from(new Uint32Array(destination.data.buffer)), rgba8: Array.from(destination.toRgba8())};
 });
-console.log(JSON.stringify({cpu_revision: '2c91bad046a1fa6b82bcdee016a91e04d05f7d87', source_hashes: sourceHashes, results}));
+console.log(JSON.stringify({cpu_revision: 'ba8a7905548bf8169d3ecf6e68f5486436bf7ae8', source_hashes: sourceHashes, results}));
