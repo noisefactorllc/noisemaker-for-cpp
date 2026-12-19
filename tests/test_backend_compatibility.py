@@ -121,7 +121,7 @@ class BackendCompatibilityTests(unittest.TestCase):
         self.assertEqual("filter/wormhole:deposit", document["scatter"]["program_key"])
         self.assertEqual(CORPUS_REVISION, document["authority"]["upstream_revision"])
         self.assertEqual("2fab4ec43a8a779521e42f995a48490194128877", document["authority"]["upstream_tree"])
-        self.assertEqual("7535fd235dc7fcf9274bffc5a863e3efd14fa213dbe72e49f079734aa73ffe85", document["authority"]["source_lock_sha256"])
+        self.assertEqual("c521048d434eaafc66610c1c336dc5a7c3c07e3d796370b2f5c8a8c9810f1712", document["authority"]["source_lock_sha256"])
         self.assertEqual(corpus_census.vendored_count(), document["counts"]["raw_exact"])
         self.assertEqual(0, document["counts"]["semantic_exact"])
         self.assertEqual([], document["counts"]["incompatible_keys"])
