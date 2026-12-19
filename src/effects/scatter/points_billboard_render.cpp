@@ -69,6 +69,14 @@ constexpr std::array<std::array<double, 2>, 4> kQuadCornerOffsets{{
 // IEEE-754 float32 bit pattern as uint32 -- exactly
 // `noisemaker::float_bits_to_uint`.
 
+// `roundMantissa(value)` (billboard-deposit.js:70-77): round to a fixed
+// mantissa so both backends feed the blend unit identical texels; the GPU's
+// own fragment rounding differs by a few low bits.
+[[nodiscard]] double round_mantissa(double value) noexcept {
+  const std::uint32_t bits = (float_bits_to_uint(static_cast<float>(value)) + 0x400U) & 0xFFFFF800U;
+  return static_cast<double>(uint_bits_to_float(bits));
+}
+
 // `signedDistanceForShape(shapeMode, px, py)` (billboard-deposit.js:87-136).
 [[nodiscard]] double signed_distance_for_shape(std::int32_t shape_mode, double px, double py) noexcept {
   if (shape_mode == 1) return std::sqrt(px * px + py * py) - 0.45;  // circle
@@ -442,6 +450,11 @@ std::size_t run_deposit(const Surface& xyz_tex, const Surface& rgba_tex, const S
         } else {
           shade_particle(shape_mode, sprite_tex, sprite_mean_tex, u, sprite_v, pixel_color, opacity, blur_radius, src);
         }
+
+        src[0] = round_mantissa(src[0]);
+        src[1] = round_mantissa(src[1]);
+        src[2] = round_mantissa(src[2]);
+        src[3] = round_mantissa(src[3]);
 
         const double offset_d = (storage_row * dest_width_d + col) * 4.0;
         const auto offset = static_cast<std::size_t>(offset_d);

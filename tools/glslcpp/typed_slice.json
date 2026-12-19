@@ -1635,7 +1635,7 @@
    "program_key": "synth3d/shape3d:precompute"
   }
  ],
- "revision": "70f83c893c80ce800b952e168acddff8469688fe",
+ "revision": "8ba21378b0a064c88a7b2805abf661c8190b13dd",
  "schema": 1,
  "types": [
   "bool",

@@ -82,10 +82,10 @@ TEST(scatter_points_billboard_render_registers_under_the_canonical_key) {
 TEST(scatter_points_billboard_render_direct_call_matches_js_oracle_additive_sprite) {
   Fixture fixture(0x3f800000);  // xyz.w = 1 -> alive
   noisemaker::Surface destination(2, 2, bits_to_floats(shared_dest_seed_bits()));
-  const std::vector<std::uint32_t> expected_bits{0x3f4ccccd, 0x3f000000, 0x3e99999a, 0x3f666667, 0x3f333333,
-                                                  0x3f19999a, 0x3f0ccccd, 0x3f19999a, 0x3e19999a, 0x3e19999a,
-                                                  0x3e333334, 0x3f800000, 0x3f866666, 0x3f59999a, 0x3cccccd0,
-                                                  0x3f333333};
+  const std::vector<std::uint32_t> expected_bits{0x3f4ccccd, 0x3efffccd, 0x3e999800, 0x3f66699a, 0x3f333333,
+                                                  0x3f1998cd, 0x3f0ccc66, 0x3f199ccd, 0x3e19999a, 0x3e199800,
+                                                  0x3e333266, 0x3f80019a, 0x3f866666, 0x3f599a66, 0x3cccd998,
+                                                  0x3f333666};
 
   auto uniforms = base_uniforms();
   const noisemaker::scatter::ScatterPass pass;  // no pass.blend -> additive
@@ -106,10 +106,10 @@ TEST(scatter_points_billboard_render_direct_call_matches_js_oracle_additive_spri
 TEST(scatter_points_billboard_render_via_registry_matches_js_oracle_premultiplied_sprite) {
   Fixture fixture(0x3f800000);  // xyz.w = 1 -> alive
   noisemaker::Surface destination(2, 2, bits_to_floats(shared_dest_seed_bits()));
-  const std::vector<std::uint32_t> expected_bits{0x3f75c28f, 0x3f147ae2, 0x3e99999a, 0x3f51eb85, 0x3f0a3d71,
-                                                  0x3eb851ec, 0x3e6b851f, 0x3f428f5c, 0x3e6b851f, 0x3e19999a,
-                                                  0x3dc28f5c, 0x3f570a3e, 0x3f4f5c29, 0x3f07ae15, 0x3e3d70a5,
-                                                  0x3f47ae15};
+  const std::vector<std::uint32_t> expected_bits{0x3f75c333, 0x3f14799a, 0x3e999800, 0x3f51ee66, 0x3f0a3ccd,
+                                                  0x3eb84e66, 0x3e6b7e66, 0x3f429333, 0x3e6b8666, 0x3e199800,
+                                                  0x3dc28b33, 0x3f570ccd, 0x3f4f5b33, 0x3f07ad9a, 0x3e3d74cd,
+                                                  0x3f47b19a};
 
   noisemaker::scatter::register_builtin_scatter_adapters();
   const auto adapter = noisemaker::scatter::resolve_scatter_adapter("render/pointsBillboardRender:deposit");
@@ -180,11 +180,11 @@ TEST(scatter_points_billboard_render_direct_call_matches_js_oracle_procedural_sq
       0x3e4ccccd, 0x3e99999a, 0x3ecccccd, 0xbe4ccccd,
   };
   const std::vector<std::uint32_t> expected_bits{
-      0x3f4ccccd, 0x3f000000, 0x3e99999a, 0x3f666667, 0x3f99999a, 0x3f666667, 0x3f333334, 0x3f19999a,
-      0x3f666666, 0x3f19999a, 0x3ecccccd, 0x3f800000, 0x3fa66666, 0x3f800000, 0x3dccccce, 0x3f333333,
-      0x3f800000, 0x3f333334, 0x3f000000, 0x3f8ccccd, 0x3fb33333, 0x3eccccce, 0x3e4cccce, 0x3f4ccccd,
-      0x3f8ccccd, 0x3f4ccccd, 0x3f19999a, 0x3f99999a, 0x3f4ccccd, 0x3f000000, 0x3e99999a, 0x3f666667,
-      0x3f99999a, 0x3f666667, 0x3f333334, 0x3f19999a,
+      0x3f4ccccd, 0x3efffccd, 0x3e999800, 0x3f66699a, 0x3f99999a, 0x3f6664cd, 0x3f333266, 0x3f199ccd,
+      0x3f666666, 0x3f199800, 0x3ecccb33, 0x3f80019a, 0x3fa66666, 0x3f7ffe66, 0x3dccc666, 0x3f333666,
+      0x3f800000, 0x3f33319a, 0x3efffe66, 0x3f8cce66, 0x3fb33333, 0x3eccc99a, 0x3e4cc99a, 0x3f4cd000,
+      0x3f8ccccd, 0x3f4ccb33, 0x3f1998cd, 0x3f999b33, 0x3f4ccccd, 0x3efffccd, 0x3e999800, 0x3f66699a,
+      0x3f99999a, 0x3f6664cd, 0x3f333266, 0x3f199ccd,
   };
   noisemaker::Surface destination(3, 3, bits_to_floats(dest_bits));
 

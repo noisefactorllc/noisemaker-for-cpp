@@ -15,11 +15,11 @@ export const EXPECTED = Object.freeze({
   ledgerEntries: 926,
   packageSha256: 'f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807',
   packageLockSha256: '724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d',
-  sourceLockSha256: 'c273e0342c246a95b5b1b8520ba09bef5841da68d3696e6a79aa3f0dfbaf6fc5',
-  behavioralLockSha256: '868d1dafda578239b868d1f8b09204a6f225e44bd9a9dc3995730b60cd1963f4',
+  sourceLockSha256: '06acc192ccfe62f179942ebb8c696346e5aeddd5111c80a47f1e47250db7c94a',
+  behavioralLockSha256: '16ca53f6ea6f90785315e502e58402fcdb6b0b19823b18428e08f3a840fb80cb',
   behavioralFileCount: 98,
-  upstreamRevision: '70f83c893c80ce800b952e168acddff8469688fe',
-  upstreamSourceDigest: '8bb0826b1cabd28e0759d60566d118177fb85062b6eb92def0321dc84300882b',
+  upstreamRevision: '8ba21378b0a064c88a7b2805abf661c8190b13dd',
+  upstreamSourceDigest: '7535fd235dc7fcf9274bffc5a863e3efd14fa213dbe72e49f079734aa73ffe85',
 })
 
 const EXPECTED_9B729482 = Object.freeze({
