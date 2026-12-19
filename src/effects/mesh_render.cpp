@@ -157,6 +157,16 @@ struct Vertex { double px, py, z; V3 normal; };
   return number;
 }
 
+// The authority reads pass.clear !== false: only a literal false keeps the
+// depth an earlier pass stored.
+[[nodiscard]] bool pass_clears_depth(const PassDefinition& pass) {
+  for (const auto& [key, value] : pass.raw) {
+    if (key != "clear") continue;
+    return !(value.kind == ValueKind::boolean && !value.boolean);
+  }
+  return true;
+}
+
 [[nodiscard]] double vertex_count(const PassDefinition& pass, const glsl::Bindings& bindings,
                                   std::optional<std::array<std::size_t, 2>> input_extent) {
   for (const auto& [key, value] : pass.raw) {
@@ -180,6 +190,26 @@ struct Vertex { double px, py, z; V3 normal; };
 }
 }  // namespace
 
+std::vector<float>& MeshDepthCache::target(std::size_t width, std::size_t height,
+                                          bool clear) {
+  const auto key = std::make_pair(width, height);
+  for (auto entry = entries_.begin(); entry != entries_.end(); ++entry) {
+    if (entry->first != key) continue;
+    if (!clear) {
+      // Refresh recency so the bounded cache evicts the least recently used size.
+      auto retained = std::move(*entry);
+      entries_.erase(entry);
+      entries_.push_back(std::move(retained));
+      return entries_.back().second;
+    }
+    entries_.erase(entry);
+    break;
+  }
+  entries_.push_back({key, std::vector<float>(width * height, 1.0F)});
+  while (entries_.size() > kSizeLimit) entries_.erase(entries_.begin());
+  return entries_.back().second;
+}
+
 std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& bindings, Surface& destination) {
   if (mesh.tex_width != 0 && mesh.tex_height > std::numeric_limits<std::size_t>::max() / mesh.tex_width / 4) {
     throw std::invalid_argument("mesh texture dimensions overflow");
@@ -191,7 +221,8 @@ std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& 
 
 std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& bindings,
                              Surface& destination, const PassDefinition& pass,
-                             std::optional<std::array<std::size_t, 2>> input_extent) {
+                             std::optional<std::array<std::size_t, 2>> input_extent,
+                             MeshDepthCache* depth_targets) {
   const double width = static_cast<double>(destination.width()), height = static_cast<double>(destination.height());
   const auto full_resolution = bindings.get_or<glsl::DVec2>("fullResolution", glsl::DVec2(width, height));
   const Uniforms u{
@@ -199,7 +230,12 @@ std::size_t render_triangles(const graph::MeshData& mesh, const glsl::Bindings& 
       bindings.get_number("rotateX"), bindings.get_number("rotateY"), bindings.get_number("rotateZ"), bindings.get_number("posX"), bindings.get_number("posY"), bindings.get_number("viewScale"), r(full_resolution[0] / full_resolution[1]),
       bindings.get_number("diffuseIntensity"), bindings.get_number("specularIntensity"), bindings.get_number("shininess"), bindings.get_number("rimPower"), bindings.get_number("rimIntensity"), bindings.get_or<double>("wireframe", 0),
       vector_binding(bindings, "lightDirection"), vector_binding(bindings, "meshColor"), vector_binding(bindings, "ambientColor"), vector_binding(bindings, "diffuseColor"), vector_binding(bindings, "specularColor")};
-  std::vector<float> depth(destination.width() * destination.height(), 1.0F);
+  // Per-pixel depth buffer: a clearing pass starts at 1.0 (gl.clear(DEPTH_BUFFER_BIT)),
+  // a pass with clear:false loads the depth the previous pass stored at this size.
+  MeshDepthCache local_depth;
+  std::vector<float>& depth =
+      (depth_targets != nullptr ? *depth_targets : local_depth)
+          .target(destination.width(), destination.height(), pass_clears_depth(pass));
   std::size_t covered = 0;
   const double requested = vertex_count(pass, bindings, input_extent);
   const std::size_t available = mesh.position_data.size() / 4;

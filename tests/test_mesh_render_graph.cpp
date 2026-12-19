@@ -1,11 +1,13 @@
 #include "test_harness.hpp"
 #include "noisemaker/renderer.hpp"
+#include "noisemaker/effects/mesh_render.hpp"
 #include "noisemaker/effects/mesh_render_contract.hpp"
 
 #include <algorithm>
 #include <functional>
 #include <limits>
 #include <string>
+#include <vector>
 
 namespace {
 using namespace noisemaker;
@@ -171,6 +173,99 @@ TEST(mesh_whole_pass_external_mesh_dimensions_and_routes_fail_before_allocation)
       }
     }
   }
+}
+
+TEST(mesh_depth_targets_keep_accumulated_depth_when_a_pass_does_not_clear) {
+  // Port of the current CPU authority's adapter test: a clearing pass writes
+  // the near triangle, a clear:false pass keeps the stored depth, a clearing
+  // pass starts again from 1.0, and a clear:false pass in front replaces it.
+  const auto uniforms = [] {
+    glsl::Bindings bindings;
+    for (const auto& [name, value] : {std::pair{"meshScale", 1.0}, std::pair{"meshOffsetX", 0.0},
+                                     std::pair{"meshOffsetY", 0.0}, std::pair{"meshOffsetZ", 0.0},
+                                     std::pair{"posX", 0.0}, std::pair{"posY", 0.0},
+                                     std::pair{"viewScale", 1.0}, std::pair{"rotateX", 0.0},
+                                     std::pair{"rotateY", 0.0}, std::pair{"rotateZ", 0.0},
+                                     std::pair{"diffuseIntensity", 1.0}, std::pair{"specularIntensity", 0.0},
+                                     std::pair{"shininess", 1.0}, std::pair{"rimPower", 1.0},
+                                     std::pair{"rimIntensity", 0.0}, std::pair{"wireframe", 0.0}}) {
+      bindings.set_uniform(name, value);
+    }
+    bindings.set_uniform("lightDirection", glsl::DVec3(0, 0, 1));
+    bindings.set_uniform("ambientColor", glsl::DVec3(0, 0, 0));
+    bindings.set_uniform("diffuseColor", glsl::DVec3(1, 1, 1));
+    bindings.set_uniform("specularColor", glsl::DVec3(0, 0, 0));
+    return bindings;
+  }();
+  const auto triangle = [](float z) {
+    return MeshData{3U, 1U,
+                    {-1.0F, -1.0F, z, 1.0F, 1.0F, -1.0F, z, 1.0F, -1.0F, 1.0F, z, 1.0F},
+                    {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F}};
+  };
+  effects::MeshDepthCache depth_targets;
+  Surface destination(4U, 4U);
+  const auto draw = [&](float z, std::optional<bool> clear, glsl::DVec3 mesh_color) {
+    auto bindings = uniforms;
+    bindings.set_uniform("meshColor", mesh_color);
+    effects::PassDefinition pass;
+    pass.count = effects::Value::number_value(3);
+    if (clear.has_value()) {
+      pass.raw.emplace_back("clear", effects::Value::boolean_value(*clear));
+    }
+    return effects::render_triangles(triangle(z), bindings, destination, pass,
+                                     std::array<std::size_t, 2>{3U, 1U}, &depth_targets);
+  };
+  REQUIRE(draw(-5.0F, std::nullopt, glsl::DVec3(1, 1, 1)) > 0U);
+  const std::vector<float> cleared(destination.data().begin(), destination.data().end());
+  // A farther triangle behind the stored depth fails the LESS test instead of
+  // overwriting it, so the pass draws nothing and the colour stays.
+  REQUIRE(draw(5.0F, false, glsl::DVec3(0.5, 0.5, 0.5)) == 0U);
+  REQUIRE(std::equal(cleared.begin(), cleared.end(), destination.data().begin()));
+  // A clearing pass starts again from 1.0, so the far triangle writes.
+  REQUIRE(draw(5.0F, std::nullopt, glsl::DVec3(0.5, 0.5, 0.5)) > 0U);
+  const std::vector<float> far(destination.data().begin(), destination.data().end());
+  REQUIRE(!std::equal(far.begin(), far.end(), cleared.begin()));
+  // The near triangle is in front of the far depth and replaces it.
+  REQUIRE(draw(-5.0F, false, glsl::DVec3(0.25, 0.25, 0.25)) > 0U);
+  REQUIRE(!std::equal(far.begin(), far.end(), destination.data().begin()));
+}
+
+TEST(mesh_depth_targets_do_not_carry_between_caches) {
+  // A second cache starts from 1.0, so a far triangle behind another cache's
+  // stored depth still writes.
+  const auto triangle = [](float z) {
+    return MeshData{3U, 1U,
+                    {-1.0F, -1.0F, z, 1.0F, 1.0F, -1.0F, z, 1.0F, -1.0F, 1.0F, z, 1.0F},
+                    {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F}};
+  };
+  const auto draw = [&](effects::MeshDepthCache& cache, float z) {
+    glsl::Bindings bindings;
+    for (const auto& [name, value] : {std::pair{"meshScale", 1.0}, std::pair{"meshOffsetX", 0.0},
+                                     std::pair{"meshOffsetY", 0.0}, std::pair{"meshOffsetZ", 0.0},
+                                     std::pair{"posX", 0.0}, std::pair{"posY", 0.0},
+                                     std::pair{"viewScale", 1.0}, std::pair{"rotateX", 0.0},
+                                     std::pair{"rotateY", 0.0}, std::pair{"rotateZ", 0.0},
+                                     std::pair{"diffuseIntensity", 1.0}, std::pair{"specularIntensity", 0.0},
+                                     std::pair{"shininess", 1.0}, std::pair{"rimPower", 1.0},
+                                     std::pair{"rimIntensity", 0.0}, std::pair{"wireframe", 0.0}}) {
+      bindings.set_uniform(name, value);
+    }
+    bindings.set_uniform("lightDirection", glsl::DVec3(0, 0, 1));
+    bindings.set_uniform("ambientColor", glsl::DVec3(0, 0, 0));
+    bindings.set_uniform("diffuseColor", glsl::DVec3(1, 1, 1));
+    bindings.set_uniform("specularColor", glsl::DVec3(0, 0, 0));
+    bindings.set_uniform("meshColor", glsl::DVec3(1, 1, 1));
+    Surface destination(4U, 4U);
+    effects::PassDefinition pass;
+    pass.count = effects::Value::number_value(3);
+    pass.raw.emplace_back("clear", effects::Value::boolean_value(false));
+    return effects::render_triangles(triangle(z), bindings, destination, pass,
+                                     std::array<std::size_t, 2>{3U, 1U}, &cache);
+  };
+  effects::MeshDepthCache first;
+  effects::MeshDepthCache second;
+  REQUIRE(draw(first, -5.0F) > 0U);
+  REQUIRE(draw(second, 5.0F) > 0U);
 }
 
 TEST(mesh_whole_pass_iterated_groups_remain_unsupported_by_cpu_authority) {

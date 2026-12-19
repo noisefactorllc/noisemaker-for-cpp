@@ -820,7 +820,12 @@ PlanValue color_value(PlanValue value, const std::string& name) {
 }
 
 PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
-                          const std::string& name, bool allow_non_finite_number) {
+                          const std::string& name, bool allow_non_finite_number,
+                          bool allow_array_literal) {
+  // An array literal may supply any parameter (upstream's ArrayLiteral branch
+  // precedes the per-type branches); the compile path has already checked its
+  // elements, so it passes through as an array.
+  if (allow_array_literal && value.kind == PlanValue::Kind::array) return value;
   // An `osc(...)` automation value (numeric parameters only, matching
   // upstream's uniformSpecs contract) is kept as-is here and resolved to a
   // concrete number per render; static values validate as before.
@@ -849,8 +854,9 @@ PlanValue normalize_value(const ParameterDefinition& parameter, PlanValue value,
     }
     for (const auto& item : value.array) if (item.kind != PlanValue::Kind::number) type_error(name, "must be an RGB or RGBA color");
   } else if (parameter.type == "vec2" || parameter.type == "vec3" || parameter.type == "vec4") {
-    const std::size_t width = static_cast<std::size_t>(parameter.type.back() - '0');
-    if (value.kind != PlanValue::Kind::array || value.array.size() != width) type_error(name, "must be a " + parameter.type);
+    // The validator keeps an array literal of any length and a hex color's
+    // component count, and leaves the vector shape to the runtime.
+    if (value.kind != PlanValue::Kind::array) type_error(name, "must be a " + parameter.type);
     for (const auto& item : value.array) if (item.kind != PlanValue::Kind::number) type_error(name, "must be a " + parameter.type);
   } else if (parameter.type == "mat3") {
     if (value.kind != PlanValue::Kind::array || value.array.size() != 9) type_error(name, "must be a mat3");
@@ -929,19 +935,19 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
     throw std::invalid_argument("Production catalog requires the generated singleton");
   if (provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
-      provenance_.corpus_revision != "8ba21378b0a064c88a7b2805abf661c8190b13dd" ||
-      provenance_.generated_payload_sha256 != "00628d8bd4bfd15514252efd79ef1fe05aaa858612ef34818ca9d8a22d55c2cc" ||
+      provenance_.corpus_revision != "fcfc866b7f579c88e0ff36611d2b07583ad5f761" ||
+      provenance_.generated_payload_sha256 != "9cab59b4c07199940b0d7b00d3e1bd3c88f2bee7b33e8fa126292cc5c036390b" ||
       provenance_.normalized_record_stream_sha256 != "9ab6409e26011b2d68e6b336392592c6ed5311fb9bd77933eb1156a99097dad1" ||
-      provenance_.compatibility_sha256 != "78a5756c3cf65395a0138c29621514976987035e3fd65307b470666d1790e8e7" ||
-      provenance_.cpu_behavioral_lock != "16ca53f6ea6f90785315e502e58402fcdb6b0b19823b18428e08f3a840fb80cb" ||
+      provenance_.compatibility_sha256 != "33f81c8d200ea3eba8d1f1f3d50631a84b92ed8470c2e8dc7033e46de554a045" ||
+      provenance_.cpu_behavioral_lock != "880601c0f73d5829d2f88d0aadc34100ad95f721c49b3573d5411e2c2cb2d4e3" ||
       provenance_.cpu_behavioral_file_count != 98 ||
-      provenance_.cpu_revision != "16ca53f6ea6f90785315e502e58402fcdb6b0b19823b18428e08f3a840fb80cb" ||
-      provenance_.source_lock_sha256 != "7535fd235dc7fcf9274bffc5a863e3efd14fa213dbe72e49f079734aa73ffe85" ||
+      provenance_.cpu_revision != "880601c0f73d5829d2f88d0aadc34100ad95f721c49b3573d5411e2c2cb2d4e3" ||
+      provenance_.source_lock_sha256 != "c521048d434eaafc66610c1c336dc5a7c3c07e3d796370b2f5c8a8c9810f1712" ||
       provenance_.cpu_package_sha256 != "f00f155ac9c09fcda470f99210a7dae9e79985ca4d29a48f2bec26d63641d807" ||
       provenance_.cpu_package_lock_sha256 != "724bfaf208346605cae0ce9a74d0e84c76dd3aeb8fedb44fb894ad03c4dad03d" ||
-      provenance_.cpu_source_lock_sha256 != "06acc192ccfe62f179942ebb8c696346e5aeddd5111c80a47f1e47250db7c94a" ||
-      provenance_.upstream_revision != "8ba21378b0a064c88a7b2805abf661c8190b13dd" ||
-      provenance_.upstream_tree != "d310d5435a6e4e22d3bdb27cdd794307bde7d724" ||
+      provenance_.cpu_source_lock_sha256 != "4db7699191f677496a6ca0cb12fc045be69a9fb6f090e352564da82866e4a78e" ||
+      provenance_.upstream_revision != "fcfc866b7f579c88e0ff36611d2b07583ad5f761" ||
+      provenance_.upstream_tree != "2fab4ec43a8a779521e42f995a48490194128877" ||
       provenance_.upstream_package_sha256 != "d47d9654a333cb81cef451a8a902050f0ac89e4f7780cb5d9977d0c0fcf5b303" ||
       provenance_.upstream_package_lock_sha256 != "78004deb41be67c0f7436ce1f67bedff2003aa9490b25f821d8d68600893446c" ||
       provenance_.first_effect_id != "classicNoisedeck/bitEffects" || provenance_.last_effect_id != "synth3d/shape3d")
@@ -1234,13 +1240,14 @@ std::vector<const EffectDefinition*> EffectRegistry::list() const {
 
 NormalizedArguments EffectRegistry::normalize(const EffectDefinition& definition,
                                               const std::vector<ParameterArgument>& arguments,
-                                              bool allow_non_finite_number) const {
+                                              bool allow_non_finite_number,
+                                              bool allow_array_literal) const {
   std::vector<ParameterDefinition> params = definition.parameters;
   std::vector<std::pair<std::string, PlanValue>> values;
   std::vector<bool> present(params.size(), false);
   values.reserve(params.size());
   for (const auto& parameter : params) {
-    if (parameter.default_value.has_value()) values.emplace_back(parameter.name, normalize_value(parameter, copy_value(*parameter.default_value), parameter.name, allow_non_finite_number));
+    if (parameter.default_value.has_value()) values.emplace_back(parameter.name, normalize_value(parameter, copy_value(*parameter.default_value), parameter.name, allow_non_finite_number, allow_array_literal));
     else values.emplace_back(parameter.name, PlanValue::null());
   }
   const bool named = !arguments.empty() && arguments.front().name.has_value();
@@ -1276,13 +1283,13 @@ NormalizedArguments EffectRegistry::normalize(const EffectDefinition& definition
         std::cerr << "param '" << supplied_name << "' is deprecated, use '" << name
                   << "' instead. Aliases will be removed on " << kParameterAliasEolDate << ".\n";
         if (canonical_supplied.count(name) == 0U) {
-          values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, name, allow_non_finite_number);
+          values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, name, allow_non_finite_number, allow_array_literal);
           present[parameter_index] = true;
         }
       }
       continue;
     }
-    values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, supplied_name, allow_non_finite_number);
+    values[parameter_index].second = normalize_value(params[parameter_index], arguments[index].value, supplied_name, allow_non_finite_number, allow_array_literal);
     present[parameter_index] = true;
   }
   for (std::size_t index = 0; index < params.size(); ++index) {

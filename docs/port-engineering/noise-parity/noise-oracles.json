@@ -5,7 +5,7 @@
   "effect_key": "synth/noise",
   "runtime_key": "synth/noise:noise",
   "corpus_revision": "32d8d3e6a6dbb3dee2dfbcc8d31bd1c52342eca3",
-  "upstream_revision": "8ba21378b0a064c88a7b2805abf661c8190b13dd",
+  "upstream_revision": "fcfc866b7f579c88e0ff36611d2b07583ad5f761",
   "defines": {
     "NOISE_TYPE": 10,
     "LOOP_OFFSET": 300
@@ -173,7 +173,7 @@
       },
       {
         "relative_path": "src/effects/generated/upstream-snapshot.js",
-        "sha256": "5757cd7716dd426ba4064bdf0f044659050d014e03e509954f7c63fc7714804e"
+        "sha256": "5a0c75eb7626a94c16e95362f3ad9cde7690f34b4911563ebf8bf612a893be69"
       },
       {
         "relative_path": "src/effects/registry.js",

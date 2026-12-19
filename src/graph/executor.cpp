@@ -4885,6 +4885,9 @@ struct GroupPublishResult {
 ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                                        const ExecutionInputs& inputs) const {
   validate_plan_before_allocation(plan, inputs);
+  // Mesh depth targets persist between passes of one execution, keyed by
+  // viewport size; a pass with clear:false keeps what an earlier pass stored.
+  effects::MeshDepthCache mesh_depth_targets;
   ResourceArena arena;
   for (const auto& input : inputs.seed_surfaces) {
     try {
@@ -5591,7 +5594,8 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
                 else if (const auto* surface = resolve_route(source->second).surface) mesh_extent = {surface->width(),surface->height()};
                 if (mesh_extent) break;
               }
-              (void)effects::render_triangles(mesh, bindings, destination, pass, mesh_extent);
+              (void)effects::render_triangles(mesh, bindings, destination, pass, mesh_extent,
+                                              &mesh_depth_targets);
               return destination;
             }
             auto kernel = bind_factory_route(step, admission, snapshot.definition, bindings);

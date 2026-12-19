@@ -195,10 +195,16 @@ class Parser {
     result.name = name.lexeme;
     result.loc = location(start);
     if (peek().type == TokenType::identifier && peek(1).lexeme == "(") {
-      Call first = call();
-      if ((first.name == "read" || first.name == "read3d") && is_punctuation(".")) {
-        result.value = expression_chain(std::move(first));
-      } else result.value = std::move(first);
+      // A vector constructor is a value, not an effect partial.
+      const std::string_view name_text = peek().lexeme;
+      if (name_text == "vec2" || name_text == "vec3" || name_text == "vec4") {
+        result.value = value_expression();
+      } else {
+        Call first = call();
+        if ((first.name == "read" || first.name == "read3d") && is_punctuation(".")) {
+          result.value = expression_chain(std::move(first));
+        } else result.value = std::move(first);
+      }
     } else {
       result.value = value_expression();
     }

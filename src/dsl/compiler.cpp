@@ -933,11 +933,11 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
       return *binding.value;
     }
     case Value::Kind::vector: {
+      // Components keep their evaluated form; the parameter contract reports a
+      // non-number component (S002, replaced by 0) as upstream's vector
+      // branches do.
       std::vector<PlanValue> values;
       for (const auto& item : value.vector().values) values.push_back(evaluate(item, scope, 0, resolving));
-      bool numeric = values.size() == value.vector().width;
-      for (const auto& item : values) numeric = numeric && item.kind == PlanValue::Kind::number;
-      if (!numeric) value_error("vec" + std::to_string(value.vector().width) + " requires " + std::to_string(value.vector().width) + " numeric values", value.loc);
       return PlanValue::array_value(std::move(values));
     }
     case Value::Kind::unary: {
@@ -1162,9 +1162,256 @@ PlanValue resolve_osc_effect_call(const effects::ParameterDefinition* parameter,
   return PlanValue::osc_effect_call();
 }
 
+// Parameter types whose value is a fixed-width vector. The authority's
+// validator takes its own branch for each: a constructor of the matching width
+// supplies the components, a non-finite component reports S002 and falls back
+// to the declared default, and any other form reports S002 and takes the
+// default.
+std::size_t vector_width(std::string_view type) {
+  if (type == "vec2") return 2;
+  if (type == "vec3") return 3;
+  if (type == "vec4") return 4;
+  return 0;
+}
+
+std::string js_value_text(double value) {
+  if (std::isnan(value)) return "NaN";
+  if (std::isinf(value)) return value < 0 ? "-Infinity" : "Infinity";
+  return js_number_text(value);
+}
+
+PlanValue parameter_default(const effects::ParameterDefinition* parameter) {
+  if (parameter == nullptr || !parameter->default_value.has_value()) return PlanValue::null();
+  const effects::Value& value = *parameter->default_value;
+  switch (value.kind) {
+    case effects::ValueKind::number: return PlanValue::number_value(value.number);
+    case effects::ValueKind::boolean: return PlanValue::boolean_value(value.boolean);
+    case effects::ValueKind::string: return PlanValue::string_value(value.string);
+    case effects::ValueKind::array: {
+      std::vector<PlanValue> items;
+      for (const auto& item : value.array) items.push_back(PlanValue::number_value(item.number));
+      return PlanValue::array_value(std::move(items));
+    }
+    default: return PlanValue::null();
+  }
+}
+
+// Upstream's vectorFallback: the declared default array when the parameter has
+// one, else zeros with a one in the fourth component of a vec4.
+PlanValue vector_fallback(const effects::ParameterDefinition* parameter, std::size_t width) {
+  if (parameter != nullptr && parameter->default_value.has_value() &&
+      parameter->default_value->kind == effects::ValueKind::array) {
+    std::vector<PlanValue> values;
+    for (const auto& item : parameter->default_value->array) values.push_back(PlanValue::number_value(item.number));
+    return PlanValue::array_value(std::move(values));
+  }
+  std::vector<PlanValue> values;
+  for (std::size_t index = 0; index < width; ++index) {
+    values.push_back(PlanValue::number_value(width == 4 && index == 3 ? 1.0 : 0.0));
+  }
+  return PlanValue::array_value(std::move(values));
+}
+
+void range_warning(Scope& scope, const std::string& name, const Call& call) {
+  scope.diagnostics.push_back(Diagnostic{
+      "S002", "warning", "Argument out of range for '" + name + "' in " + call.name + "()"});
+}
+
+void finite_warning(Scope& scope, const std::string& name, const Call& call, double value) {
+  scope.diagnostics.push_back(Diagnostic{
+      "S002", "warning",
+      "Argument out of range for '" + name + "' in " + call.name + "() (got " + js_value_text(value) +
+          ", requires a finite number)"});
+}
+
+void array_element_warning(Scope& scope, const std::string& name, const Call& call) {
+  scope.diagnostics.push_back(Diagnostic{
+      "S002", "warning", "Array element must be a number for '" + name + "' in " + call.name + "()"});
+}
+
+struct ComponentCheck {
+  PlanValue value;
+  bool non_finite = false;
+};
+
+// Upstream's vector branches collect finite components and replace a non-number
+// component with 0 (S002). When any component is non-finite the validator
+// reports S002 and substitutes the declared default for the whole vector.
+ComponentCheck check_components(const std::vector<PlanValue>& components, std::size_t width,
+                                Scope& scope, const Call& call, const std::string& name,
+                                bool array_element) {
+  std::vector<PlanValue> values;
+  bool non_finite = false;
+  for (const auto& component : components) {
+    if (component.kind == PlanValue::Kind::number) {
+      if (!std::isfinite(component.number)) {
+        finite_warning(scope, name, call, component.number);
+        non_finite = true;
+      } else {
+        values.push_back(component);
+      }
+    } else {
+      if (array_element) array_element_warning(scope, name, call);
+      else range_warning(scope, name, call);
+      values.push_back(PlanValue::number_value(0));
+    }
+  }
+  if (non_finite) return {vector_fallback(nullptr, width), true};
+  return {PlanValue::array_value(std::move(values)), false};
+}
+
+// The array-literal branch reads raw AST items, as upstream does: a numeric
+// literal is a number, anything else is a non-number element.
+ComponentCheck check_ast_components(const Value& node, std::size_t width, Scope& scope,
+                                    const Call& call, const std::string& name) {
+  std::vector<PlanValue> values;
+  bool non_finite = false;
+  for (const auto& component : node.array_value().values) {
+    if (component.kind == Value::Kind::number) {
+      const double number = component.number();
+      if (!std::isfinite(number)) {
+        finite_warning(scope, name, call, number);
+        non_finite = true;
+      } else {
+        values.push_back(PlanValue::number_value(number));
+      }
+    } else {
+      array_element_warning(scope, name, call);
+      values.push_back(PlanValue::number_value(0));
+    }
+  }
+  if (non_finite) return {vector_fallback(nullptr, width), true};
+  return {PlanValue::array_value(std::move(values)), false};
+}
+
+const std::set<std::string>& condition_state_names();
+
+// Evaluates a vector constructor's components without the generic vector check,
+// which upstream replaces with its per-type parameter branch.
+PlanValue vector_parameter_value(const effects::ParameterDefinition& parameter, const Value& node,
+                                 Scope& scope, const Call& call, const std::string& name) {
+  const std::size_t declared = vector_width(parameter.type);
+  const std::size_t width = declared != 0 ? declared : node.vector().width;
+  std::vector<PlanValue> components;
+  for (const auto& item : node.vector().values) components.push_back(evaluate(item, scope));
+  const bool matches = parameter.type == "color"
+      ? (node.vector().width == 3 || node.vector().width == 4) && components.size() == node.vector().width
+      : node.vector().width == width && components.size() == width;
+  if (!matches) {
+    range_warning(scope, name, call);
+    return parameter.type == "color" ? parameter_default(&parameter) : vector_fallback(&parameter, width);
+  }
+  const ComponentCheck checked = check_components(components, width, scope, call, name, false);
+  if (checked.non_finite) {
+    return parameter.type == "color" ? parameter_default(&parameter) : vector_fallback(&parameter, width);
+  }
+  return checked.value;
+}
+
+// Mirrors the validator's per-parameter branches for vector, color and numeric
+// parameters: a division by zero result reports S002 and the parameter takes its
+// default instead of leaking Infinity or NaN into a step.
+PlanValue parameter_contract(const effects::ParameterDefinition* parameter, const Value& node,
+                             PlanValue resolved, Scope& scope, const Call& call,
+                             const std::string& name,
+                             const effects::EffectDefinition* definition,
+                             const std::map<std::string, PlanValue>& resolved_by_name) {
+  if (parameter == nullptr) return resolved;
+  const std::string& type = parameter->type;
+  // An array literal takes its own branch before the per-type branches: an
+  // element that is not a number becomes 0 with S002, and a non-finite element
+  // replaces the whole value with the declared default.
+  if (node.kind == Value::Kind::array && type != "surface") {
+    const ComponentCheck checked = check_ast_components(node, node.array_value().values.size(), scope,
+                                                        call, name);
+    return checked.non_finite ? parameter_default(parameter) : checked.value;
+  }
+  if (type == "float" || type == "int") {
+    // A vector constructor, array or hex color is not a number: the reference
+    // numeric branch reports S002 and keeps the declared default.
+    if (resolved.kind == PlanValue::Kind::array) {
+      range_warning(scope, name, call);
+      return parameter_default(parameter);
+    }
+    if (resolved.kind == PlanValue::Kind::number && !std::isfinite(resolved.number)) {
+      finite_warning(scope, name, call, resolved.number);
+      // A defaultFrom parameter takes the referenced argument's own resolved
+      // value first, then the declared default.
+      if (parameter->default_from.has_value()) {
+        const std::string referenced = definition == nullptr
+            ? *parameter->default_from
+            : canonical_name(*definition, *parameter->default_from);
+        const auto found = resolved_by_name.find(referenced);
+        if (found != resolved_by_name.end()) return found->second;
+      }
+      return parameter_default(parameter);
+    }
+    return resolved;
+  }
+  const std::size_t width = vector_width(type);
+  if (width == 0 && type != "color") return resolved;
+
+  if (node.kind == Value::Kind::string) {
+    throw DslError("String literal not allowed for " + type + " parameter '" + name + "'",
+                   node.loc, "S001");
+  }
+  if (node.kind == Value::Kind::vector) return vector_parameter_value(*parameter, node, scope, call, name);
+
+  // An array literal supplies components directly (upstream's ArrayLiteral
+  // branch) and keeps its length; the runtime decides what is valid.
+  if (resolved.kind == PlanValue::Kind::array && node.kind != Value::Kind::color) {
+    const ComponentCheck checked = check_components(resolved.array, resolved.array.size(), scope,
+                                                    call, name, true);
+    if (checked.non_finite) {
+      return type == "color" ? parameter_default(parameter) : vector_fallback(parameter, width);
+    }
+    return checked.value;
+  }
+  if (resolved.kind == PlanValue::Kind::array) {
+    // A hex color node always carries an alpha component upstream: vec3 takes
+    // the first three, vec4 keeps all four, and vec2 takes the S002 default.
+    if (node.kind == Value::Kind::color && type.starts_with("vec")) {
+      if (type == "vec2") {
+        range_warning(scope, name, call);
+        return vector_fallback(parameter, width);
+      }
+      std::vector<PlanValue> components = resolved.array;
+      if (components.size() == 3) components.push_back(PlanValue::number_value(1));
+      if (type == "vec3") components.resize(3);
+      return PlanValue::array_value(std::move(components));
+    }
+    return resolved;
+  }
+  if (node.kind == Value::Kind::identifier && resolved.kind == PlanValue::Kind::string) {
+    // A bound name was substituted by its value; upstream reads the value's
+    // own node type, so a let-bound string is a String node (S001).
+    if (scope.bindings.contains(node.identifier_value().name)) {
+      throw DslError("String literal not allowed for " + type + " parameter '" + name + "'",
+                     node.loc, "S001");
+    }
+    if (type == "vec2") {
+      if (!condition_state_names().contains(resolved.string)) {
+        throw DslError("Variable used before assignment: '" + resolved.string + "'", node.loc,
+                       "S003");
+      }
+      // A state name is an Ident the vec2 branch does not accept as a vector.
+      range_warning(scope, name, call);
+      return vector_fallback(parameter, width);
+    }
+    return type == "color" ? parameter_default(parameter) : vector_fallback(parameter, width);
+  }
+  if (type == "color") {
+    range_warning(scope, name, call);
+    return parameter_default(parameter);
+  }
+  range_warning(scope, name, call);
+  return vector_fallback(parameter, width);
+}
+
 std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                                                 const effects::EffectDefinition* definition) {
   std::vector<ResolvedArgument> result;
+  std::map<std::string, PlanValue> resolved_by_name;
   std::size_t positional = 0;
   struct DiagnosticGroup {
     std::ptrdiff_t index = 0;
@@ -1199,18 +1446,31 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
     // trip turned -0 into 0 and non-finite values into null, and a structural
     // clone of a Number returns the Number itself. The resolved argument therefore
     // equals the evaluated argument for every input.
-    PlanValue resolved = evaluate(argument.value, scope);
-    if (resolved.kind == PlanValue::Kind::osc_effect_call) {
-      const effects::ParameterDefinition* parameter = nullptr;
-      if (definition != nullptr && name.has_value()) {
-        for (const auto& item : definition->parameters) {
-          if (item.name == *name) {
-            parameter = &item;
-            break;
-          }
+    const effects::ParameterDefinition* parameter = nullptr;
+    if (definition != nullptr && name.has_value()) {
+      for (const auto& item : definition->parameters) {
+        if (item.name == *name) {
+          parameter = &item;
+          break;
         }
       }
-      resolved = resolve_osc_effect_call(parameter, name.value_or(std::string()), call, argument, scope);
+    }
+    const std::string parameter_name = name.value_or(std::string());
+    PlanValue resolved;
+    const Value& effective = bound_expression(argument.value, scope);
+    if (parameter != nullptr && vector_width(parameter->type) != 0 &&
+        effective.kind == Value::Kind::vector) {
+      resolved = vector_parameter_value(*parameter, effective, scope, call, parameter_name);
+    } else {
+      resolved = evaluate(argument.value, scope);
+      resolved = parameter_contract(parameter, argument.value, std::move(resolved), scope, call,
+                                    parameter_name, definition, resolved_by_name);
+    }
+    if (resolved.kind == PlanValue::Kind::osc_effect_call) {
+      resolved = resolve_osc_effect_call(parameter, parameter_name, call, argument, scope);
+    }
+    if (name.has_value() && resolved.kind != PlanValue::Kind::null_value) {
+      resolved_by_name[*name] = resolved;
     }
     result.push_back({argument.name, resolved, argument.loc,
                       resolved.kind == PlanValue::Kind::null_value});
@@ -1582,7 +1842,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       parameter_args.push_back({supplied, argument.value});
     }
     effects::NormalizedArguments normalized;
-    try { normalized = scope.registry->normalize(*definition, parameter_args, true); }
+    try { normalized = scope.registry->normalize(*definition, parameter_args, true, true); }
     catch (const std::exception& error) { throw DslError(error.what(), call.loc); }
     graph::EffectStep step;
     step.id = std::move(id);

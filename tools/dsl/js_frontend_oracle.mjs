@@ -29,7 +29,7 @@ if (compilerMode) {
   process.exit(0)
 }
 const EXPECTED_MODULE_SHA256 = new Map([
-  ['src/dsl/parser.js', '0859d0ba7be1a100f1d78f215a1f16971853c264f7a61ffde353cb9f415af0ac'],
+  ['src/dsl/parser.js', '88bdfb00cfd866540744334f540be0cc4ea7ef2327966b45f0ad73af8bc9f848'],
   ['src/dsl/tokenize.js', 'beafe09cfd97b19f19dce2205572f3bcf9d3e00950a10b673263c24fb5fa6b0c'],
   ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b']
 ])
@@ -191,20 +191,20 @@ else process.stdout.write(text)
 async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath }) {
   function fail(message) { console.error(`js_frontend_oracle: ${message}`); process.exit(2) }
   const FIXTURE_SHA256 = '550ac526cbdc3a9adfdafa9e4054ac0f302cf5c8762762314670044c588db965'
-  const EXPECTED_STREAM_SHA256 = 'e412f2cd5ded0cd903da9bbcbb26815ae59fe16eb0f8ef2d88cdff45735a99db'
+  const EXPECTED_STREAM_SHA256 = 'd37c7012158c8559182f1329e8b65f8807e135bbe81283a02cab3d8e192592d8'
   if (!cpuRoot || (!fixturesPath && !args.includes('--list')) || !path.isAbsolute(cpuRoot)) fail('explicit absolute --cpu-root is required')
   const root = path.resolve(cpuRoot)
   if (!fs.existsSync(root) || !fs.lstatSync(root).isDirectory()) fail('CPU root is not a directory')
   if (fs.realpathSync(root) !== root || fs.lstatSync(root).isSymbolicLink()) fail('CPU root must be a real path, not a symlink')
   const expected = new Map([
-    ['src/dsl/compiler.js', 'f0a6c640254855bb821b08fdafb51c9d4d332d02a2a88da5325ded08554ad433'],
+    ['src/dsl/compiler.js', '0a40f05cac3cfdaafa58f9cbfa043a5d0d7626224bb7bc6f740a6df7327cf401'],
     ['src/dsl/error.js', '26322fe2ece843113359ac1e5ffbd1708419790146c54a3d3f86011f9504b49b'],
-    ['src/dsl/parser.js', '0859d0ba7be1a100f1d78f215a1f16971853c264f7a61ffde353cb9f415af0ac'],
+    ['src/dsl/parser.js', '88bdfb00cfd866540744334f540be0cc4ea7ef2327966b45f0ad73af8bc9f848'],
     ['src/dsl/tokenize.js', 'beafe09cfd97b19f19dce2205572f3bcf9d3e00950a10b673263c24fb5fa6b0c'],
-    ['src/effects/definition.js', 'a254eb4c4e452462d00bea1e13b79938f299004959a3eda5924498a74b557e7e'],
+    ['src/effects/definition.js', '10dbbc53ce3e4320d980764f5b688f5e1da325c1cc3686d32cb291927ae45f29'],
     ['src/runtime/automation.js', '7ec5b11a269eae6899a2e2d78a4687d87e82b0e623a8b150d0fa7d8feb09065f'],
     ['src/effects/registry.js', '8b3eac7fd4df8699bf27995987eb534625adbce5fe7aa432649a83f278af9618'],
-    ['src/effects/generated/upstream-snapshot.js', '5757cd7716dd426ba4064bdf0f044659050d014e03e509954f7c63fc7714804e']
+    ['src/effects/generated/upstream-snapshot.js', '5a0c75eb7626a94c16e95362f3ad9cde7690f34b4911563ebf8bf612a893be69']
   ])
   const customExpected = new Map([...expected].filter(([key]) => !key.endsWith('upstream-snapshot.js')))
   const fixtureBytes = fs.readFileSync(fixturesPath)
@@ -255,7 +255,7 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
   if (snapshot) {
     const compatibilityBytes = fs.readFileSync(compatibilityPath)
     const compatibilityHash = crypto.createHash('sha256').update(compatibilityBytes).digest('hex')
-    if (compatibilityHash !== '78a5756c3cf65395a0138c29621514976987035e3fd65307b470666d1790e8e7') fail('compatibility manifest sha256 mismatch')
+    if (compatibilityHash !== '33f81c8d200ea3eba8d1f1f3d50631a84b92ed8470c2e8dc7033e46de554a045') fail('compatibility manifest sha256 mismatch')
     compatibility = JSON.parse(compatibilityBytes)
   }
   function customDefinitions() {
@@ -669,7 +669,7 @@ async function runCompilerOracle({ cpuRoot, fixturesPath, outputPath, checkPath 
         throw Object.assign(new Error(`${step.loc.sourceName}:${step.loc.line}:${step.loc.column}: Effect pass "${unavailable.programKey}" unavailable: ${unavailable.reasons.map((reason) => `${reason.code} (${reason.detail})`).join(': ')}`), { sourceName: step.loc.sourceName, line: step.loc.line, column: step.loc.column })
       }
       const provenance = fixture.registryMode === 'catalog_records'
-        ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: '78a5756c3cf65395a0138c29621514976987035e3fd65307b470666d1790e8e7', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
+        ? { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'manifest', schema: 'noisemaker-cpp.effect-catalog-generator.v1', backendSchema: 'noisemaker-cpp.backend-compatibility.v1', corpusRevision: catalogProvenance.corpus_revision, generatedPayloadSha256: catalogProvenance.generated_payload_sha256, normalizedRecordStreamSha256: catalogProvenance.normalized_record_stream_sha256, authorityLock: compatibility.authority?.cpu_behavioral_lock ?? '', cpuRevision: compatibility.authority?.cpu_revision ?? compatibility.authority?.cpu_behavioral_lock ?? '', sourceLockSha256: compatibility.authority?.source_lock_sha256 ?? '', cpuPackageSha256: compatibility.authority?.cpu_package_sha256 ?? '', cpuPackageLockSha256: compatibility.authority?.cpu_package_lock_sha256 ?? '', cpuSourceLockSha256: compatibility.authority?.cpu_source_lock_sha256 ?? '', upstreamRevision: compatibility.authority?.upstream_revision ?? '', upstreamTree: compatibility.authority.upstream_tree, upstreamPackageSha256: compatibility.authority?.upstream_package_sha256 ?? '', upstreamPackageLockSha256: compatibility.authority?.upstream_package_lock_sha256 ?? '', compatibilitySha256: '33f81c8d200ea3eba8d1f1f3d50631a84b92ed8470c2e8dc7033e46de554a045', counts: { definitions: catalogProvenance.counts.definitions, passes: catalogProvenance.counts.passes, referenceProgramKeys: catalogProvenance.counts.reference_program_keys, backendPrograms: catalogProvenance.counts.backend_programs, compatiblePrograms: catalogProvenance.counts.compatible_programs, incompatiblePrograms: catalogProvenance.counts.incompatible_programs, missingPasses: catalogProvenance.counts.missing_passes, scatterPasses: catalogProvenance.counts.scatter_passes, executableDefinitions: catalogProvenance.counts.executable_definitions, incompleteDefinitions: catalogProvenance.counts.incomplete_definitions } }
         : { sourceSha256: crypto.createHash('sha256').update(Buffer.from(fixture.source, 'utf8')).digest('hex'), sourceName: fixture.sourceName ?? fixture.name, planPayloadSha256: '', kind: 'custom', schema: 'noisemaker-cpp.execution-plan.custom', backendSchema: '', corpusRevision: '', generatedPayloadSha256: '', normalizedRecordStreamSha256: 'custom', authorityLock: 'custom', cpuRevision: '', sourceLockSha256: '', cpuPackageSha256: '', cpuPackageLockSha256: '', cpuSourceLockSha256: '', upstreamRevision: '', upstreamTree: '', upstreamPackageSha256: '', upstreamPackageLockSha256: '', compatibilitySha256: 'custom', counts: { definitions: 0, passes: 0, referenceProgramKeys: 0, backendPrograms: 0, compatiblePrograms: 0, incompatiblePrograms: 0, missingPasses: 0, scatterPasses: 0, executableDefinitions: 0, incompleteDefinitions: 0 } }
       const plan = { schema: 'noisemaker-cpp.execution-plan.v1', search: [...compiled.search], effects: snapshots, chains, renderSurface: compiled.renderSurface, requireExecutable: !!fixture.options?.requireExecutable, executable, availability, provenance }
       const flattenEntries = (entries) => entries.flatMap((entry) => entry.kind === 'branch'

@@ -143,6 +143,9 @@ struct ParameterDefinition {
   std::optional<Value> max;
   std::optional<std::string> texture;
   std::optional<std::string> color_mode_uniform;
+  // Upstream's definition-level defaultFrom: the numeric S002 branch takes the
+  // referenced argument's own resolved value before the declared default.
+  std::optional<std::string> default_from;
   bool cpu_only = false;
   std::vector<std::pair<std::string, Value>> raw;
 };

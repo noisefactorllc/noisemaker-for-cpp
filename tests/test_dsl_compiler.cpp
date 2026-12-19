@@ -279,6 +279,31 @@ TEST(dsl_compiler_keeps_an_effect_callable_when_a_value_let_shares_its_name) {
   REQUIRE(refused);
 }
 
+TEST(dsl_compiler_takes_the_default_from_value_after_a_non_finite_numeric_argument) {
+  auto from = effect("from");
+  noisemaker::effects::ParameterDefinition a;
+  a.name = "a";
+  a.type = "float";
+  a.default_value = noisemaker::effects::Value::number_value(1);
+  noisemaker::effects::ParameterDefinition b;
+  b.name = "b";
+  b.type = "float";
+  b.default_value = noisemaker::effects::Value::number_value(4);
+  b.default_from = std::string("a");
+  from.parameters = {a, b};
+  noisemaker::effects::EffectRegistry registry({from});
+  const auto plan = noisemaker::dsl::compile("search fixture\nfrom(a: 2.5, b: 1/0).write(o1)\n", registry);
+  const auto& step = effect_step(plan.chains[0], 0);
+  REQUIRE(step.params[1].value.number == 2.5);
+}
+
+TEST(dsl_compiler_accepts_a_vector_constructor_for_a_color_parameter) {
+  const auto plan = catalog_plan("search synth; solid(color:vec3(0.1,0.2,0.3)).write(o0)");
+  const auto value = param_value(effect_step(plan.chains[0], 0), "color");
+  REQUIRE(value.array.size() == 3);
+  REQUIRE(value.array[2].number == 0.3);
+}
+
 TEST(dsl_compiler_binds_stable_lists_discards_unused_expressions_and_captures_hex_colors) {
   for (std::string call : {"solid(color:[1,0.25,0.5,],)", "solid([1,0.25,0.5,/*end*/],)",
                             "solid(color:vec3(1,0.25,0.5,),)"}) {
@@ -345,7 +370,12 @@ TEST(dsl_compiler_splats_hex_color_into_rgb_slots_with_partial_keyword_precedenc
     const auto& step = effect_step(plan.chains[0],0);
     for (std::size_t i = 0; i < expected.size(); ++i) REQUIRE(step.params[i].value.number == expected[i]);
   }
-  REQUIRE_THROWS_AS(noisemaker::dsl::compile("search fixture; rgb([1,0,0]).write(o0)",registry),noisemaker::dsl::DslError);
+  // The authority's ArrayLiteral branch keeps an array literal for any
+  // parameter, so the compiler accepts it instead of refusing the float slot.
+  const auto array_plan = noisemaker::dsl::compile("search fixture; rgb([1,0,0]).write(o0)", registry);
+  const auto& array_step = effect_step(array_plan.chains[0], 0);
+  REQUIRE(array_step.params[0].value.kind == noisemaker::graph::PlanValue::Kind::array);
+  REQUIRE(array_step.params[0].value.array.size() == 3);
 }
 
 TEST(dsl_compiler_lets_follow_statement_order_and_reassignment) {
