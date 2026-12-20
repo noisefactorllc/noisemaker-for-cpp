@@ -51,9 +51,12 @@ Known, deliberate scope limits (see the final report for what these mean for
 coverage):
 - Numeric parameters with neither a declared ``min`` nor ``max`` (16 of 1011
   numeric parameters, e.g. ``paletteMode``, ``stateSize``) are left at their
-  default in every variant. Nothing in the catalog gives this tool a safe
-  domain to sample for them, and guessing one (e.g. a huge ``stateSize``) risks
-  turning a parity question into a resource-exhaustion question.
+  default in every sampled variant. Nothing in the catalog gives this tool a
+  safe domain to sample for them, and guessing one (e.g. a huge ``stateSize``)
+  risks turning a parity question into a resource-exhaustion question. The
+  codes and resolutions whose domain the effect source itself pins are stated
+  in ``_DECLARED_DOMAINS`` instead, and each becomes one ``declared`` case
+  (see ``build_single_jobs``) at the effect's default literals.
 - ``filter/text`` and ``synth/media`` (the two ``externalTexture``-declared
   effects) get a small synthetic checkerboard fed to BOTH lanes from the
   exact same bytes: the JS runner via the already-supported
@@ -377,7 +380,13 @@ def source_for_single(effect: dict, overrides: dict[str, Any], aux_rng: random.R
 
     if effect.get("needsParticlePipeline"):
         ns = _dedupe_namespaces(["points", "render", "synth"], namespaces | {effect["namespace"]})
-        return _assemble(ns, aux_lines, f"solid().pointsEmit(stateSize: x64).{call}")
+        # The emit that seeds the particle state must allocate the same state
+        # texture the effect consumes, so a case that declares a resolution
+        # resolves it in both places. Without an override the historical x64
+        # wiring is unchanged.
+        emit_size = resolved.get("stateSize")
+        emit = "x64" if emit_size is None else f"x{dsl_number(emit_size)}"
+        return _assemble(ns, aux_lines, f"solid().pointsEmit(stateSize: {emit}).{call}")
 
     if effect["domain"] in ("loop-begin", "loop-end"):
         ns = _dedupe_namespaces(["render", "synth"], namespaces | {effect["namespace"]})
@@ -497,6 +506,37 @@ def synthetic_triangle_mesh_data() -> dict:
             "normalRgba32f": struct.pack("<24f", *normals).hex()}
 
 
+# Parameters the authority catalog leaves without a declared domain, whose
+# real domain the effect source pins: a switch over fixed integer codes, or a
+# structural resolution the renderer accepts at named sizes. A default-only
+# case hides every other code behind the one the corpus happens to use, so
+# each value below gets its own case at the effect's default literals.
+#
+# Two rules keep the list honest. The declared default is not listed, because
+# the default case already renders it. Every listed value changed the rendered
+# bytes against the authenticating authority in both lanes; a value that
+# rendered identically to the default proves nothing a comparison could catch
+# and stays out -- ``points/*``'s ``stateSize`` is the measured example, since
+# those effects write their input surface through and the state resolution is
+# not visible in their output.
+#
+# ``filter/dither``'s type 7 (error diffusion) is deliberately absent: the
+# authority's own CPU renderer throws on that path before any output exists.
+_DECLARED_DOMAINS: dict[tuple[str, str], tuple[int, ...]] = {
+    ("filter/dither", "palette"): (1, 2, 3, 4, 5, 6, 7, 8, 9),
+    ("filter/dither", "type"): (0, 2, 3, 4, 5, 6),
+    ("synth3d/fractal3d", "volumeSize"): (32,),
+    ("synth3d/noise3d", "volumeSize"): (32,),
+    ("synth3d/shape3d", "volumeSize"): (32,),
+}
+
+
+def declared_domains(effect_id: str) -> dict[str, tuple[int, ...]]:
+    """The undeclared parameters of one effect that this gate still varies."""
+    return {name: values for (eff_id, name), values in _DECLARED_DOMAINS.items()
+            if eff_id == effect_id}
+
+
 def build_single_jobs(effect: dict, n_variants: int, global_seed: int) -> list[Job]:
     jobs: list[Job] = []
     eff_id = effect["id"]
@@ -509,6 +549,18 @@ def build_single_jobs(effect: dict, n_variants: int, global_seed: int) -> list[J
         note="all parameters at declared default; the corpus's own baseline point",
         external_texture=external_texture,
     ))
+    for name, values in declared_domains(eff_id).items():
+        for value in values:
+            aux_rng = rng_for(str(global_seed), eff_id, "declared", name, str(value))
+            jobs.append(Job(
+                case_id=f"{sanitize(eff_id)}__{name}{value}", effect_id=eff_id,
+                kind="declared",
+                source=source_for_single(effect, {name: value}, aux_rng),
+                width=17, height=11, time=0.25,
+                seed=stable_uint32(f"{global_seed}:{eff_id}#{name}{value}"),
+                note=f"{name}={value}, all other parameters at their declared default",
+                external_texture=external_texture,
+            ))
     remaining = n_variants - 1
     if remaining <= 0:
         return jobs

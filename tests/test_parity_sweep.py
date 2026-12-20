@@ -615,5 +615,75 @@ class RepeatRenderCohortTest(unittest.TestCase):
             self.assertIn("repeat=3", summary)
 
 
+class DeclaredDomainCohortTest(unittest.TestCase):
+    @staticmethod
+    def dither() -> dict:
+        return {"id": "filter/dither", "func": "dither", "namespace": "filter",
+                "domain": "image", "kind": "filter", "params": {
+                    "type": {"type": "int", "default": 1, "uniform": "ditherType"},
+                    "palette": {"type": "int", "default": 0, "uniform": "palette"},
+                    "mix": {"type": "float", "default": 1, "min": 0.0, "max": 1.0}}}
+
+    @staticmethod
+    def shape3d() -> dict:
+        return {"id": "synth3d/shape3d", "func": "shape3d", "namespace": "synth3d",
+                "domain": "volume-generator", "kind": "generator",
+                "params": {"volumeSize": {"type": "int", "default": 64,
+                                          "uniform": "volumeSize"}}}
+
+    @staticmethod
+    def life() -> dict:
+        return {"id": "points/life", "func": "life", "namespace": "points",
+                "domain": "image", "kind": "mixer", "needsParticlePipeline": True,
+                "params": {"stateSize": {"type": "int", "default": 256,
+                                         "uniform": "stateSize"},
+                           "friction": {"type": "float", "default": 0.1,
+                                        "min": 0.0, "max": 1.0}}}
+
+    def test_every_non_default_dither_code_is_its_own_case(self) -> None:
+        jobs = sweep.build_single_jobs(self.dither(), 6, 20260916)
+        declared = {job.case_id: job for job in jobs if job.kind == "declared"}
+        self.assertEqual(sorted(declared), sorted(
+            [f"filter__dither__palette{i}" for i in range(1, 10)]
+            + [f"filter__dither__type{i}" for i in (0, 2, 3, 4, 5, 6)]))
+        self.assertNotIn("filter__dither__palette0", declared)
+        self.assertNotIn("filter__dither__type1", declared)
+        self.assertNotIn("filter__dither__type7", declared)
+        self.assertEqual({job.frame for job in declared.values()}, {0})
+        self.assertEqual({job.repeat for job in declared.values()}, {1})
+        self.assertEqual({(job.width, job.height) for job in declared.values()}, {(17, 11)})
+        self.assertIn("palette: 9", declared["filter__dither__palette9"].source)
+        self.assertIn("palette: 0", sweep.source_for_single(
+            self.dither(), {}, sweep.rng_for("default")))
+        self.assertIn("type: 0", declared["filter__dither__type0"].source)
+
+    def test_a_declared_volume_resolution_is_its_own_case(self) -> None:
+        jobs = sweep.build_single_jobs(self.shape3d(), 6, 20260916)
+        declared = [job for job in jobs if job.kind == "declared"]
+        self.assertEqual([job.case_id for job in declared], ["synth3d__shape3d__volumeSize32"])
+        self.assertIn("volumeSize: 32", declared[0].source)
+
+    def test_a_declared_resolution_reaches_both_the_emit_and_the_effect(self) -> None:
+        effect = self.life()
+        source = sweep.source_for_single(effect, {"stateSize": 512}, sweep.rng_for("a"))
+        self.assertIn("pointsEmit(stateSize: x512)", source)
+        self.assertIn("stateSize: 512", source)
+        default_source = sweep.source_for_single(effect, {}, sweep.rng_for("a"))
+        self.assertIn("pointsEmit(stateSize: x64)", default_source)
+        self.assertIn("stateSize: 256", default_source)
+
+    def test_declared_cases_survive_a_single_variant_selection(self) -> None:
+        jobs = sweep.build_single_jobs(self.dither(), 1, 20260916)
+        self.assertEqual([job.kind for job in jobs], ["default"] + ["declared"] * 15)
+
+    def test_an_effect_outside_the_table_gets_no_declared_case(self) -> None:
+        effect = {"id": "synth/solid", "func": "solid", "namespace": "synth",
+                  "domain": "image", "kind": "generator", "params": {
+                      "amount": {"type": "float", "default": 0.5, "min": 0.0, "max": 1.0}}}
+        self.assertEqual(sweep.declared_domains("synth/solid"), {})
+        jobs = sweep.build_single_jobs(effect, 3, 20260916)
+        self.assertEqual([job.kind for job in jobs], ["default", "sampled", "sampled"])
+
+
 if __name__ == "__main__":
     unittest.main()
