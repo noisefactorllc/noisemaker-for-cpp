@@ -323,6 +323,90 @@ class DefineLivenessGateTest(unittest.TestCase):
         self.assertEqual(self.run_main("unclaimed/effect", "all", live=False), 1)
 
 
+class DeclaredDifferentialGateTest(unittest.TestCase):
+    """A declared case passes only when it renders different bytes from its default."""
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory(prefix="parity-declared-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = pathlib.Path(self.temporary.name)
+        for name in ("driver", "ledger", "node"):
+            (self.root / name).write_text("input\n")
+        self.stderr = ""
+
+    @staticmethod
+    def catalog() -> list[dict]:
+        return [{"id": "synth/solid", "func": "solid", "namespace": "synth",
+                 "domain": "image", "kind": "generator",
+                 "params": {"style": {"type": "int", "default": 0,
+                                      "choices": {"plain": 0, "fancy": 1}}}}]
+
+    def run_main(self, gate: str, differential: bool) -> int:
+        def render(cmd, timeout):
+            scratch = pathlib.Path(cmd[cmd.index("--rgba8-output") + 1]).parent
+            options = json.loads((scratch / "case.json").read_text())["options"]
+            pixels = options["width"] * options["height"]
+            value = 1 if differential and "style: 1" in (scratch / "case.dsl").read_text() else 0
+            pathlib.Path(cmd[cmd.index("--rgba8-output") + 1]).write_bytes(bytes([value]) * pixels * 4)
+            pathlib.Path(cmd[cmd.index("--float32-output") + 1]).write_bytes(bytes([value]) * pixels * 16)
+            return 0, "{}", "", False, 0.0
+
+        out = self.root / f"out-{gate}-{differential}"
+        argv = ["sweep.py", "--cpu-root", str(self.root), "--authority-ledger", str(self.root / "ledger"),
+                "--cpp-driver", str(self.root / "driver"), "--out", str(out),
+                "--workers", "1", "--variants", "1", "--no-chains", "--gate", gate]
+        captured = io.StringIO()
+        with patch.object(sys, "argv", argv), \
+             patch.object(sweep, "load_catalog", return_value=self.catalog()), \
+             patch.object(sweep, "_DECLARED_DOMAINS", {("synth/solid", "style"): (1,)}), \
+             patch.object(sweep.shutil, "which", return_value=str(self.root / "node")), \
+             patch.object(sweep, "_run_proc", render), \
+             patch.object(sweep.concurrent.futures, "ProcessPoolExecutor", concurrent.futures.ThreadPoolExecutor), \
+             contextlib.redirect_stderr(captured):
+            code = sweep.main()
+        self.stderr = captured.getvalue()
+        return code
+
+    def test_a_declared_case_that_matches_the_default_fails_the_gate(self) -> None:
+        for gate in ("kit", "all"):
+            with self.subTest(gate=gate):
+                self.assertEqual(self.run_main(gate, differential=False), 1)
+                self.assertIn("NOT DIFFERENTIAL: synth__solid__style1", self.stderr)
+
+    def test_a_declared_case_that_changes_the_bytes_passes_the_gate(self) -> None:
+        for gate in ("kit", "all"):
+            with self.subTest(gate=gate):
+                self.assertEqual(self.run_main(gate, differential=True), 0)
+                self.assertNotIn("NOT DIFFERENTIAL:", self.stderr)
+
+    def test_the_check_reads_only_declared_cases(self) -> None:
+        rows = [
+            {"case_id": "synth__solid__default", "effect_id": "synth/solid", "kind": "default",
+             "classification": "byte_exact", "rgba8_sha256": "aa"},
+            {"case_id": "synth__solid__v0", "effect_id": "synth/solid", "kind": "sampled",
+             "classification": "byte_exact", "rgba8_sha256": "aa"},
+            {"case_id": "synth__solid__style1", "effect_id": "synth/solid", "kind": "declared",
+             "classification": "byte_exact", "rgba8_sha256": "bb"},
+        ]
+        self.assertEqual(sweep.declared_differential(rows), [])
+        rows[2]["rgba8_sha256"] = "aa"
+        self.assertEqual(sweep.declared_differential(rows), [("synth/solid", "synth__solid__style1")])
+
+    def test_an_unrendered_declared_case_is_not_reported_here(self) -> None:
+        rows = [
+            {"case_id": "synth__solid__default", "effect_id": "synth/solid", "kind": "default",
+             "classification": "byte_exact", "rgba8_sha256": "aa"},
+            {"case_id": "synth__solid__style1", "effect_id": "synth/solid", "kind": "declared",
+             "classification": "timeout"},
+            {"case_id": "synth__solid__style2", "effect_id": "synth/solid", "kind": "declared",
+             "classification": "byte_exact", "rgba8_sha256": "aa"},
+        ]
+        self.assertEqual(sweep.declared_differential(rows),
+                         [("synth/solid", "synth__solid__style2")])
+        without_default = [rows[2]]
+        self.assertEqual(sweep.declared_differential(without_default), [])
+
+
 class DefineEnablingContextTest(unittest.TestCase):
     """Isolated define cases hold the parameter values that switch the define on."""
 
@@ -675,6 +759,17 @@ class DeclaredDomainCohortTest(unittest.TestCase):
     def test_declared_cases_survive_a_single_variant_selection(self) -> None:
         jobs = sweep.build_single_jobs(self.dither(), 1, 20260916)
         self.assertEqual([job.kind for job in jobs], ["default"] + ["declared"] * 15)
+
+    def test_a_declared_case_renders_with_the_default_render_seed(self) -> None:
+        jobs = sweep.build_single_jobs(self.dither(), 6, 20260916)
+        default = [job for job in jobs if job.kind == "default"][0]
+        declared = [job for job in jobs if job.kind == "declared"]
+        self.assertTrue(declared)
+        self.assertEqual({job.seed for job in declared}, {default.seed})
+        self.assertEqual({(job.width, job.height, job.time, job.frame, job.repeat)
+                          for job in declared},
+                         {(default.width, default.height, default.time, default.frame,
+                           default.repeat)})
 
     def test_an_effect_outside_the_table_gets_no_declared_case(self) -> None:
         effect = {"id": "synth/solid", "func": "solid", "namespace": "synth",

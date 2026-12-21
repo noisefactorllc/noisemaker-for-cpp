@@ -518,7 +518,11 @@ def synthetic_triangle_mesh_data() -> dict:
 # rendered identically to the default proves nothing a comparison could catch
 # and stays out -- ``points/*``'s ``stateSize`` is the measured example, since
 # those effects write their input surface through and the state resolution is
-# not visible in their output.
+# not visible in their output. A declared case therefore renders with the
+# default case's own render seed: one parameter differs and nothing else, and
+# the gate fails a declared case whose bytes equal that default's bytes
+# (``declared_differential``), so the list cannot silently stop varying what it
+# claims to vary.
 #
 # ``filter/dither``'s type 7 (error diffusion) is deliberately absent: the
 # authority's own CPU renderer throws on that path before any output exists.
@@ -556,9 +560,9 @@ def build_single_jobs(effect: dict, n_variants: int, global_seed: int) -> list[J
                 case_id=f"{sanitize(eff_id)}__{name}{value}", effect_id=eff_id,
                 kind="declared",
                 source=source_for_single(effect, {name: value}, aux_rng),
-                width=17, height=11, time=0.25,
-                seed=stable_uint32(f"{global_seed}:{eff_id}#{name}{value}"),
-                note=f"{name}={value}, all other parameters at their declared default",
+                width=17, height=11, time=0.25, seed=default_seed,
+                note=f"{name}={value}, all other parameters at their declared default, "
+                     "same render seed as the default case",
                 external_texture=external_texture,
             ))
     remaining = n_variants - 1
@@ -1310,6 +1314,29 @@ def is_live(counts: list[int]) -> bool:
     return bool(counts) and max(counts) > 1
 
 
+def declared_differential(rows: list[dict]) -> list[tuple[str, str]]:
+    """Declared cases that render the same bytes as their effect's default case.
+
+    A declared case exists to show that a parameter value the catalog leaves
+    without a domain still reaches the kernel. It renders with the default
+    case's width, height, time, frame, repeat and seed, so the declared
+    parameter is the only difference; identical bytes then show the comparison
+    proves nothing about that value. Returns ``(effect_id, case_id)`` pairs.
+    """
+    defaults = {row["effect_id"]: row["rgba8_sha256"]
+                for row in rows
+                if row.get("kind") == "default" and row.get("classification") == "byte_exact"
+                and row.get("rgba8_sha256")}
+    same = []
+    for row in rows:
+        if row.get("kind") != "declared" or row.get("classification") != "byte_exact":
+            continue
+        digest = row.get("rgba8_sha256")
+        if digest and digest == defaults.get(row["effect_id"]):
+            same.append((row["effect_id"], row["case_id"]))
+    return same
+
+
 def define_liveness_lines(rows: list[dict]) -> list[str]:
     lines = ["## Define liveness (distinct agreed outputs across a parameter's values, per draw)", ""]
     for (effect_id, name), counts in define_liveness(rows).items():
@@ -1494,7 +1521,9 @@ def gate_failures(rows: list[dict], gate: str, case_ids: set[str]) -> int:
 
     A define parameter whose isolated cases never change the agreed output
     (``define_liveness``) also fails the gate: byte-exact renders that ignore
-    the parameter do not show that its values reach the kernel."""
+    the parameter do not show that its values reach the kernel. A declared
+    case whose bytes equal its effect's default case fails for the same reason
+    (``declared_differential``)."""
     kit = set(json.loads((LANE_ROOT / "export-kit/compat-effects.json").read_text(encoding="utf-8")))
     failures = []
     for row in rows:
@@ -1520,12 +1549,18 @@ def gate_failures(rows: list[dict], gate: str, case_ids: set[str]) -> int:
     for effect_id, name, counts in not_demonstrated:
         print(f"[sweep gate] NOT DEMONSTRATED: {effect_id} `{name}` (distinct per draw: {counts})",
               file=sys.stderr)
+    scoped = [row for row in rows if row["case_id"] in case_ids]
+    not_differential = [(effect_id, case_id) for effect_id, case_id in declared_differential(scoped)
+                        if gate == "all" or effect_id in kit]
+    for effect_id, case_id in not_differential:
+        print(f"[sweep gate] NOT DIFFERENTIAL: {case_id} renders the same bytes as "
+              f"{effect_id}'s default case", file=sys.stderr)
     checked = sum(1 for row in rows if row["case_id"] in case_ids)
     print(f"[sweep gate] {gate}: {len(failures)} failing of {checked} cases", file=sys.stderr)
     if liveness:
         print(f"[sweep gate] {gate}: {len(not_demonstrated)} define parameters NOT DEMONSTRATED "
               f"of {len(liveness)}", file=sys.stderr)
-    return 1 if failures or not_demonstrated or not case_ids or checked != len(case_ids) else 0
+    return 1 if failures or not_demonstrated or not_differential or not case_ids or checked != len(case_ids) else 0
 
 
 if __name__ == "__main__":
