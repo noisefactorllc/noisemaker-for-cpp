@@ -159,3 +159,287 @@ TEST(cellular_automata_2d_and_3d_render_with_isolated_state_in_one_program) {
       opts);
   REQUIRE(combined.to_rgba8().size() == 8U * 8U * 4U);
 }
+
+TEST(duplicate_element_id_keys_only_first_stateful_element) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+
+  // Duplicate _id across two chains: first reactionDiffusion keeps the key,
+  // second falls back to chain_1 positional state scope.
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth\n"
+        "reactionDiffusion(_id: \"rd\").write(o0)\n"
+        "reactionDiffusion(_id: \"rd\").write(o1)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 2U);
+    REQUIRE(scopes[0].identity == "rd");
+    REQUIRE(scopes[0].element_key == "id_rd@synth.reactionDiffusion");
+    REQUIRE(find_key(scopes[0].own_state, "global_rd_state") ==
+            "global_rd_state_id_rd@synth.reactionDiffusion");
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_rd_state") == "global_rd_state_chain_1");
+  }
+
+  // Three cellularAutomata instances sharing one _id in the same chain all get
+  // distinct state scopes (first keyed, second chain_0, third chain_0_node_2).
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth\n"
+        "cellularAutomata(_id: \"ca\").cellularAutomata(_id: \"ca\").cellularAutomata(_id: \"ca\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 3U);
+    REQUIRE(scopes[0].identity == "ca");
+    REQUIRE(scopes[0].element_key == "id_ca@synth.cellularAutomata");
+    REQUIRE(find_key(scopes[0].own_state, "global_ca_state") ==
+            "global_ca_state_id_ca@synth.cellularAutomata");
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_ca_state") == "global_ca_state_chain_0");
+    REQUIRE(!scopes[2].identity.has_value());
+    REQUIRE(!scopes[2].element_key.has_value());
+    REQUIRE(find_key(scopes[2].own_state, "global_ca_state") == "global_ca_state_chain_0_node_2");
+  }
+
+  // Duplicate _id on filter/feedback across two chains keys only the first.
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, filter\n"
+        "noise().feedback(_id: \"fb\").write(o1)\n"
+        "noise().feedback(_id: \"fb\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 4U);
+    REQUIRE(scopes[1].identity == "fb");
+    REQUIRE(scopes[1].element_key == "id_fb@filter.feedback");
+    REQUIRE(!scopes[3].identity.has_value());
+    REQUIRE(!scopes[3].element_key.has_value());
+  }
+
+  // Legacy 1.x edition still keys only the first claimant of a duplicate _id.
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth\n"
+        "shaders 1\n"
+        "reactionDiffusion(_id: \"rd\").write(o0)\n"
+        "reactionDiffusion(_id: \"rd\").write(o1)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 2U);
+    REQUIRE(scopes[0].identity == "rd");
+    REQUIRE(scopes[0].element_key == "id_rd@synth.reactionDiffusion");
+    REQUIRE(find_key(scopes[0].own_state, "global_rd_state") ==
+            "global_rd_state_id_rd@synth.reactionDiffusion");
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_rd_state") == "global_rd_state_chain_1");
+  }
+
+  // Legacy 1.x duplicate stateful filter in one chain isolates the second
+  // instance under chain_0_node_2 (matching pinned CPU oracle).
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, filter\n"
+        "shaders 1\n"
+        "noise().watercolor(_id: \"w\").watercolor(_id: \"w\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 3U);
+    REQUIRE(scopes[1].identity == "w");
+    REQUIRE(scopes[1].element_key == "id_w@filter.watercolor");
+    REQUIRE(find_key(scopes[1].own_state, "global_wc_state") ==
+            "global_wc_state_id_w@filter.watercolor");
+    REQUIRE(!scopes[2].identity.has_value());
+    REQUIRE(!scopes[2].element_key.has_value());
+    REQUIRE(find_key(scopes[2].own_state, "global_wc_state") == "global_wc_state_chain_0_node_2");
+  }
+}
+
+TEST(duplicate_element_id_claimed_by_io_or_inline_chain_leaves_later_stateful_effect_unkeyed) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+
+  // read() claims _id before reactionDiffusion().
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth\n"
+        "noise().write(o1)\n"
+        "read(o1, _id: \"x\").write(o2)\n"
+        "reactionDiffusion(_id: \"x\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 2U);
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_rd_state") == "global_rd_state_chain_2");
+  }
+
+  // write() claims _id before reactionDiffusion().
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth\n"
+        "noise().write(o1, _id: \"x\")\n"
+        "reactionDiffusion(_id: \"x\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 2U);
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_rd_state") == "global_rd_state_chain_1");
+  }
+
+  // write3d() claims _id before cellularAutomata3d().
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth3d, render\n"
+        "noise3d().write3d(vol0, geo0, _id: \"x\")\n"
+        "cellularAutomata3d(_id: \"x\").render3d().write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 3U);
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_ca_state") == "global_ca_state_chain_1");
+  }
+
+  // read3d() claims _id before reactionDiffusion().
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, synth3d, render\n"
+        "noise3d().write3d(vol0, geo0)\n"
+        "read3d(vol0, geo0, _id: \"x\").render3d().write(o1)\n"
+        "reactionDiffusion(_id: \"x\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 3U);
+    REQUIRE(!scopes[2].identity.has_value());
+    REQUIRE(!scopes[2].element_key.has_value());
+    REQUIRE(find_key(scopes[2].own_state, "global_rd_state") == "global_rd_state_chain_2");
+  }
+
+  // Inline chain element claims _id before a later top-level reactionDiffusion().
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, mixer\n"
+        "noise().blendMode(blendTex: noise(_id: \"a\")).write(o1)\n"
+        "reactionDiffusion(_id: \"a\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 3U);
+    REQUIRE(!scopes[2].identity.has_value());
+    REQUIRE(!scopes[2].element_key.has_value());
+    REQUIRE(find_key(scopes[2].own_state, "global_rd_state") == "global_rd_state_chain_1");
+  }
+
+  // Inline chain argument compiles before its enclosing step, so the inner
+  // reactionDiffusion keeps _id: "a" and the outer blendMode is unkeyed.
+  {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, mixer\n"
+        "noise().blendMode(_id: \"a\", blendTex: reactionDiffusion(_id: \"a\")).write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 2U);
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+  }
+}
+
+TEST(duplicate_element_id_on_cooperating_group_owner_falls_back_to_positional_scope) {
+  // Mesh cooperating group: duplicate owner _id falls back to chain_1 for both
+  // owner and reader, and a second owner in chain_1 does not hijack the group.
+  {
+    CooperatingGroupDefinition mesh_owner{"mesh", "host-filled", {{"global_mesh_pos", "host-filled"}}};
+    CooperatingGroupDefinition mesh_reader{"mesh", "reader", {{"global_mesh_pos", "read"}}};
+    auto loader = make_stateful("render", "meshLoad", "generator", "image", "global_mesh_pos", {mesh_owner});
+    auto loader2 = make_stateful("render", "meshLoad2", "filter", "image", "global_mesh_pos", {mesh_owner}, true);
+    auto renderer = make_stateful("render", "meshDraw", "filter", "image", "", {mesh_reader}, true);
+    renderer.passes[0].inputs.push_back({"meshPos", "global_mesh_pos"});
+    EffectRegistry registry({loader, loader2, renderer});
+
+    const auto plan = noisemaker::dsl::compile(
+        "search render\n"
+        "meshLoad(_id: \"m0\").write(o1)\n"
+        "meshLoad(_id: \"m0\").meshLoad2(_id: \"m1\").meshDraw().write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 4U);
+    REQUIRE(scopes[0].identity == "m0");
+    REQUIRE(scopes[0].element_key == "id_m0@render.meshLoad");
+    REQUIRE(find_key(scopes[0].own_state, "global_mesh_pos") ==
+            "global_mesh_pos_id_m0@render.meshLoad");
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_mesh_pos") == "global_mesh_pos_chain_1");
+    REQUIRE(scopes[2].identity == "m1");
+    REQUIRE(scopes[2].element_key == "id_m1@render.meshLoad2");
+    REQUIRE(find_key(scopes[2].own_state, "global_mesh_pos") == "global_mesh_pos_chain_1");
+    REQUIRE(find_key(scopes[3].shared_state, "global_mesh_pos") == "global_mesh_pos_chain_1");
+  }
+
+  // Particle cooperating group: duplicate emitter _id uses chain_1_node_<globalStepIndex>.
+  {
+    CooperatingGroupDefinition p_owner{"particles", "owner", {{"global_xyz", "write"}}};
+    CooperatingGroupDefinition p_rw{"particles", "reader-writer", {{"global_xyz", "read-write"}}};
+    auto emit = make_stateful("render", "emit", "generator", "image", "global_xyz", {p_owner});
+    auto step = make_stateful("points", "step", "filter", "image", "", {p_rw}, true);
+    step.passes[0].inputs.push_back({"xyzTex", "global_xyz"});
+    step.passes[0].outputs.push_back({"xyzOut", "global_xyz"});
+    EffectRegistry registry({emit, step});
+
+    const auto plan = noisemaker::dsl::compile(
+        "search render, points\n"
+        "emit(_id: \"e1\").write(o1)\n"
+        "emit(_id: \"e1\").step().write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 3U);
+    REQUIRE(scopes[0].identity == "e1");
+    REQUIRE(find_key(scopes[0].own_state, "global_xyz") == "global_xyz_id_e1@render.emit");
+    REQUIRE(!scopes[1].identity.has_value());
+    REQUIRE(!scopes[1].element_key.has_value());
+    REQUIRE(find_key(scopes[1].own_state, "global_xyz") == "global_xyz_chain_1_node_2");
+    REQUIRE(find_key(scopes[2].shared_state, "global_xyz") == "global_xyz_chain_1_node_2");
+  }
+
+  // Loop cooperating group: duplicate loopEnd writer _id falls back to chain_1.
+  {
+    CooperatingGroupDefinition l_reader{"loop", "reader", {{"global_accum", "read"}}};
+    CooperatingGroupDefinition l_writer{"loop", "writer", {{"global_accum", "write"}}};
+    auto src = make_stateful("synth", "src", "generator", "image", "");
+    auto lb = make_stateful("render", "lb", "filter", "image", "", {l_reader}, true);
+    lb.passes[0].inputs.push_back({"accumTex", "global_accum"});
+    auto le = make_stateful("render", "le", "filter", "image", "global_accum", {l_writer}, true);
+    EffectRegistry registry({src, lb, le});
+
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, render\n"
+        "src().lb().le(_id: \"lp\").write(o1)\n"
+        "src().lb().le(_id: \"lp\").write(o0)\n"
+        "render(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 6U);
+    REQUIRE(find_key(scopes[1].shared_state, "global_accum") == "global_accum_id_lp@render.le");
+    REQUIRE(find_key(scopes[2].own_state, "global_accum") == "global_accum_id_lp@render.le");
+    REQUIRE(scopes[2].identity == "lp");
+    REQUIRE(find_key(scopes[4].shared_state, "global_accum") == "global_accum_chain_1");
+    REQUIRE(find_key(scopes[5].own_state, "global_accum") == "global_accum_chain_1");
+    REQUIRE(!scopes[5].identity.has_value());
+    REQUIRE(!scopes[5].element_key.has_value());
+  }
+}

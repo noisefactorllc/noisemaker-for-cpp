@@ -204,13 +204,13 @@ struct PlanEffectSnapshot {
   std::string snapshot_sha256;
 };
 
-struct ReadStep { SurfaceReference surface; dsl::SourceLocation loc{}; std::optional<std::string> id{}; bool skip = false; };
-struct WriteStep { SurfaceReference surface; dsl::SourceLocation loc{}; std::optional<std::string> id{}; };
+struct ReadStep { SurfaceReference surface; dsl::SourceLocation loc{}; std::optional<std::string> id{}; bool skip = false; bool id_duplicate = false; };
+struct WriteStep { SurfaceReference surface; dsl::SourceLocation loc{}; std::optional<std::string> id{}; bool id_duplicate = false; };
 // The built-in volume I/O (upstream `_write3d` and `_read3d`): write3d stores
 // the current volume and geometry under two names and passes the chain
 // through; read3d starts a chain from them.
-struct Write3DStep { std::string volume; std::string geometry; dsl::SourceLocation loc{}; std::optional<std::string> id{}; };
-struct Read3DStep { std::string volume; std::string geometry; dsl::SourceLocation loc{}; std::optional<std::string> id{}; bool skip = false; };
+struct Write3DStep { std::string volume; std::string geometry; dsl::SourceLocation loc{}; std::optional<std::string> id{}; bool id_duplicate = false; };
+struct Read3DStep { std::string volume; std::string geometry; dsl::SourceLocation loc{}; std::optional<std::string> id{}; bool skip = false; bool id_duplicate = false; };
 struct InlineChain;
 struct EffectStep {
   EffectIdentity effect;
@@ -223,7 +223,8 @@ struct EffectStep {
   std::vector<InlineChain> inline_chains;
   dsl::SourceLocation loc{};
   std::optional<std::string> id{};
-  // Derived media-binding metadata; intentionally omitted from plan_payload_sha256.
+  // Derived element-id and media-binding metadata; intentionally omitted from plan_payload_sha256.
+  bool id_duplicate = false;
   std::optional<std::size_t> step_index{};
   std::optional<std::string> state_key{};
   std::optional<std::string> media_texture_id{};

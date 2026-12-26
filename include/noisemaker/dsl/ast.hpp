@@ -127,6 +127,9 @@ struct CallArgument {
   std::optional<std::string> name;
   Value value;
   SourceLocation loc{};
+  // Shared origin flag for an `_id:` authored inside a `let` value so reusing
+  // that `let` without overriding `_id:` fails with S011.
+  std::shared_ptr<bool> let_id_origin{};
 };
 
 struct Call {

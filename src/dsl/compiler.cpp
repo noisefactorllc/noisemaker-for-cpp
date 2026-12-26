@@ -890,6 +890,12 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
         }
       } else {
         const auto& expression = std::get<Value>(binding.expression);
+        // A chain held by a let compiles into a fresh inline chain at every
+        // use (never reusing an earlier step's hidden `inline:N` surface),
+        // so element `_id:` origins inside it are checked on each use.
+        if (bound_expression(expression, scope).kind == Value::Kind::chain) {
+          return evaluate(expression, scope, osc_depth, next, &binding_from_string);
+        }
         binding.source = source_form(expression, scope);
         binding.value = evaluate(expression, scope, osc_depth, next, &binding_from_string);
       }
@@ -1098,6 +1104,53 @@ void capture_hex_colors(Value& value, const Scope& scope) {
 
 void capture_call_colors(Call& call, const Scope& scope) {
   for (auto& argument : call.arguments) capture_hex_colors(argument.value, scope);
+}
+
+void mark_let_ids(Value& value);
+
+void mark_let_ids(Call& call) {
+  for (auto& argument : call.arguments) {
+    if (argument.name == "_id" && !argument.let_id_origin) {
+      argument.let_id_origin = std::make_shared<bool>(false);
+    }
+    mark_let_ids(argument.value);
+  }
+}
+
+void mark_let_ids(Chain& chain) {
+  for (auto& element : chain.calls) {
+    if (auto* call = std::get_if<Call>(&element)) {
+      mark_let_ids(*call);
+    } else if (auto* block = std::get_if<Subchain>(&element)) {
+      for (auto& item : block->body) mark_let_ids(item);
+    }
+  }
+}
+
+void mark_let_ids(Value& value) {
+  switch (value.kind) {
+    case Value::Kind::chain:
+      mark_let_ids(*std::get<ChainValue>(value.data).chain);
+      break;
+    case Value::Kind::call:
+      mark_let_ids(*std::get<CallValue>(value.data).call);
+      break;
+    case Value::Kind::array:
+      for (auto& item : std::get<ArrayValue>(value.data).values) mark_let_ids(item);
+      break;
+    case Value::Kind::vector:
+      for (auto& item : std::get<VectorValue>(value.data).values) mark_let_ids(item);
+      break;
+    case Value::Kind::unary:
+      mark_let_ids(*std::get<UnaryValue>(value.data).argument);
+      break;
+    case Value::Kind::binary:
+      mark_let_ids(*std::get<BinaryValue>(value.data).left);
+      mark_let_ids(*std::get<BinaryValue>(value.data).right);
+      break;
+    default:
+      break;
+  }
 }
 
 std::string canonical_name(const effects::EffectDefinition& definition, const std::string& name) {
@@ -1599,6 +1652,14 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       if (last_id->value.kind != Value::Kind::string || !valid_element_id(last_id->value.string_value())) {
         throw DslError("_id: takes a string literal of letters, digits and '_' that starts with a letter", call.loc, "S001");
       }
+      if (last_id->let_id_origin) {
+        if (*last_id->let_id_origin) {
+          throw DslError("_id: \"" + last_id->value.string_value() +
+                             "\" is in a 'let' value used more than once, so its uses would share one id",
+                         call.loc, "S011");
+        }
+        *last_id->let_id_origin = true;
+      }
       id = last_id->value.string_value();
     }
     std::erase_if(call.arguments, [&](const auto& arg) {
@@ -1947,6 +2008,7 @@ void declare_binding(const Binding& binding, Scope& scope) {
         partial.partial_named = std::move(own_named);
       }
       partial.unbound_refs = flatten_partial_refs(partial);
+      mark_let_ids(partial.call);
       scope.bindings.insert_or_assign(binding.name, std::move(partial));
       return;
     }
@@ -1978,11 +2040,17 @@ void declare_binding(const Binding& binding, Scope& scope) {
   LazyValue lazy{binding.value, std::nullopt, std::nullopt, {}};
   if (auto* value = std::get_if<Value>(&lazy.expression)) {
     lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, true);
+    if (value->kind == Value::Kind::identifier) {
+      const auto& target = bound_expression(*value, scope);
+      if (target.kind == Value::Kind::chain) *value = target;
+    }
     capture_hex_colors(*value, scope);
+    mark_let_ids(*value);
   } else {
     auto& call = std::get<Call>(lazy.expression);
     lazy.unbound_refs = collect_unbound_refs(call, scope, {binding.name}, true);
     capture_call_colors(call, scope);
+    mark_let_ids(call);
   }
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
 }
@@ -2122,13 +2190,45 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
       if (admission.status != graph::AvailabilityStatus::compatible && admission.status != graph::AvailabilityStatus::scatter) throw DslError(availability_text(admission), scope.first_unavailable);
     }
   }
+  // Settle duplicate `_id:` entries after compilation in first-occurrence
+  // group order: inline chains compile while resolving arguments before their
+  // enclosing step, so every step after the first claimant keeps `id_duplicate`
+  // set and emits an S010 warning.
+  std::vector<std::string> element_id_order;
+  std::map<std::string, std::vector<graph::CompiledStep*>> element_id_groups;
+  std::function<void(ExecutionChain&)> collect_element_ids = [&](ExecutionChain& chain) {
+    for (auto& compiled : chain.steps) {
+      if (auto* effect = std::get_if<graph::EffectStep>(&compiled)) {
+        for (auto& inline_arg : effect->inline_chains) {
+          collect_element_ids(inline_arg.chain);
+        }
+      }
+      const std::optional<std::string>* step_id = std::visit(
+          [](const auto& item) -> const std::optional<std::string>* { return &item.id; },
+          compiled);
+      if (step_id->has_value()) {
+        auto [it, inserted] = element_id_groups.emplace(**step_id, std::vector<graph::CompiledStep*>{});
+        if (inserted) element_id_order.push_back(**step_id);
+        it->second.push_back(&compiled);
+      }
+    }
+  };
+  for (auto& chain : plan.chains) {
+    collect_element_ids(chain);
+  }
+  for (const auto& id : element_id_order) {
+    const auto& records = element_id_groups.at(id);
+    for (std::size_t index = 1; index < records.size(); ++index) {
+      std::visit([](auto& item) { item.id_duplicate = true; }, *records[index]);
+      scope.diagnostics.push_back(Diagnostic{
+          "S010", "warning",
+          "Duplicate _id: \"" + id + "\": another element, compiled before this one, keeps it"});
+    }
+  }
+
   plan.diagnostics = std::move(scope.diagnostics);
   plan.media_steps.clear();
   std::size_t next_step_index = 0;
-  std::set<std::string> claimed_ids;
-  const auto claims_id = [&](const std::optional<std::string>& id) {
-    return id.has_value() && claimed_ids.insert(*id).second;
-  };
   std::function<void(ExecutionChain&)> assign_media_steps = [&](ExecutionChain& chain) {
     for (auto& compiled : chain.steps) {
       if (auto* effect = std::get_if<graph::EffectStep>(&compiled)) {
@@ -2142,7 +2242,7 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
         if (effect->snapshot_index >= plan.effects.size()) continue;
         const auto& def = plan.effects[effect->snapshot_index].definition;
         const std::string op = def.name_space + "." + def.function;
-        if (claims_id(effect->id)) {
+        if (effect->id.has_value() && !effect->id_duplicate) {
           effect->state_key = graph::element_state_key(*effect->id, op);
         }
         if (def.external_texture.has_value() && !def.external_texture->empty()) {
@@ -2163,7 +2263,6 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
           plan.media_steps.push_back(std::move(entry));
         }
       } else {
-        std::visit([&](const auto& io) { (void)claims_id(io.id); }, compiled);
         ++next_step_index;
       }
     }
@@ -2276,24 +2375,31 @@ std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {
     const auto& chain = plan.chains[chain_index];
     const std::string chain_scope = "chain_" + std::to_string(chain_index);
     // Pre-scan non-particle cooperating groups for owner identity keying.
-    std::map<std::string, std::string> group_scopes;
+    struct GroupScope {
+      std::string scope;
+      bool has_owner = false;
+    };
+    std::map<std::string, GroupScope> group_scopes;
     if (!legacy1x) {
       for (std::size_t step_index = 0; step_index < chain.steps.size(); ++step_index) {
         const auto* step = std::get_if<EffectStep>(&chain.steps[step_index]);
         if (!step || step->snapshot_index >= plan.effects.size()) continue;
         const auto& def = plan.effects[step->snapshot_index].definition;
         const std::string op = def.name_space + "." + def.function;
+        const bool keyed = step->id.has_value() && !step->id_duplicate;
         const std::optional<std::string> el_key =
-            step->id.has_value() ? std::optional<std::string>(element_state_key(*step->id, op))
-                                 : std::nullopt;
+            keyed ? std::optional<std::string>(element_state_key(*step->id, op))
+                  : std::nullopt;
         for (const auto& entry : def.cooperating_groups) {
           if (entry.group == "particles") continue;
           const bool owner = is_owner_role(entry.role);
           auto it = group_scopes.find(entry.group);
           if (it == group_scopes.end()) {
-            group_scopes[entry.group] = (owner && el_key.has_value()) ? *el_key : chain_scope;
-          } else if (owner && el_key.has_value() && it->second == chain_scope) {
-            it->second = *el_key;
+            group_scopes.emplace(
+                entry.group, GroupScope{(owner && el_key.has_value()) ? *el_key : chain_scope, owner});
+          } else if (owner && !it->second.has_owner) {
+            if (el_key.has_value()) it->second.scope = *el_key;
+            it->second.has_owner = true;
           }
         }
       }
@@ -2301,17 +2407,22 @@ std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {
 
     std::string current_particle_scope;
     std::map<std::string, std::size_t> seen_private_globals;
+    std::set<std::string> seen_legacy_effects;
 
     for (std::size_t step_index = 0; step_index < chain.steps.size(); ++step_index) {
       const auto* step = std::get_if<EffectStep>(&chain.steps[step_index]);
       if (!step || step->snapshot_index >= plan.effects.size()) continue;
       const auto& def = plan.effects[step->snapshot_index].definition;
       const std::string op = def.name_space + "." + def.function;
-      const std::string node_id = "node_" + std::to_string(step_index);
+      const std::string node_id = "node_" + std::to_string(step->step_index.value_or(step_index));
+      const bool keyed = step->id.has_value() && !step->id_duplicate;
       const std::optional<std::string> el_key =
-          step->id.has_value() ? std::optional<std::string>(element_state_key(*step->id, op))
-                               : std::nullopt;
+          keyed ? std::optional<std::string>(element_state_key(*step->id, op))
+                : std::nullopt;
       const std::string state_id = el_key.value_or(chain_scope + "_" + node_id);
+      const std::string legacy_scope_id =
+          el_key.value_or(seen_legacy_effects.contains(def.id) ? (chain_scope + "_" + node_id) : chain_scope);
+      if (legacy1x) seen_legacy_effects.insert(def.id);
       const bool creates_particles = std::any_of(
           def.textures.begin(), def.textures.end(),
           [](const auto& t) { return t.name == "global_xyz"; });
@@ -2324,7 +2435,7 @@ std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {
       scope_entry.step_index = step_index;
       scope_entry.effect_id = def.id;
       scope_entry.op = op;
-      scope_entry.identity = step->id;
+      scope_entry.identity = keyed ? step->id : std::nullopt;
       scope_entry.element_key = el_key;
 
       const auto private_scope_for = [&](const std::string& tex_name) -> std::string {
@@ -2336,8 +2447,7 @@ std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {
 
       for (const auto& tex_name : collect_global_refs(def)) {
         if (legacy1x) {
-          const std::string scope_id = el_key.value_or(chain_scope);
-          scope_entry.own_state.emplace_back(tex_name, tex_name + "_" + scope_id);
+          scope_entry.own_state.emplace_back(tex_name, tex_name + "_" + legacy_scope_id);
           continue;
         }
         const auto* group_decl = find_group_resource(def, tex_name);
@@ -2352,7 +2462,7 @@ std::vector<StepStateScope> resolve_state_scopes(const ExecutionPlan& plan) {
             else scope_entry.shared_state.emplace_back(tex_name, virtual_id);
           } else {
             const auto it = group_scopes.find(group_decl->group);
-            const std::string scope_id = it != group_scopes.end() ? it->second : chain_scope;
+            const std::string scope_id = it != group_scopes.end() ? it->second.scope : chain_scope;
             const std::string virtual_id = tex_name + "_" + scope_id;
             if (is_owner_role(group_decl->role)) scope_entry.own_state.emplace_back(tex_name, virtual_id);
             else scope_entry.shared_state.emplace_back(tex_name, virtual_id);

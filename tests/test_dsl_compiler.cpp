@@ -1105,6 +1105,188 @@ TEST(dsl_compiler_vector_osc_and_non_numeric_array_or_color_s002_fallback) {
   }
 }
 
+TEST(dsl_compiler_emits_s010_for_duplicate_element_ids_in_first_occurrence_group_order) {
+  const auto s010_message = [](const std::string& id) {
+    return "Duplicate _id: \"" + id + "\": another element, compiled before this one, keeps it";
+  };
+  const auto require_s010 = [&](const std::string& body, const std::vector<std::string>& expected_ids) {
+    const auto plan = catalog_plan(
+        "search synth, synth3d, filter, mixer, render\n" + body + "\nrender(o0)\n");
+    REQUIRE(noisemaker::graph::validate_execution_plan(plan));
+    REQUIRE(plan.diagnostics.size() == expected_ids.size());
+    for (std::size_t i = 0; i < expected_ids.size(); ++i) {
+      REQUIRE(plan.diagnostics[i].code == "S010");
+      REQUIRE(plan.diagnostics[i].severity == "warning");
+      REQUIRE(plan.diagnostics[i].message == s010_message(expected_ids[i]));
+    }
+  };
+
+  require_s010("noise(_id: \"a\").write(o0)\nnoise(_id: \"a\").write(o1)", {"a"});
+  require_s010("noise(_id: \"a\").blur(_id: \"a\").write(o0)", {"a"});
+  require_s010("noise(_id: \"n\").write(o1, _id: \"w\")\nread(_id: \"r\", tex: o1).invert(_id: \"i\").write(o0, _id: \"w\")", {"w"});
+  require_s010("noise(_id: \"a\").write(o1)\nread(o1, _id: \"a\").write(o0)", {"a"});
+  require_s010("noise3d().write3d(vol0, geo0, _id: \"w\").write3d(vol1, geo1, _id: \"w\").render3d().write(o0)", {"w"});
+  require_s010("noise3d(_id: \"a\").write3d(vol0, geo0)\nread3d(vol0, geo0, _id: \"a\").render3d().write(o0)", {"a"});
+  require_s010("noise(_id: \"a\").blendMode(blendTex: noise(_id: \"a\")).write(o0)", {"a"});
+  require_s010("noise().blendMode(_id: \"a\", blendTex: reactionDiffusion(_id: \"a\")).write(o0)", {"a"});
+  require_s010("noise(_id: \"a\").subchain(id: \"s\") { .invert(_id: \"a\") }.write(o0)", {"a"});
+  require_s010("noise(_id: \"a\").write(o0)\nnoise(_id: \"a\").write(o1)\nnoise(_id: \"a\").write(o2)", {"a", "a"});
+  require_s010("let n = noise()\nn(_id: \"a\").write(o0)\nn(_id: \"a\").write(o1)", {"a"});
+  require_s010("let n = noise(_id: \"a\")\nn().write(o0)\nlet n = noise(_id: \"a\")\nn().write(o1)", {"a"});
+  require_s010("let n = noise(_id: \"a\")\nn(_id: \"a\").write(o0)\nn().write(o1)", {"a"});
+  require_s010("let a = noise(_id: \"x\")\nlet b = a(_id: \"x\")\na().write(o0)\nb().write(o1)", {"x"});
+  require_s010("noise(_id: \"b\").write(o0)\nnoise(_id: \"a\").write(o1)\nnoise(_id: \"a\").write(o2)\nnoise(_id: \"b\").write(o3)\nnoise(_id: \"a\").write(o4)", {"b", "a", "a"});
+
+  // Compile-time S002 warnings precede settled S010 warnings.
+  {
+    const auto plan = catalog_plan(
+        "search synth\n"
+        "noise(_id: \"a\", scaleX: 1e9).write(o0)\n"
+        "noise(_id: \"a\").write(o1)\n"
+        "render(o0)\n");
+    REQUIRE(plan.diagnostics.size() == 2U);
+    REQUIRE(plan.diagnostics[0].code == "S002");
+    REQUIRE(plan.diagnostics[1].code == "S010");
+    REQUIRE(plan.diagnostics[1].severity == "warning");
+    REQUIRE(plan.diagnostics[1].message == s010_message("a"));
+  }
+
+  // Legacy 1.x shaders pragma still emits S010 on duplicate _id.
+  {
+    const auto plan = catalog_plan(
+        "search synth\n"
+        "shaders 1\n"
+        "reactionDiffusion(_id: \"rd\").write(o0)\n"
+        "reactionDiffusion(_id: \"rd\").write(o1)\n"
+        "render(o0)\n");
+    REQUIRE(plan.diagnostics.size() == 1U);
+    REQUIRE(plan.diagnostics[0].code == "S010");
+    REQUIRE(plan.diagnostics[0].message == s010_message("rd"));
+    REQUIRE(!effect_step(plan.chains[0], 0).id_duplicate);
+    REQUIRE(effect_step(plan.chains[1], 0).id_duplicate);
+  }
+
+  // id_duplicate marks every step after the first claimant across effect,
+  // inline-chain, and built-in I/O steps.
+  {
+    using namespace noisemaker::graph;
+    const auto io_plan = catalog_plan(
+        "search synth, synth3d, filter, mixer, render\n"
+        "noise(_id: \"a\").write(o1, _id: \"w\")\n"
+        "read(o1, _id: \"a\").blendMode(_id: \"b\", blendTex: reactionDiffusion(_id: \"b\")).write(o0, _id: \"w\")\n"
+        "noise3d().write3d(vol0, geo0, _id: \"v\").write3d(vol1, geo1, _id: \"v\").render3d().write(o2)\n"
+        "read3d(vol0, geo0, _id: \"v\").render3d().write(o3)\n"
+        "render(o0)\n");
+    REQUIRE(!effect_step(io_plan.chains[0], 0).id_duplicate);
+    REQUIRE(!std::get<WriteStep>(io_plan.chains[0].steps[1]).id_duplicate);
+    REQUIRE(std::get<ReadStep>(io_plan.chains[1].steps[0]).id_duplicate);
+    const auto& outer_blend = effect_step(io_plan.chains[1], 1);
+    REQUIRE(!effect_step(outer_blend.inline_chains.at(0).chain, 0).id_duplicate);
+    REQUIRE(outer_blend.id_duplicate);
+    REQUIRE(std::get<WriteStep>(io_plan.chains[1].steps[2]).id_duplicate);
+    REQUIRE(!std::get<Write3DStep>(io_plan.chains[2].steps[1]).id_duplicate);
+    REQUIRE(std::get<Write3DStep>(io_plan.chains[2].steps[2]).id_duplicate);
+    REQUIRE(std::get<Read3DStep>(io_plan.chains[3].steps[0]).id_duplicate);
+    REQUIRE(io_plan.diagnostics.size() == 5U);
+    REQUIRE(io_plan.diagnostics[0].message == s010_message("a"));
+    REQUIRE(io_plan.diagnostics[1].message == s010_message("w"));
+    REQUIRE(io_plan.diagnostics[2].message == s010_message("b"));
+    REQUIRE(io_plan.diagnostics[3].message == s010_message("v"));
+    REQUIRE(io_plan.diagnostics[4].message == s010_message("v"));
+  }
+}
+
+TEST(dsl_compiler_rejects_let_reused_element_ids_with_s011) {
+  struct S011Case {
+    const char* source;
+    const char* id;
+    std::size_t line;
+    std::size_t column;
+  };
+  const std::vector<S011Case> cases = {
+      {"search synth\nlet n = noise(_id: \"a\")\nn().write(o0)\nn().write(o1)\nrender(o0)",
+       "a", 4U, 1U},
+      {"search synth\nlet n = noise(_id: \"a\")\nn(_id: \"b\").write(o0)\nn().write(o1)\nn().write(o2)\nrender(o0)",
+       "a", 5U, 1U},
+      {"search synth\nlet a = noise(_id: \"x\")\nlet b = a()\nb().write(o0)\na().write(o1)\nrender(o0)",
+       "x", 5U, 1U},
+      {"search synth\nlet a = noise(_id: \"x\")\na().write(o0)\nlet b = a()\nb().write(o1)\nrender(o0)",
+       "x", 5U, 1U},
+      {"search synth\nlet a = noise(_id: \"x\")\nlet b = a\nb().write(o0)\na().write(o1)\nrender(o0)",
+       "x", 5U, 1U},
+      {"search synth\nlet a = noise(_id: \"x\")\nlet b = a(_id: \"x\")\nb().write(o0)\nb().write(o1)\nrender(o0)",
+       "x", 5U, 1U},
+      {"search synth, mixer\nlet n = blendMode(blendTex: noise(_id: \"x\"))\nsolid().n(_id: \"p\").write(o0)\nsolid().n(_id: \"q\").write(o1)\nrender(o0)",
+       "x", 2U, 29U},
+      {"search synth, mixer\nlet a = blendMode(blendTex: noise(_id: \"x\"))\nlet b = a(mix: 0.5)\nsolid().a().write(o0)\nsolid().b().write(o1)\nrender(o0)",
+       "x", 2U, 29U},
+      {"search synth, mixer\nlet c = (noise(_id: \"x\"))\nsolid().blendMode(blendTex: c).write(o0)\nsolid().blendMode(blendTex: c).write(o1)\nrender(o0)",
+       "x", 2U, 10U},
+      {"search synth, filter, mixer\nlet c = (noise(_id: \"x\").blur(_id: \"y\"))\nsolid().blendMode(blendTex: c).write(o0)\nsolid().blendMode(blendTex: c).write(o1)\nrender(o0)",
+       "x", 2U, 10U},
+      {"search synth, mixer\nlet c = (noise(_id: \"x\"))\nlet c2 = c\nsolid().blendMode(blendTex: c2).write(o0)\nsolid().blendMode(blendTex: c).write(o1)\nrender(o0)",
+       "x", 2U, 10U},
+      {"search synth, mixer\nlet c = (noise(_id: \"x\"))\nlet c2 = c\nsolid().blendMode(blendTex: c2).write(o0)\nlet c = 5\nsolid().blendMode(blendTex: c2).write(o1)\nrender(o0)",
+       "x", 2U, 10U},
+      {"search synth\nlet n = noise(_id: \"first\", _id: \"second\")\nn().write(o0)\nn().write(o1)\nrender(o0)",
+       "second", 4U, 1U},
+      {"search synth, mixer\nlet a = noise(_id: \"x\")\nlet b = blendMode(blendTex: a())\nsolid().b().write(o0)\nsolid().b().write(o1)\nrender(o0)",
+       "x", 3U, 29U},
+      {"search synth, mixer\nlet n = noise(_id: \"a\")\nsolid().blendMode(blendTex: n()).write(o0)\nsolid().blendMode(blendTex: n()).write(o1)\nrender(o0)",
+       "a", 4U, 29U},
+      {"search synth\nlet n = noise(_id: \"a\", seed: 1)\nn(2).write(o0)\nn(3).write(o1)\nrender(o0)",
+       "a", 4U, 1U},
+      {"search synth\nnoise().write(o1)\nlet r = read(o1, _id: \"r\")\nr().write(o2)\nr().write(o0)\nrender(o0)",
+       "r", 5U, 1U},
+      {"search synth\nlet f = from(synth, noise(_id: \"x\"))\nf().write(o0)\nf().write(o1)\nrender(o0)",
+       "x", 4U, 1U},
+      {"search synth, filter\nlet f = invert(_id: \"a\")\nnoise().f().write(o0)\nnoise().subchain(id: \"s\") { .f() }.write(o1)\nrender(o0)",
+       "a", 4U, 30U},
+  };
+  for (const auto& item : cases) {
+    bool threw = false;
+    try {
+      static_cast<void>(catalog_plan(item.source));
+    } catch (const noisemaker::dsl::DslError& error) {
+      threw = true;
+      REQUIRE(error.code == "S011");
+      REQUIRE(error.detail() ==
+              std::string("_id: \"") + item.id +
+                  "\" is in a 'let' value used more than once, so its uses would share one id");
+      REQUIRE(error.line == item.line);
+      REQUIRE(error.column == item.column);
+    }
+    REQUIRE(threw);
+  }
+
+  // Positive controls: unused let _id, single-use let _id, overridden second
+  // call, and reused un-id'd chain value compile cleanly with no diagnostics.
+  {
+    const auto unused = catalog_plan("search synth\nlet n = noise(_id: \"a\")\nsolid().write(o0)\nrender(o0)\n");
+    REQUIRE(unused.diagnostics.empty());
+
+    const auto overridden = catalog_plan(
+        "search synth\nlet n = noise(_id: \"a\")\nn().write(o0)\nn(_id: \"b\").write(o1)\nrender(o0)\n");
+    REQUIRE(overridden.diagnostics.empty());
+
+    const auto last_id_only = catalog_plan(
+        "search synth\nnoise(_id: \"a\", _id: \"b\").write(o0)\nnoise(_id: \"a\").write(o1)\nrender(o0)\n");
+    REQUIRE(last_id_only.diagnostics.empty());
+    REQUIRE(!effect_step(last_id_only.chains[0], 0).id_duplicate);
+    REQUIRE(!effect_step(last_id_only.chains[1], 0).id_duplicate);
+
+    const auto reused_chain = catalog_plan(
+        "search synth, mixer\nlet c = (noise())\n"
+        "solid().blendMode(blendTex: c).write(o0)\n"
+        "solid().blendMode(blendTex: c).write(o1)\nrender(o0)\n");
+    REQUIRE(reused_chain.diagnostics.empty());
+    REQUIRE(effect_step(reused_chain.chains[0], 1).inline_chains.size() == 1U);
+    REQUIRE(effect_step(reused_chain.chains[1], 1).inline_chains.size() == 1U);
+    REQUIRE(effect_step(reused_chain.chains[0], 1).inline_chains[0].surface == "inline:0");
+    REQUIRE(effect_step(reused_chain.chains[1], 1).inline_chains[0].surface == "inline:1");
+  }
+}
+
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN
 namespace {
 std::string oracle_escape(const std::string& value) {
