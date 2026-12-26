@@ -9456,7 +9456,8 @@ and item["program_key"] != "filter/wobble:wobble"
         self.assertIn("namespace typed_kernel {", emitted)
         self.assertNotIn("void main(", emitted)
 
-        slice_spec = corpus_census.without_expansion(generate_typed_slice.load_slice(REPOSITORY))
+        slice_spec = corpus_census.without_expansion(
+            generate_typed_slice.load_slice(REPOSITORY), keep_current_capabilities=True)
         slice_spec["programs"] = [item for item in slice_spec["programs"]
             if item["program_key"] not in {"filter/dither:dither", "synth/julia:julia",
                                       "filter/rotate:rot",
@@ -11301,7 +11302,8 @@ synth/subdivide:subdivide""".splitlines())
         expected_public = tuple(sorted((
             *expected_typed, "filter/invert:inv", "synth/solid:solid")))
 
-        spec = corpus_census.without_expansion(generate_typed_slice.load_slice(REPOSITORY))
+        spec = corpus_census.without_expansion(
+            generate_typed_slice.load_slice(REPOSITORY), keep_current_capabilities=True)
         spec = copy.deepcopy(spec)
         spec["programs"] = [
             item for item in spec["programs"]
@@ -11656,7 +11658,8 @@ synth/subdivide:subdivide""".splitlines())
 
         current = json.loads(
             (REPOSITORY / "tools/glslcpp/typed_slice.json").read_text())
-        task24 = corpus_census.without_expansion(current)
+        task24 = corpus_census.without_expansion(
+            current, keep_current_capabilities=True)
         # Exercise the current loader's missing lane-carrier boundary, after
         # satisfying its unrelated current compatibility contracts.
         task24["compatibility_transforms"] = copy.deepcopy(
@@ -17874,7 +17877,8 @@ class Task30ExtrudeBvec2RelationalReductionTests(unittest.TestCase):
         self.assertEqual(_CURRENT_DERIVATIVE_KEYS,
                          DERIVATIVE_ADMISSION_KEYS)
 
-        spec = corpus_census.without_expansion(generate_typed_slice.load_slice(REPOSITORY))
+        spec = corpus_census.without_expansion(
+            generate_typed_slice.load_slice(REPOSITORY), keep_current_capabilities=True)
         task29_spec = copy.deepcopy(spec)
         task29_spec["programs"] = [item for item in task29_spec["programs"]
                                    if item["program_key"] not in ({"filter/dither:dither", "synth/julia:julia",
@@ -18887,7 +18891,8 @@ class Task31CurlVectorMathTests(unittest.TestCase):
         self.assertEqual(_CURRENT_DERIVATIVE_KEYS,
                          DERIVATIVE_ADMISSION_KEYS)
 
-        spec = corpus_census.without_expansion(generate_typed_slice.load_slice(REPOSITORY))
+        spec = corpus_census.without_expansion(
+            generate_typed_slice.load_slice(REPOSITORY), keep_current_capabilities=True)
         task30_spec = copy.deepcopy(spec)
         task30_spec["programs"] = [item for item in task30_spec["programs"]
                                    if item["program_key"] not in ({"filter/dither:dither", "synth/julia:julia",
@@ -19463,7 +19468,8 @@ class Task32GradeClusterTests(unittest.TestCase):
         typed = tuple(item["program_key"] for item in spec["programs"])
         self.assertEqual(corpus_census.typed_count(), len(typed))
 
-        task31_spec = corpus_census.without_expansion(copy.deepcopy(spec))
+        task31_spec = corpus_census.without_expansion(
+            copy.deepcopy(spec), keep_current_capabilities=True)
         task31_spec["programs"] = [
             item for item in task31_spec["programs"]
                                    if item["program_key"] not in ({"filter/dither:dither", "synth/julia:julia",
@@ -19546,7 +19552,8 @@ class Task32GradeClusterTests(unittest.TestCase):
         for path, expected in expected_task31.items():
             self.assertEqual(expected, hashlib.sha256(task31[path]).hexdigest(), path)
 
-        current_spec = corpus_census.without_expansion(copy.deepcopy(spec))
+        current_spec = corpus_census.without_expansion(
+            copy.deepcopy(spec), keep_current_capabilities=True)
         with historical_cross_lane(current_spec), \
                 mock.patch.object(generate_typed_slice, "load_slice",
                                   return_value=current_spec):

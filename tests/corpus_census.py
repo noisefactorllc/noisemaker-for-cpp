@@ -224,12 +224,19 @@ def expansion_keys() -> frozenset[str]:
     return frozenset(entry["program_key"] for entry in manifest_programs() if entry["effect_id"] in projected)
 
 
-def without_expansion(spec: dict) -> dict:
+def pre_expansion_capabilities(capabilities: list[str] | tuple[str, ...]) -> list[str]:
+    """Preserve the original declaration order without the later math builtins."""
+    return [name for name in capabilities if name not in {"asin", "asinh", "cosh", "sinh"}]
+
+
+def without_expansion(spec: dict, *, keep_current_capabilities: bool = False) -> dict:
     """Reconstruct the historical pre-expansion slice from the live carriers.
 
     Restore only the explicitly retired rows from the old authority;
     later authority additions and expansion rows do not belong to this slice.
     The original 211-row key digest remains mandatory.
+    Keep the live vocabulary only for current checks and manifests
+    whose recorded digests already include the later math builtins.
     """
     import copy
     import hashlib
@@ -237,6 +244,8 @@ def without_expansion(spec: dict) -> dict:
     if spec.get("revision") not in {HISTORICAL_REVISION, CORPUS.name}:
         raise AssertionError("historical slice projection requires a known authority revision")
     result = copy.deepcopy(spec)
+    if not keep_current_capabilities:
+        result["capabilities"] = pre_expansion_capabilities(result["capabilities"])
     historical = historical_document("manifest.json")
     known = (set(typed_keys()) if spec["revision"] != HISTORICAL_REVISION else
              {item["program_key"] for item in historical["programs"]

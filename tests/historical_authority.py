@@ -392,6 +392,11 @@ def historical_authority(spec: dict):
         # Restore the values this corpus sync re-froze before every older
         # projection below, which may override them.
         _enter_legacy_newton(stack)
+        approved = generate_typed_slice.APPROVED_CAPABILITIES
+        if tuple(spec["capabilities"]) != approved:
+            stack.enter_context(mock.patch.object(
+                generate_typed_slice, "APPROVED_CAPABILITIES",
+                tuple(corpus_census.pre_expansion_capabilities(approved))))
         # The old Noise transform predates the runtime COLOR_MODE uniform.
         stack.enter_context(mock.patch.object(
             generate_typed_slice, "NOISE_DYNAMIC_DEFINES",

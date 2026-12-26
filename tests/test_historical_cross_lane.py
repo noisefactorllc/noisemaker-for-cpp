@@ -195,6 +195,23 @@ class HistoricalCrossLaneTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'unknown authority keys'):
             corpus_census.without_expansion(foreign)
 
+    def test_historical_slice_and_generator_use_the_pre_expansion_capabilities(self) -> None:
+        live = generate_typed_slice.load_slice(ROOT)
+        approved = generate_typed_slice.APPROVED_CAPABILITIES
+        later = {"asin", "sinh", "cosh", "asinh"}
+        expected = tuple(name for name in approved if name not in later)
+        historical = corpus_census.without_expansion(live)
+        self.assertEqual(tuple(historical["capabilities"]), expected)
+        self.assertEqual(tuple(live["capabilities"]), approved)
+        with historical_authority(historical):
+            self.assertEqual(generate_typed_slice.APPROVED_CAPABILITIES, expected)
+        self.assertEqual(generate_typed_slice.APPROVED_CAPABILITIES, approved)
+
+        updated = corpus_census.without_expansion(live, keep_current_capabilities=True)
+        self.assertEqual(tuple(updated["capabilities"]), approved)
+        with historical_authority(updated):
+            self.assertEqual(generate_typed_slice.APPROVED_CAPABILITIES, approved)
+
     def test_historical_authority_restores_live_context_after_exception(self) -> None:
         revision = check_corpus.REVISION
         root = check_corpus._corpus_root(ROOT)
