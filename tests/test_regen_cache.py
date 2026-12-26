@@ -129,49 +129,51 @@ class KeyTests(unittest.TestCase):
     def tearDown(self) -> None:
         regen_cache._SOURCE_FINGERPRINT = None
 
+    def _isolated_sources(self) -> pathlib.Path:
+        # The push gate runs these tests in separate processes sharing a
+        # checkout. Each probe must hash and edit only its own source tree.
+        root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for relative in ("emit_typed_cpp.py", "frontend/varying_uv_profile.py"):
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((REPOSITORY / "tools/glslcpp" / relative).read_bytes())
+        self.enterContext(mock.patch.object(regen_cache, "_TOOLS", root))
+        return root
+
     def test_an_emitter_edit_changes_the_source_fingerprint(self) -> None:
         """THE load-bearing guard. Without it a cache would serve pre-fix
         bytes after an emitter fix -- and the 2026-08-19 alias fix moved 42
         frozen pins, every one of which would have stayed green."""
+        victim = self._isolated_sources() / "emit_typed_cpp.py"
         before = regen_cache.source_fingerprint()
-        victim = REPOSITORY / "tools/glslcpp/emit_typed_cpp.py"
         original = victim.read_bytes()
-        try:
-            victim.write_bytes(original + b"\n# probe\n")
-            regen_cache._SOURCE_FINGERPRINT = None
-            self.assertNotEqual(before, regen_cache.source_fingerprint())
-        finally:
-            victim.write_bytes(original)
-            regen_cache._SOURCE_FINGERPRINT = None
+        victim.write_bytes(original + b"\n# probe\n")
+        regen_cache._SOURCE_FINGERPRINT = None
+        self.assertNotEqual(before, regen_cache.source_fingerprint())
+        victim.write_bytes(original)
+        regen_cache._SOURCE_FINGERPRINT = None
         self.assertEqual(before, regen_cache.source_fingerprint())
 
     def test_a_frontend_profile_edit_also_changes_it(self) -> None:
         """Not just the two authorities: any frontend record is an input."""
+        victim = self._isolated_sources() / "frontend/varying_uv_profile.py"
         before = regen_cache.source_fingerprint()
-        victim = REPOSITORY / "tools/glslcpp/frontend/varying_uv_profile.py"
-        original = victim.read_bytes()
-        try:
-            victim.write_bytes(original + b"\n# probe\n")
-            regen_cache._SOURCE_FINGERPRINT = None
-            self.assertNotEqual(before, regen_cache.source_fingerprint())
-        finally:
-            victim.write_bytes(original)
-            regen_cache._SOURCE_FINGERPRINT = None
+        victim.write_bytes(victim.read_bytes() + b"\n# probe\n")
+        regen_cache._SOURCE_FINGERPRINT = None
+        self.assertNotEqual(before, regen_cache.source_fingerprint())
 
     def test_bytecode_directories_are_excluded_from_the_fingerprint(self) -> None:
         """Otherwise the key churns whenever the interpreter writes bytecode,
         and the cache never hits. Proved by planting one and requiring the
         fingerprint to hold still."""
+        root = self._isolated_sources()
         before = regen_cache.source_fingerprint()
-        planted = REPOSITORY / "tools/glslcpp/__pycache__/regen_probe.cpython-99.py"
-        planted.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            planted.write_text("# planted bytecode-adjacent source\n")
-            regen_cache._SOURCE_FINGERPRINT = None
-            self.assertEqual(before, regen_cache.source_fingerprint())
-        finally:
-            planted.unlink(missing_ok=True)
-            regen_cache._SOURCE_FINGERPRINT = None
+        (root / "__pycache__").mkdir()
+        (root / "__pycache__" / "regen_probe.cpython-99.py").write_text(
+            "# planted bytecode-adjacent source\n")
+        (root / "emit_typed_cpp.pyc").write_bytes(b"bytecode")
+        regen_cache._SOURCE_FINGERPRINT = None
+        self.assertEqual(before, regen_cache.source_fingerprint())
 
     def test_removing_one_row_changes_the_spec_fingerprint(self) -> None:
         spec = generate_typed_slice.load_slice(REPOSITORY)
