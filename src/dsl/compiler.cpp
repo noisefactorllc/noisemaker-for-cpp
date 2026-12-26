@@ -2125,6 +2125,10 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   plan.diagnostics = std::move(scope.diagnostics);
   plan.media_steps.clear();
   std::size_t next_step_index = 0;
+  std::set<std::string> claimed_ids;
+  const auto claims_id = [&](const std::optional<std::string>& id) {
+    return id.has_value() && claimed_ids.insert(*id).second;
+  };
   std::function<void(ExecutionChain&)> assign_media_steps = [&](ExecutionChain& chain) {
     for (auto& compiled : chain.steps) {
       if (auto* effect = std::get_if<graph::EffectStep>(&compiled)) {
@@ -2138,7 +2142,7 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
         if (effect->snapshot_index >= plan.effects.size()) continue;
         const auto& def = plan.effects[effect->snapshot_index].definition;
         const std::string op = def.name_space + "." + def.function;
-        if (effect->id.has_value()) {
+        if (claims_id(effect->id)) {
           effect->state_key = graph::element_state_key(*effect->id, op);
         }
         if (def.external_texture.has_value() && !def.external_texture->empty()) {
@@ -2159,6 +2163,7 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
           plan.media_steps.push_back(std::move(entry));
         }
       } else {
+        std::visit([&](const auto& io) { (void)claims_id(io.id); }, compiled);
         ++next_step_index;
       }
     }

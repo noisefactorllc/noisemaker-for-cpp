@@ -223,6 +223,7 @@ struct EffectStep {
   std::vector<InlineChain> inline_chains;
   dsl::SourceLocation loc{};
   std::optional<std::string> id{};
+  // Derived media-binding metadata; intentionally omitted from plan_payload_sha256.
   std::optional<std::size_t> step_index{};
   std::optional<std::string> state_key{};
   std::optional<std::string> media_texture_id{};
@@ -271,6 +272,7 @@ struct ExecutionPlan {
   std::span<const generated::FactoryRouteMrt> legacy_routes_mrt{};
   std::vector<PlanEffectSnapshot> effects;
   std::vector<ExecutionChain> chains;
+  // Derived media-binding table; intentionally omitted from plan_payload_sha256.
   std::vector<MediaStep> media_steps;
   SurfaceReference render_surface;
   bool require_executable = false;

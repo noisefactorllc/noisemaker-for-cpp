@@ -376,3 +376,69 @@ TEST(missing_external_texture_raises_existing_graph_error) {
     REQUIRE(error.effect_id() == "synth/media");
   }
 }
+
+TEST(duplicate_element_id_keys_only_first_element_and_later_uses_step_binding) {
+  const Renderer renderer;
+  const char* source =
+      "search synth, mixer\n"
+      "media(_id: \"photo\", imageSize: vec2(1, 1)).write(o1)\n"
+      "media(_id: \"photo\", imageSize: vec2(1, 1)).write(o0)\n"
+      "render(o0)\n";
+
+  const auto plan = renderer.compile(source);
+  REQUIRE(plan.media_steps.size() == 2U);
+  REQUIRE(plan.media_steps[0].step_index == 0U);
+  REQUIRE(plan.media_steps[0].texture_id == "id_photo@synth.media_imageTex");
+  REQUIRE(plan.media_steps[0].state_key == "id_photo@synth.media");
+  REQUIRE(plan.media_steps[0].id == "photo");
+
+  REQUIRE(plan.media_steps[1].step_index == 2U);
+  REQUIRE(plan.media_steps[1].texture_id == "imageTex_step_2");
+  REQUIRE(!plan.media_steps[1].state_key.has_value());
+  REQUIRE(!plan.media_steps[1].id.has_value());
+
+  const auto& first_step = effect_step_at(plan, 0U, 0U);
+  const auto& second_step = effect_step_at(plan, 1U, 0U);
+  REQUIRE(first_step.state_key == "id_photo@synth.media");
+  REQUIRE(first_step.media_texture_id == "id_photo@synth.media_imageTex");
+  REQUIRE(!second_step.state_key.has_value());
+  REQUIRE(second_step.media_texture_id == "imageTex_step_2");
+
+  RenderOptions opts;
+  opts.width = 1U;
+  opts.height = 1U;
+  opts.external_textures.push_back(
+      {"id_photo@synth.media_imageTex", solid_rgba8(1U, 1U, {255, 0, 0, 255})});
+  opts.external_textures.push_back(
+      {"imageTex_step_2", solid_rgba8(1U, 1U, {0, 0, 255, 255})});
+
+  const std::vector<std::uint8_t> expected_blue = {0, 0, 255, 255};
+  REQUIRE(renderer.render(source, opts).to_rgba8() == expected_blue);
+
+  // Built-in I/O steps (read/write) claim _id before later effects, and
+  // cross-op duplicates keep only the first element's key.
+  const char* io_claim_source =
+      "search synth, filter\n"
+      "solid(color: #000000).write(o1, _id: \"q\")\n"
+      "media(_id: \"q\", imageSize: vec2(1, 1)).text(_id: \"q\", matteColor: #000000, matteOpacity: 0).write(o0)\n"
+      "render(o0)\n";
+  const auto io_plan = renderer.compile(io_claim_source);
+  REQUIRE(io_plan.media_steps.size() == 2U);
+  REQUIRE(io_plan.media_steps[0].step_index == 2U);
+  REQUIRE(io_plan.media_steps[0].texture_id == "imageTex_step_2");
+  REQUIRE(!io_plan.media_steps[0].state_key.has_value());
+  REQUIRE(io_plan.media_steps[1].step_index == 3U);
+  REQUIRE(io_plan.media_steps[1].texture_id == "textTex_step_3");
+  REQUIRE(!io_plan.media_steps[1].state_key.has_value());
+
+  const char* cross_op_source =
+      "search synth, filter\n"
+      "media(_id: \"q\", imageSize: vec2(1, 1)).text(_id: \"q\", matteColor: #000000, matteOpacity: 0).write(o0)\n"
+      "render(o0)\n";
+  const auto cross_plan = renderer.compile(cross_op_source);
+  REQUIRE(cross_plan.media_steps.size() == 2U);
+  REQUIRE(cross_plan.media_steps[0].texture_id == "id_q@synth.media_imageTex");
+  REQUIRE(cross_plan.media_steps[0].state_key == "id_q@synth.media");
+  REQUIRE(cross_plan.media_steps[1].texture_id == "textTex_step_1");
+  REQUIRE(!cross_plan.media_steps[1].state_key.has_value());
+}
