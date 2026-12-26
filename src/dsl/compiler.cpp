@@ -14,6 +14,7 @@
 #include <limits>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -370,18 +371,26 @@ struct Partial {
   std::map<std::string, std::vector<UnboundRef>> partial_named;
   std::vector<UnboundRef> unbound_refs;
 };
+struct BindingEnv;
 struct Alias { std::string name; };
 struct LazyValue {
   std::variant<Value, Call> expression;
   std::optional<PlanValue> value;
   std::optional<SourceForm> source;
   std::vector<UnboundRef> unbound_refs;
+  // Bindings in force when a chain-valued let was declared, so later
+  // redeclarations do not change what the chain resolves to while still
+  // compiling a fresh inline chain (and checking let_id_origin) at each use.
+  std::shared_ptr<BindingEnv> captured_bindings;
   // Whether the resolved value came from a string literal, directly or through
   // another value binding; the authority's evaluateValue meta carries this so
   // osc() can refuse a quoted string type.
   bool from_string = false;
 };
 using InternalBinding = std::variant<LazyValue, Partial, Alias>;
+struct BindingEnv {
+  std::map<std::string, InternalBinding> bindings;
+};
 
 // Mirrors the authority's callArgsBySlot: positional arguments keep their
 // order; named arguments keep their first-occurrence order with the last
@@ -892,8 +901,25 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
         const auto& expression = std::get<Value>(binding.expression);
         // A chain held by a let compiles into a fresh inline chain at every
         // use (never reusing an earlier step's hidden `inline:N` surface),
-        // so element `_id:` origins inside it are checked on each use.
+        // so element `_id:` origins inside it are checked on each use, while
+        // keeping the bindings in force where the let was declared.
         if (bound_expression(expression, scope).kind == Value::Kind::chain) {
+          if (binding.captured_bindings) {
+            const Value bound_expr = expression;
+            const auto captured = binding.captured_bindings;
+            struct BindingsGuard {
+              std::map<std::string, InternalBinding>& target;
+              std::map<std::string, InternalBinding> saved;
+              ~BindingsGuard() { target = std::move(saved); }
+            };
+            auto merged = scope.bindings;
+            for (const auto& [captured_name, entry] : captured->bindings) {
+              merged.insert_or_assign(captured_name, entry);
+            }
+            BindingsGuard guard{scope.bindings, std::move(scope.bindings)};
+            scope.bindings = std::move(merged);
+            return evaluate(bound_expr, scope, osc_depth, next, &binding_from_string);
+          }
           return evaluate(expression, scope, osc_depth, next, &binding_from_string);
         }
         binding.source = source_form(expression, scope);
@@ -1052,6 +1078,25 @@ std::vector<UnboundRef> flatten_partial_refs(const Partial& partial) {
 }
 
 // Inspect aliases without evaluating an argument that might compile an inline chain.
+const LazyValue* bound_chain_binding(const Value& value, const Scope& scope) {
+  const Value* current = &value;
+  const LazyValue* matched = nullptr;
+  std::set<std::string_view> seen;
+  while (current->kind == Value::Kind::identifier) {
+    const auto& name = current->identifier_value().name;
+    if (!seen.insert(name).second) break;
+    const auto found = scope.bindings.find(name);
+    if (found == scope.bindings.end()) break;
+    const auto* binding = std::get_if<LazyValue>(&found->second);
+    if (!binding) break;
+    const auto* expr = std::get_if<Value>(&binding->expression);
+    if (!expr) break;
+    matched = binding;
+    current = expr;
+  }
+  return current->kind == Value::Kind::chain ? matched : nullptr;
+}
+
 const Value& bound_expression(const Value& value, const Scope& scope) {
   const Value* current = &value;
   std::set<std::string_view> seen;
@@ -2037,12 +2082,16 @@ void declare_binding(const Binding& binding, Scope& scope) {
       }
     }
   }
-  LazyValue lazy{binding.value, std::nullopt, std::nullopt, {}};
+  LazyValue lazy{binding.value, std::nullopt, std::nullopt, {}, {}, false};
   if (auto* value = std::get_if<Value>(&lazy.expression)) {
     lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, true);
     if (value->kind == Value::Kind::identifier) {
-      const auto& target = bound_expression(*value, scope);
-      if (target.kind == Value::Kind::chain) *value = target;
+      if (const auto* target = bound_chain_binding(*value, scope)) {
+        *value = std::get<Value>(target->expression);
+        lazy.captured_bindings = target->captured_bindings;
+      }
+    } else if (value->kind == Value::Kind::chain) {
+      lazy.captured_bindings = std::make_shared<BindingEnv>(BindingEnv{scope.bindings});
     }
     capture_hex_colors(*value, scope);
     mark_let_ids(*value);

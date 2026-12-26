@@ -1287,6 +1287,96 @@ TEST(dsl_compiler_rejects_let_reused_element_ids_with_s011) {
   }
 }
 
+TEST(dsl_compiler_chain_let_keeps_declaration_time_bindings_across_redeclarations) {
+  auto inline_effect = [](const noisemaker::graph::ExecutionPlan& plan, std::size_t chain_index)
+      -> const noisemaker::graph::EffectStep& {
+    const auto& blend = effect_step(plan.chains[chain_index], 1);
+    REQUIRE(blend.inline_chains.size() == 1U);
+    return effect_step(blend.inline_chains[0].chain, 0);
+  };
+  auto number_param = [](const noisemaker::graph::EffectStep& step, std::string_view name) {
+    for (const auto& param : step.params) {
+      if (param.name == name) {
+        REQUIRE(param.value.kind == noisemaker::graph::PlanValue::Kind::number);
+        return param.value.number;
+      }
+    }
+    REQUIRE(false);
+    return 0.0;
+  };
+
+  // Redeclared scalar between two uses of a chain let keeps declaration-time value.
+  {
+    const auto plan = catalog_plan(
+        "search synth, mixer\n"
+        "let v = 3\n"
+        "let q = (noise(seed: v))\n"
+        "solid().blendMode(blendTex: q).write(o0)\n"
+        "let v = 9\n"
+        "solid().blendMode(blendTex: q).write(o1)\n"
+        "render(o1)\n");
+    REQUIRE(plan.diagnostics.empty());
+    REQUIRE(inline_effect(plan, 0).effect.id == "synth/noise");
+    REQUIRE(inline_effect(plan, 1).effect.id == "synth/noise");
+    REQUIRE(number_param(inline_effect(plan, 0), "seed") == 3.0);
+    REQUIRE(number_param(inline_effect(plan, 1), "seed") == 3.0);
+  }
+
+  // Redeclared effect partial between two uses of a chain let keeps declaration-time partial.
+  {
+    const auto plan = catalog_plan(
+        "search synth, mixer\n"
+        "let p = noise()\n"
+        "let q = (p())\n"
+        "solid().blendMode(blendTex: q).write(o0)\n"
+        "let p = gradient()\n"
+        "solid().blendMode(blendTex: q).write(o1)\n"
+        "render(o1)\n");
+    REQUIRE(plan.diagnostics.empty());
+    REQUIRE(inline_effect(plan, 0).effect.id == "synth/noise");
+    REQUIRE(inline_effect(plan, 1).effect.id == "synth/noise");
+  }
+
+  // Redeclared partial carrying an _id used once does not trigger false S011 on an earlier chain let.
+  {
+    const auto plan = catalog_plan(
+        "search synth, mixer\n"
+        "let p = noise()\n"
+        "let q = (p())\n"
+        "solid().blendMode(blendTex: q).write(o0)\n"
+        "let p = gradient(_id: \"b\")\n"
+        "p().write(o2)\n"
+        "solid().blendMode(blendTex: q).write(o1)\n"
+        "render(o1)\n");
+    REQUIRE(plan.diagnostics.empty());
+    REQUIRE(inline_effect(plan, 0).effect.id == "synth/noise");
+    REQUIRE(effect_step(plan.chains[1], 0).effect.id == "synth/gradient");
+    REQUIRE(effect_step(plan.chains[1], 0).id == std::optional<std::string>("b"));
+    REQUIRE(!effect_step(plan.chains[1], 0).id_duplicate);
+    REQUIRE(inline_effect(plan, 2).effect.id == "synth/noise");
+  }
+
+  // Redeclaring before the first use of a chain let (and through a chain alias) still keeps declaration-time bindings.
+  {
+    const auto plan = catalog_plan(
+        "search synth, mixer\n"
+        "let v = 3\n"
+        "let p = noise(seed: v)\n"
+        "let q = (p())\n"
+        "let q2 = q\n"
+        "let v = 9\n"
+        "let p = gradient()\n"
+        "solid().blendMode(blendTex: q2).write(o0)\n"
+        "solid().blendMode(blendTex: q2).write(o1)\n"
+        "render(o1)\n");
+    REQUIRE(plan.diagnostics.empty());
+    REQUIRE(inline_effect(plan, 0).effect.id == "synth/noise");
+    REQUIRE(inline_effect(plan, 1).effect.id == "synth/noise");
+    REQUIRE(number_param(inline_effect(plan, 0), "seed") == 3.0);
+    REQUIRE(number_param(inline_effect(plan, 1), "seed") == 3.0);
+  }
+}
+
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN
 namespace {
 std::string oracle_escape(const std::string& value) {
