@@ -172,6 +172,14 @@ TEST(dsl_compiler_coerces_discrete_ints_and_rejects_s016_with_source_location) {
     }
     REQUIRE(threw);
   }
+  {
+    const auto tie = noisemaker::dsl::compile(
+        "search fixture\nintop(count: -16777215.5).write(o0)\n", registry);
+    const auto boundary = noisemaker::dsl::compile(
+        "search fixture\nintop(count: -16777215).write(o0)\n", registry);
+    REQUIRE(param_of(boundary, "count").number == -10.0);
+    REQUIRE(param_of(tie, "count").number == param_of(boundary, "count").number);
+  }
 }
 
 TEST(automation_integer_rounding_canonicalizes_negative_zero) {
