@@ -1,4 +1,5 @@
 #include "noisemaker/effects/registry.hpp"
+#include "noisemaker/dsl/compiler.hpp"
 #include "noisemaker/dsl/migration.hpp"
 
 #include "test_harness.hpp"
@@ -72,6 +73,35 @@ TEST(effect_registry_resolves_in_search_order_and_normalizes_defaults) {
   REQUIRE(normalized.values[0].name == "amount");
   REQUIRE(normalized.values[0].value.number == 3.0);
   REQUIRE(normalized.values[1].name == "color");
+}
+
+TEST(perlin_registry_defaults) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto* perlin = registry.get("synth", "perlin");
+  REQUIRE(perlin != nullptr);
+  const auto defaults = registry.normalize(*perlin, {});
+  const auto plan = noisemaker::dsl::compile(
+      "search synth\n"
+      "perlin().write(o0)\n"
+      "perlin(scale: 42, octaves: 3).write(o1)\n", registry);
+  REQUIRE(plan.chains.size() == 2U);
+  const auto& omitted = std::get<noisemaker::graph::EffectStep>(plan.chains[0].steps.at(0));
+  const auto& supplied = std::get<noisemaker::graph::EffectStep>(plan.chains[1].steps.at(0));
+  REQUIRE(omitted.effect.id == perlin->id && supplied.effect.id == perlin->id);
+
+  const auto number = [](const auto& bindings, std::string_view name) {
+    const auto found = std::find_if(bindings.begin(), bindings.end(),
+        [name](const auto& binding) { return binding.name == name; });
+    REQUIRE(found != bindings.end());
+    REQUIRE(found->value.kind == PlanValue::Kind::number);
+    return found->value.number;
+  };
+  REQUIRE(number(omitted.params, "scale") == number(defaults.values, "scale"));
+  REQUIRE(number(omitted.params, "octaves") == number(defaults.values, "octaves"));
+  REQUIRE(number(supplied.params, "scale") == 42.0);
+  REQUIRE(number(supplied.params, "octaves") == 3.0);
+  REQUIRE(number(supplied.params, "scale") != number(omitted.params, "scale"));
+  REQUIRE(number(supplied.params, "octaves") != number(omitted.params, "octaves"));
 }
 
 // definition.js normalizeArguments: a deprecated alias migrates its value to
