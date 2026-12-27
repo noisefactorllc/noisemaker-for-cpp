@@ -1401,6 +1401,64 @@ TEST(dsl_compiler_chain_let_keeps_declaration_time_bindings_across_redeclaration
   }
 }
 
+TEST(dsl_compiler_seed_keys_count_saved_calls_and_name_nested_arguments) {
+  const auto check = [](int seed, const std::string& body, const std::vector<double>& expected) {
+    const auto plan = catalog_plan("search synth, mixer\nseed " + std::to_string(seed) + "\n" + body + "\nrender(o0)");
+    std::vector<double> actual;
+    const auto collect = [&](const noisemaker::graph::EffectStep& step) {
+      for (const auto& param : step.params) {
+        if (param.name == "seed") {
+          REQUIRE(param.value.kind == noisemaker::graph::PlanValue::Kind::number);
+          actual.push_back(param.value.number);
+        }
+      }
+    };
+    for (const auto& chain : plan.chains) {
+      for (const auto& item : chain.steps) {
+        const auto* step = std::get_if<noisemaker::graph::EffectStep>(&item);
+        if (!step) continue;
+        for (const auto& arg : step->inline_chains) collect(effect_step(arg.chain, 0));
+        collect(*step);
+      }
+    }
+    REQUIRE(actual == expected);
+  };
+  check(7, "let a = noise()\na().write(o0)", {96});
+  check(7, "let a = noise()\nnoise().write(o0)", {22});
+  check(7, "noise().blendMode(blendTex: noise()).write(o0)", {8, 93});
+  check(7, "noise().blendMode(blendTex: noise(_id: \"noise_1\")).write(o0)", {81, 93});
+  check(3, "let b = blendMode(tex: noise())\nsolid().b().write(o0)\nsolid().b().write(o1)\nnoise().write(o2)", {63, 63, 37});
+  check(5, "let n = noise(scaleX: 3, _id: \"base\")\nn().write(o0)\nn(_id: \"other\").write(o1)\nnoise(_id: \"base\").write(o2)", {83, 1, 82});
+  check(3, "let n = noise\nlet noise = noise(scaleX: 3)\nlet b = blendMode(tex: n())\nsolid().b().write(o0)\nsolid().b().write(o1)", {10, 10});
+  check(5, "let n = noise\nlet noise = noise(scaleX: 2)\nn().write(o0)", {42});
+  check(5, "let a = noise()\nnoise(_id: \"x\").write(o0)\na(_id: \"x\").write(o1)", {59, 57});
+  check(5, "let a = noise()\na(_id: \"x\").write(o0)\nnoise(_id: \"x\").write(o1)", {38, 42});
+  check(5, "let a = noise()\nlet b = blendMode(tex: a(_id: \"x\"))\nsolid().b().write(o0)", {57});
+  check(5, "let a = noise(_id: \"x\")\nlet b = a(_id: \"y\")\nb().write(o0)", {51});
+  check(3, "let b = noise(_id: \"x\")\nlet a = blendMode(tex: b(_id: \"y\"))\nsolid().a().write(o0)\nb().write(o1)", {34, 34});
+  check(3, "let p = noise(scaleX: 2)\nlet v = pick(p(), p())\nlet w = v\nlet w = noise()\nw().write(o0)", {92});
+}
+
+TEST(dsl_compiler_seeded_inline_alias_follows_the_partial_and_keeps_drawn_values) {
+  const auto alias = catalog_plan("search synth, mixer\nseed 3\nlet n = noise\nlet noise = solid()\n"
+                                  "solid().blendMode(tex: n()).write(o0)\nrender(o0)");
+  const auto& inline_arg = effect_step(alias.chains.at(0), 1).inline_chains.at(0);
+  REQUIRE(effect_step(inline_arg.chain, 0).effect.id == "synth/solid");
+  const auto held = catalog_plan("search synth, mixer\nseed 3\nlet a = rand(0, 1)\n"
+                                 "let t = blendMode(tex: noise(), mix: a)\nlet a = 0.75\nsolid().t().write(o0)\nrender(o0)");
+  const auto& blend = effect_step(held.chains.at(0), 1);
+  const auto& noise = effect_step(blend.inline_chains.at(0).chain, 0);
+  const auto number = [](const auto& step, std::string_view name) {
+    for (const auto& p : step.params) if (p.name == name) return p.value.number;
+    throw std::runtime_error("missing numeric parameter");
+  };
+  REQUIRE(number(noise, "seed") == 10);
+  REQUIRE(number(blend, "mix") == 0.8290815949440002);
+  const auto copy = catalog_plan("search synth\nseed 3\nlet a = rand(1, 50)\nlet b = a\n"
+                                 "let a = 3\nnoise(scaleX: b).write(o0)\nrender(o0)");
+  REQUIRE(number(effect_step(copy.chains.at(0), 0), "scaleX") == 41.62499815225601);
+}
+
 #ifdef NOISEMAKER_DSL_COMPILER_ORACLE_MAIN
 namespace {
 std::string oracle_escape(const std::string& value) {

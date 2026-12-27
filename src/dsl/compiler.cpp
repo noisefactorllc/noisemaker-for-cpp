@@ -369,12 +369,20 @@ struct UnboundRef { std::string name; SourceLocation loc; };
 // Mirrors upstream validator.js substitute(clone(v.expr), [v.name]): the
 // unbound identifiers that survive declaration-time substitution, so partial
 // and call lets refuse direct and indirect cycles at declaration time.
+struct HeldDraw {
+  std::string prefix;
+  std::string op;
+  std::string name;
+  bool chosen = false;
+};
+
 struct Partial {
   Call call;
   std::size_t color_splat_limit = std::numeric_limits<std::size_t>::max();
   std::vector<std::vector<UnboundRef>> partial_positional;
   std::map<std::string, std::vector<UnboundRef>> partial_named;
   std::vector<UnboundRef> unbound_refs;
+  std::optional<HeldDraw> draw;
 };
 struct BindingEnv;
 struct Alias { std::string name; };
@@ -443,7 +451,46 @@ struct EnumTables {
   std::map<std::string, effects::Value> standard;
 };
 
+// Seed keys use source order. A partial consumes its occurrence at declaration,
+// even when unused. Argument chains inside it are counted there only once.
+struct DrawScope {
+  std::uint32_t seed = 0;
+  std::map<std::string, std::size_t> occurrences;
+  std::map<std::string, std::size_t> effect_lets;
+  std::map<std::string, std::size_t> value_lets;
+  std::set<std::string> reserved;
+  std::set<std::string> claimed;
+  std::set<std::size_t> saved_chains;
+  std::string argument_key;
+
+  std::string next(const std::string& op) {
+    const auto func = op.substr(op.rfind('.') + 1);
+    return func + "_" + std::to_string(++occurrences[func]);
+  }
+
+  std::string let_key(const std::string& name, bool effect) {
+    const auto count = ++(effect ? effect_lets : value_lets)[name];
+    return "let:" + name + (count == 1 ? "" : "#" + std::to_string(count));
+  }
+
+  void reserve_ids(const Call& call) {
+    for (const auto& arg : call.arguments) {
+      if (arg.name == "_id" && arg.value.kind == Value::Kind::string) reserved.insert(arg.value.string_value());
+      if (arg.value.kind == Value::Kind::chain) reserve_ids(arg.value.chain());
+      if (arg.value.kind == Value::Kind::call) reserve_ids(arg.value.call());
+    }
+  }
+
+  void reserve_ids(const Chain& chain) {
+    for (const auto& item : chain.calls) {
+      if (const auto* call = std::get_if<Call>(&item)) reserve_ids(*call);
+      else for (const auto& entry : std::get<Subchain>(item).body) reserve_ids(entry);
+    }
+  }
+};
+
 struct Scope {
+  std::optional<DrawScope> draws;
   mutable std::optional<EnumTables> enums;
   std::map<std::string, InternalBinding> bindings;
   const effects::EffectRegistry* registry = nullptr;
@@ -1137,23 +1184,25 @@ SourceForm source_form(const Value& value, const Scope& scope) {
   return {current->kind, current->loc};
 }
 
-void capture_call_colors(Call& call, const Scope& scope);
+void capture_literals(Call& call, const Scope& scope);
 
-void capture_hex_colors(Value& value, const Scope& scope) {
+void capture_literals(Value& value, const Scope& scope) {
   if (value.kind == Value::Kind::chain) {
     for (auto& element : std::get<ChainValue>(value.data).chain->calls) {
-      if (auto* call = std::get_if<Call>(&element)) capture_call_colors(*call, scope);
+      if (auto* call = std::get_if<Call>(&element)) capture_literals(*call, scope);
     }
   } else if (value.kind == Value::Kind::call) {
-    capture_call_colors(*std::get<CallValue>(value.data).call, scope);
+    capture_literals(*std::get<CallValue>(value.data).call, scope);
   } else if (value.kind == Value::Kind::identifier) {
     const auto& resolved = bound_expression(value, scope);
-    if (resolved.kind == Value::Kind::color) value = resolved;
+    if (resolved.kind == Value::Kind::color || (scope.draws && resolved.kind == Value::Kind::number)) {
+      value = resolved;
+    }
   }
 }
 
-void capture_call_colors(Call& call, const Scope& scope) {
-  for (auto& argument : call.arguments) capture_hex_colors(argument.value, scope);
+void capture_literals(Call& call, const Scope& scope) {
+  for (auto& argument : call.arguments) capture_literals(argument.value, scope);
 }
 
 void mark_let_ids(Value& value);
@@ -1312,7 +1361,8 @@ PlanValue resolve_numeric_argument(const effects::ParameterDefinition& parameter
 }
 
 std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
-                                                const effects::EffectDefinition* definition) {
+                                                const effects::EffectDefinition* definition,
+                                                const std::string& element_key) {
   std::vector<ResolvedArgument> result;
   std::size_t positional = 0;
   struct DiagnosticGroup {
@@ -1343,7 +1393,13 @@ std::vector<ResolvedArgument> resolve_arguments(const Call& call, Scope& scope,
                        "() may contain only effect calls", expr.chain().loc, "S001");
       }
     }
+    std::string outer_key;
+    if (scope.draws && definition && name) {
+      const auto op = definition->name_space + "." + definition->function;
+      outer_key = std::exchange(scope.draws->argument_key, element_key + "/" + draw_key_param_name(op, *name));
+    }
     const PlanValue evaluated = evaluate(argument.value, scope);
+    if (scope.draws && definition && name) scope.draws->argument_key = std::move(outer_key);
     bool json_cloned = false;
     PlanValue resolved = resolve_arg_value(argument.value, scope, evaluated, &json_cloned);
     const effects::ParameterDefinition* parameter = nullptr;
@@ -1658,12 +1714,60 @@ std::string joined(const std::vector<std::string>& values) {
   return result;
 }
 
+std::optional<std::string> written_id(const Call& call) {
+  const auto it = std::find_if(call.arguments.rbegin(), call.arguments.rend(),
+                               [](const auto& arg) { return arg.name == "_id"; });
+  if (it == call.arguments.rend() || it->value.kind != Value::Kind::string) return std::nullopt;
+  return it->value.string_value();
+}
+
+std::string held_key(const HeldDraw& held, const Call& site, Scope& scope, bool count) {
+  auto name = held.name;
+  const auto id = written_id(site);
+  if (count && id && scope.draws->claimed.insert(*id).second) {
+    name = *id;
+    if (name == held.name) {
+      name += "'";
+      scope.diagnostics.push_back({"S014", "warning", "'" + *id +
+          "' is the let's own name for an element, so this element draws as '" + name + "'"});
+    }
+  }
+  return held.prefix + "/" + held.op + "@" + name;
+}
+
+std::string element_draw_key(const effects::EffectDefinition& def, const std::optional<std::string>& id,
+                             Scope& scope, bool count) {
+  auto& draws = *scope.draws;
+  const auto op = draw_key_effect_name(def.name_space + "." + def.function);
+  std::string name;
+  if (count) {
+    const auto occurrence = draws.next(op);
+    if (id && draws.claimed.insert(*id).second) {
+      name = *id;
+    } else {
+      name = occurrence;
+      while (draws.reserved.contains(name)) name += "'";
+      if (name != occurrence) {
+        scope.diagnostics.push_back({"S014", "warning", "'" + occurrence +
+            "' is another element's _id:, so this element draws as '" + name + "'"});
+      }
+    }
+    draws.reserved.insert(name);
+  }
+  if (!draws.argument_key.empty()) return draws.argument_key + "/e:" + op;
+  return op + "@" + name;
+}
+
+void inherit_seeds(graph::EffectStep& step, const effects::EffectDefinition& definition,
+                   std::uint32_t seed, const std::string& key);
+
 // Compiles one chain, as the authority's compileChain. A statement chain that
 // begins with a generator must end with write(oN) or write3d(); a chain
 // argument needs no write(): its last image is the argument's surface.
 ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inline_chain) {
   ExecutionChain chain;
   chain.loc = source_chain.loc;
+  const bool count = !scope.draws || !scope.draws->saved_chains.contains(source_chain.loc.index);
   bool has_image = false;
   bool has_volume = false;
   bool starts_with_generator = false;
@@ -1681,10 +1785,21 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     Call call = *calls[index];
     auto color_splat_limit = std::numeric_limits<std::size_t>::max();
     const auto found_binding = scope.bindings.find(call.name);
+    std::string element_key;
     if (found_binding != scope.bindings.end()) {
-      if (const auto* alias = std::get_if<Alias>(&found_binding->second)) {
+      auto target = found_binding;
+      // In an argument an alias follows a later partial of its target.
+      // A statement calls the named effect itself.
+      for (int hops = 0; target != scope.bindings.end() && hops < 16; ++hops) {
+        const auto* alias = std::get_if<Alias>(&target->second);
+        if (!alias) break;
         call.name = alias->name;
-      } else if (const auto* partial = std::get_if<Partial>(&found_binding->second)) {
+        if (!inline_chain || !scope.draws) break;
+        target = scope.bindings.find(call.name);
+      }
+      const auto* partial = target == scope.bindings.end() ? nullptr : std::get_if<Partial>(&target->second);
+      if (partial) {
+        if (partial->draw) element_key = held_key(*partial->draw, call, scope, count);
         auto result = merge_partial(*partial, call);
         color_splat_limit = result.color_splat_limit;
         call = std::move(result.call);
@@ -1726,6 +1841,9 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
         definition == nullptr && call.name != "read" && call.name != "read3d") {
       throw DslError("Binding \"" + call.name + "\" is not callable", call.loc);
     }
+    if (definition && scope.draws && element_key.empty() && !is_read && call.name != "write" && call.name != "write3d") {
+      element_key = element_draw_key(*definition, id, scope, count);
+    }
     if (definition) bind_effect_arguments(call, *definition, scope, color_splat_limit, merged, mixed_mode);
     // Chain arguments compile while the arguments resolve; they belong to this call.
     std::vector<graph::InlineChain> inline_chains;
@@ -1733,7 +1851,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     scope.pending = &inline_chains;
     std::vector<ResolvedArgument> args;
     try {
-      args = resolve_arguments(call, scope, definition);
+      args = resolve_arguments(call, scope, definition, element_key);
     } catch (...) {
       scope.pending = outer_pending;
       throw;
@@ -1983,6 +2101,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
       }
     }
     step.loc = call.loc;
+    if (!element_key.empty()) inherit_seeds(step, *definition, scope.draws->seed, element_key);
     for (std::size_t pass_index = 0; pass_index < definition->passes.size(); ++pass_index) {
       auto admission = scope.registry->admission(*definition, pass_index);
       if (admission.status != graph::AvailabilityStatus::compatible && admission.status != graph::AvailabilityStatus::scatter && !scope.have_unavailable) {
@@ -2017,8 +2136,79 @@ std::optional<InternalBinding> alias_binding(const Value& value, const Scope& sc
   return std::nullopt;
 }
 
+std::uint32_t seed_draw(std::uint32_t seed, std::string_view key);
+
+void count_saved_arguments(const Call& call, Scope& scope) {
+  auto& draws = *scope.draws;
+  const auto count = [&](const CallArgument& arg) {
+    if (arg.value.kind != Value::Kind::chain) return;
+    const auto& chain = arg.value.chain();
+    draws.saved_chains.insert(chain.loc.index);
+    for (const auto& item : chain.calls) {
+      const auto* nested = std::get_if<Call>(&item);
+      if (!nested) continue;
+      auto name = nested->name;
+      const auto binding = scope.bindings.find(name);
+      if (binding != scope.bindings.end()) {
+        if (const auto* alias = std::get_if<Alias>(&binding->second)) name = alias->name;
+        if (std::holds_alternative<Partial>(binding->second)) {
+          count_saved_arguments(*nested, scope);
+          continue;
+        }
+      }
+      const auto* def = scope.registry->resolve(name, nested->name_space
+          ? std::vector<std::string>{*nested->name_space} : scope.search);
+      if (def) draws.next(draw_key_effect_name(def->name_space + "." + def->function));
+      count_saved_arguments(*nested, scope);
+    }
+  };
+  const auto slots = call_args_by_slot(call);
+  for (const auto* arg : slots.positional) count(*arg);
+  for (const auto& arg : slots.named) count(*arg.second);
+}
+
+// A literal random value is drawn where its let is declared. The saved call
+// must retain that value if the same name is subsequently reassigned.
+bool declare_drawn_value(const Binding& binding, const Call& call, Scope& scope) {
+  auto& draws = *scope.draws;
+  const auto& args = call.arguments;
+  if (call.name == "rand" && args.size() == 2 && !args[0].name && !args[1].name &&
+      args[0].value.kind == Value::Kind::number && args[1].value.kind == Value::Kind::number) {
+    const double low = args[0].value.number();
+    const double high = args[1].value.number();
+    const auto u = seed_draw(draws.seed, draws.let_key(binding.name, false));
+    const double value = low + ((u >> 8) / 16777216.0) * (high - low);
+    LazyValue drawn{Value::number(value, call.loc), PlanValue::number_value(value),
+                    SourceForm{Value::Kind::number, call.loc}, {}, {}, false};
+    scope.bindings.insert_or_assign(binding.name, std::move(drawn));
+    return true;
+  }
+  // A pick of bare calls to existing partials holds the selected partial.
+  // Copying the result later consumes an effect-let name, not an occurrence.
+  if (call.name == "pick" && !args.empty()) {
+    std::vector<const Partial*> choices;
+    for (const auto& arg : args) {
+      if (arg.name || arg.value.kind != Value::Kind::chain || arg.value.chain().calls.size() != 1) return false;
+      const auto* choice = std::get_if<Call>(&arg.value.chain().calls.front());
+      if (!choice || !choice->arguments.empty()) return false;
+      const auto found = scope.bindings.find(choice->name);
+      if (found == scope.bindings.end()) return false;
+      const auto* held = std::get_if<Partial>(&found->second);
+      if (!held || !held->draw) return false;
+      choices.push_back(held);
+    }
+    const auto u = seed_draw(draws.seed, draws.let_key(binding.name, false));
+    auto chosen = *choices[u % choices.size()];
+    chosen.draw->chosen = true;
+    scope.bindings.insert_or_assign(binding.name, std::move(chosen));
+    return true;
+  }
+  return false;
+}
+
 void declare_binding(const Binding& binding, Scope& scope) {
   if (const auto* call = std::get_if<Call>(&binding.value)) {
+    if (scope.draws && !scope.bindings.contains(call->name) && declare_drawn_value(binding, *call, scope)) return;
     if (call->name != "osc" && !unsupported_input_name(call->name)) {
       // Other partial arguments keep their existing use-site resolution, but
       // their unbound identifiers are tracked now, so declaration-time cycles
@@ -2035,7 +2225,7 @@ void declare_binding(const Binding& binding, Scope& scope) {
       }
       Partial partial;
       partial.call = *call;
-      capture_call_colors(partial.call, scope);
+      capture_literals(partial.call, scope);
       const auto previous = scope.bindings.find(partial.call.name);
       if (previous != scope.bindings.end()) {
         if (const auto* stored = std::get_if<Partial>(&previous->second)) {
@@ -2058,6 +2248,17 @@ void declare_binding(const Binding& binding, Scope& scope) {
         partial.partial_named = std::move(own_named);
       }
       partial.unbound_refs = flatten_partial_refs(partial);
+      if (scope.draws) {
+        const auto* def = scope.registry->resolve(partial.call.name, partial.call.name_space
+            ? std::vector<std::string>{*partial.call.name_space} : scope.search);
+        if (def) {
+          auto& draws = *scope.draws;
+          const auto op = draw_key_effect_name(def->name_space + "." + def->function);
+          const auto name = partial.draw ? partial.draw->name : draws.next(op);
+          partial.draw = HeldDraw{draws.let_key(binding.name, true), op, written_id(*call).value_or(name)};
+          count_saved_arguments(*call, scope);
+        }
+      }
       mark_let_ids(partial.call);
       scope.bindings.insert_or_assign(binding.name, std::move(partial));
       return;
@@ -2070,6 +2271,10 @@ void declare_binding(const Binding& binding, Scope& scope) {
         // the new name, so an indirect cycle is refused at declaration time.
         std::vector<std::string> resolving{binding.name, value.identifier_value().name};
         Partial resolved = std::move(*partial);
+        if (resolved.draw && resolved.draw->chosen) {
+          scope.draws->let_key(binding.name, true);
+          resolved.draw->chosen = false;
+        }
         for (auto& group : resolved.partial_positional) group = resolve_ref_group(group, scope, resolving, true);
         for (auto& [name, group] : resolved.partial_named) group = resolve_ref_group(group, scope, resolving, true);
         resolved.unbound_refs = flatten_partial_refs(resolved);
@@ -2098,12 +2303,14 @@ void declare_binding(const Binding& binding, Scope& scope) {
     } else if (value->kind == Value::Kind::chain) {
       lazy.captured_bindings = std::make_shared<BindingEnv>(BindingEnv{scope.bindings});
     }
-    capture_hex_colors(*value, scope);
+    if (scope.draws) scope.draws->let_key(binding.name, value->kind == Value::Kind::chain);
+    capture_literals(*value, scope);
     mark_let_ids(*value);
   } else {
     auto& call = std::get<Call>(lazy.expression);
     lazy.unbound_refs = collect_unbound_refs(call, scope, {binding.name}, true);
-    capture_call_colors(call, scope);
+    if (scope.draws) scope.draws->let_key(binding.name, false);
+    capture_literals(call, scope);
     mark_let_ids(call);
   }
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
@@ -2226,6 +2433,17 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   scope.search = program.search;
   scope.plan = &plan;
   scope.legacy_1x_oracle = options.legacy_1x;
+  if (program.seed && !program.shaders && !options.legacy_1x) {
+    auto& draws = scope.draws.emplace();
+    draws.seed = program.seed->value;
+    for (const auto& chain : program.chains) draws.reserve_ids(chain);
+    for (const auto& binding : program.bindings) {
+      if (const auto* call = std::get_if<Call>(&binding.value)) draws.reserve_ids(*call);
+      else if (const auto& value = std::get<Value>(binding.value); value.kind == Value::Kind::chain) {
+        draws.reserve_ids(value.chain());
+      }
+    }
+  }
   std::size_t next_binding = 0;
   const auto declare_through = [&](std::size_t chain_index) {
     while (next_binding < program.bindings.size() && program.bindings[next_binding].plan_index <= chain_index) {
@@ -2298,12 +2516,9 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   // set and emits an S010 warning.
   std::vector<std::string> element_id_order;
   std::map<std::string, std::vector<graph::CompiledStep*>> element_id_groups;
-  std::vector<graph::EffectStep*> draw_order;
   std::function<void(ExecutionChain&)> collect_element_ids = [&](ExecutionChain& chain) {
     for (auto& compiled : chain.steps) {
       if (auto* effect = std::get_if<graph::EffectStep>(&compiled)) {
-        // Occurrences count the enclosing effect before its argument chains.
-        if (program.seed && !program.shaders && !options.legacy_1x) draw_order.push_back(effect);
         for (auto& inline_arg : effect->inline_chains) {
           collect_element_ids(inline_arg.chain);
         }
@@ -2331,28 +2546,6 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
     }
   }
 
-  if (!draw_order.empty()) {
-    std::map<std::string, std::size_t> occurrences;
-    std::set<std::string> given_names;
-    for (auto* effect : draw_order) {
-      const auto& def = plan.effects.at(effect->snapshot_index).definition;
-      const auto op = draw_key_effect_name(def.name_space + "." + def.function);
-      const auto func = op.substr(op.rfind('.') + 1);
-      const auto occurrence = func + "_" + std::to_string(++occurrences[func]);
-      std::string name = occurrence;
-      if (effect->id && !given_names.contains(*effect->id)) {
-        name = *effect->id;
-      } else {
-        while (element_id_groups.contains(name) || given_names.contains(name)) name += "'";
-        if (name != occurrence) {
-          scope.diagnostics.push_back({"S014", "warning", "'" + occurrence +
-              "' is another element's _id:, so this element draws as '" + name + "'"});
-        }
-      }
-      given_names.insert(name);
-      inherit_seeds(*effect, def, program.seed->value, op + "@" + name);
-    }
-  }
   plan.diagnostics = std::move(scope.diagnostics);
   plan.media_steps.clear();
   std::size_t next_step_index = 0;
