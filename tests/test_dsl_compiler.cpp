@@ -375,6 +375,35 @@ TEST(dsl_compiler_lets_resolve_forward_expressions_once_at_first_use) {
   REQUIRE(second.array.at(2).number == 5.0);
 }
 
+TEST(dsl_compiler_lets_reject_direct_self_aliases_at_declaration) {
+  const auto check_cycle = [](const std::string& body, std::size_t line) {
+    try {
+      static_cast<void>(catalog_plan("search synth, mixer\n" + body + "\nrender(o0)\n"));
+      REQUIRE(false);
+    } catch (const noisemaker::dsl::DslError& error) {
+      REQUIRE(error.code == "S001");
+      REQUIRE(error.detail() == "Automation cycle detected: c -> c");
+      REQUIRE(error.line == line);
+      REQUIRE(error.column == 9);
+    }
+  };
+  check_cycle("let c = noise()\nlet c = c\nnoise().write(o0)", 3);
+  check_cycle("let c = noise()\nlet c = c\nc().write(o0)", 3);
+  check_cycle("let c = noise\nlet c = c\nnoise().write(o0)", 3);
+  check_cycle("let c = c\nnoise().write(o0)", 2);
+  check_cycle("let c = 3\nlet c = c\nnoise().write(o0)", 3);
+
+  const auto copy = catalog_plan("search synth, mixer\nlet c = noise()\nlet d = c\nd().write(o0)\nrender(o0)\n");
+  REQUIRE(effect_step(copy.chains[0], 0).effect.id == "synth/noise");
+  try {
+    static_cast<void>(catalog_plan("search synth, mixer\nlet d = q\nnoise().write(o0)\nrender(o0)\n"));
+    REQUIRE(false);
+  } catch (const noisemaker::dsl::DslError& error) {
+    REQUIRE(error.code == "S003");
+    REQUIRE(error.line == 2 && error.column == 9);
+  }
+}
+
 TEST(dsl_compiler_lets_reject_unresolved_bare_names_at_declaration) {
   for (const auto& source : {"search synth\nlet a = b\nlet b = 5\nnoise().write(o0)\n", "search synth\nnoise().write(o0)\nlet a = b\n"}) {
     try {

@@ -2207,6 +2207,7 @@ bool declare_drawn_value(const Binding& binding, const Call& call, Scope& scope)
 }
 
 void declare_binding(const Binding& binding, Scope& scope) {
+  std::vector<UnboundRef> value_refs;
   if (const auto* call = std::get_if<Call>(&binding.value)) {
     if (scope.draws && !scope.bindings.contains(call->name) && declare_drawn_value(binding, *call, scope)) return;
     if (call->name != "osc" && !unsupported_input_name(call->name)) {
@@ -2265,6 +2266,8 @@ void declare_binding(const Binding& binding, Scope& scope) {
     }
   } else {
     const auto& value = std::get<Value>(binding.value);
+    // Check cycles before copying a callable or reporting an unassigned name.
+    value_refs = collect_unbound_refs(value, scope, {binding.name}, true);
     if (auto alias = alias_binding(value, scope); alias.has_value()) {
       if (auto* partial = std::get_if<Partial>(&*alias)) {
         // An alias of a partial resolves the partial's own argument refs under
@@ -2292,9 +2295,8 @@ void declare_binding(const Binding& binding, Scope& scope) {
       }
     }
   }
-  LazyValue lazy{binding.value, std::nullopt, std::nullopt, {}, {}, false};
+  LazyValue lazy{binding.value, std::nullopt, std::nullopt, std::move(value_refs), {}, false};
   if (auto* value = std::get_if<Value>(&lazy.expression)) {
-    lazy.unbound_refs = collect_unbound_refs(*value, scope, {binding.name}, true);
     if (value->kind == Value::Kind::identifier) {
       if (const auto* target = bound_chain_binding(*value, scope)) {
         *value = std::get<Value>(target->expression);
