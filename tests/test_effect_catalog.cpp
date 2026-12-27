@@ -119,7 +119,7 @@ TEST(effect_catalog_value_preserves_negative_zero) {
 
 TEST(effect_catalog_provenance_contains_non_self_referential_payload_hash) {
   const auto& provenance = noisemaker::effects::effect_catalog().provenance;
-  REQUIRE(provenance.generated_payload_sha256 == "68c833766d1b7047cdfab4433c9c5a708e11fd59549605ee5e5cbfaea8144727");
+  REQUIRE(provenance.generated_payload_sha256 == "24bc6dad7fee31e0df04b67de0590a5d9c87d382b43ce9cda927fa818b637e0b");
 }
 
 // The emitter can forward surface inputs. Behaviors can also bind them locally.

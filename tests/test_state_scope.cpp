@@ -144,6 +144,29 @@ TEST(particle_pipelines_scope_to_owning_emitter_and_reset_on_second_emitter) {
   REQUIRE(find_key(scopes[3].shared_state, "global_xyz") == "global_xyz_id_e2@render.emit2");
 }
 
+TEST(catalog_particle_renderer_shares_emitter_state_across_an_inline_solid) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+  for (const std::string middle : {"", ".solid()"}) {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, render\nnoise().pointsEmit(stateSize: x64)" + middle +
+            ".pointsRender().write(o0)\nrender(o0)\n",
+        registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == (middle.empty() ? 3U : 4U));
+    const auto& emitter = scopes.at(1);
+    const auto& renderer = scopes.back();
+    REQUIRE(emitter.effect_id == "render/pointsEmit");
+    REQUIRE(renderer.effect_id == "render/pointsRender");
+    if (!middle.empty()) REQUIRE(scopes.at(2).effect_id == "synth/solid");
+    for (const std::string texture : {"global_xyz", "global_rgba"}) {
+      const auto owner = find_key(emitter.own_state, texture);
+      REQUIRE(owner == texture + "_chain_0_node_1");
+      REQUIRE(find_key(renderer.shared_state, texture) == owner);
+      REQUIRE(find_key(renderer.own_state, texture).empty());
+    }
+  }
+}
+
 TEST(cellular_automata_2d_and_3d_render_with_isolated_state_in_one_program) {
   const noisemaker::Renderer renderer;
   noisemaker::RenderOptions opts;

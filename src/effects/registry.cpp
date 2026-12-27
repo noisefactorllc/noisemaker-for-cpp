@@ -1374,7 +1374,7 @@ EffectRegistry::EffectRegistry(const EffectCatalog& catalog)
       provenance_.schema != "noisemaker-cpp.effect-catalog-generator.v1" ||
       provenance_.backend_schema != "noisemaker-cpp.backend-compatibility.v1" ||
       provenance_.corpus_revision != "50d8877f11a9870994274e0213eebb9b06729733" ||
-      provenance_.generated_payload_sha256 != "68c833766d1b7047cdfab4433c9c5a708e11fd59549605ee5e5cbfaea8144727" ||
+      provenance_.generated_payload_sha256 != "24bc6dad7fee31e0df04b67de0590a5d9c87d382b43ce9cda927fa818b637e0b" ||
       provenance_.normalized_record_stream_sha256 != "482c4e60dcb8692df5f9e46fa3ad0d5a1b778f5565a47358e19592411fbed6e0" ||
       provenance_.compatibility_sha256 != "10e9c2cabba3050bee1f17bd4925614d9b603829eb79a58f829535f2d77ec01d" ||
       provenance_.cpu_behavioral_lock != "ec17426c9895f26f6345bc245d8f99aa96c5cef9965091d4aa2ced4a08657a7c" ||

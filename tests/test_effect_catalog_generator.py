@@ -113,6 +113,17 @@ class EffectCatalogGeneratorTests(unittest.TestCase):
         self.assertNotIn("str(texture.get('format', ''))", source)
         self.assertNotIn("p.blend = {'true' if current_pass['blend'] else 'false'}", source)
 
+    def test_particle_groups_reach_typed_catalog_fields(self) -> None:
+        records = {effect["id"]: effect for effect in generator.export_records(CPU)}
+        for effect_id, role, resources in (
+            ("render/pointsEmit", "owner", '{"global_xyz", "read-write"}, {"global_vel", "read-write"}, {"global_rgba", "read-write"}'),
+            ("render/pointsRender", "reader", '{"global_xyz", "read"}, {"global_rgba", "read"}'),
+        ):
+            with self.subTest(effect=effect_id):
+                lines = generator._emit_effect(0, records[effect_id])
+                groups = [line.strip() for line in lines if "e.cooperating_groups" in line]
+                self.assertEqual(groups, ['e.cooperating_groups.push_back({"particles", "' + role + '", {' + resources + '}});'])
+
     def test_stable_outputs_and_blend_factors_preserve_authored_metadata(self) -> None:
         storage = {"second": "velocity", "first": "positions"}
         raw_pass = {"program": "raster", "storageTextures": storage, "outputs": {},

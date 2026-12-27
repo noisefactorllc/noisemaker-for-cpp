@@ -725,6 +725,11 @@ def _emit_effect(index: int, effect: dict[str, Any]) -> list[str]:
             if not isinstance(effect[key], str) or not effect[key].strip(JS_WHITESPACE):
                 raise CatalogError(f"{effect.get('id', '<effect>')}.{key} must be a non-empty string")
         if key in effect and effect[key] is not None: lines.append(f"  e.{field} = {_cpp_optional_string(effect[key])};")
+    for entry in effect.get("cooperatingGroups") or []:
+        resources = ", ".join("{" + _cpp_string(name) + ", " + _cpp_string(role) + "}"
+                              for name, role in entry["resources"].items())
+        lines.append("  e.cooperating_groups.push_back({" + _cpp_string(entry["group"]) + ", " +
+                     _cpp_string(entry["role"]) + ", {" + resources + "}});")
     if "iterated" in effect: lines.append(f"  e.iterated = {'true' if effect['iterated'] else 'false'};")
     lines.append(f"  e.raw = {_raw_pairs(effect)};")
     lines += ["  return e;", "}"]
