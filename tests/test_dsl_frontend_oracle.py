@@ -98,6 +98,28 @@ class DslFrontendOracleTest(unittest.TestCase):
         self.assertEqual(js, native)
         self.assertEqual(len(json.loads(js)), 203)
 
+    def test_injected_deck_perlin_compiles_to_an_executable_plan(self) -> None:
+        cpu_root = require_cpu_root(self)
+        self.assertEqual(hash_file(cpu_root / "src/dsl/tokenize.js"), CPU_TOKENIZE_SHA256)
+        compiler = resolve_compiler_oracle()
+        source = "search synth\nperlin().write(o0)\nrender(o0)\n"
+        source_name = "deck-perlin.dsl"
+        result = subprocess.run(
+            [str(compiler), "--name", "deck-perlin", "--mode", "catalog_records",
+             "--source-name", source_name, "--source", source],
+            check=True, capture_output=True, text=True)
+        record = json.loads(result.stdout)
+        self.assertNotIn("error", record, result.stdout)
+        plan = record["plan"]
+        self.assertTrue(plan["executable"])
+        self.assertEqual(plan["provenance"]["sourceName"], source_name)
+        self.assertEqual([effect["effectId"] for effect in plan["effects"]], ["synth/perlin"])
+        chain, = plan["chains"]
+        effect, write = chain["steps"]
+        self.assertEqual((effect["kind"], effect["effectId"]), ("effect", "synth/perlin"))
+        self.assertEqual((write["kind"], write["surface"]), ("write", "o0"))
+        self.assertEqual(plan["renderSurface"], "o0")
+
     def test_checked_compiler_stream_matches_node_cpp_and_is_deterministic(self) -> None:
         cpu_root = require_cpu_root(self)
         self.assertTrue(cpu_root.is_absolute())
