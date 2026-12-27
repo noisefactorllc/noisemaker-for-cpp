@@ -462,6 +462,30 @@ TEST(dsl_compiler_flattens_a_subchain_into_its_chain) {
                     noisemaker::dsl::DslError);
 }
 
+TEST(lighting_explicit_height_tex) {
+  const auto plan = catalog_plan(
+      "search synth, filter\n"
+      "noise(seed: 1).write(o1)\n"
+      "noise(seed: 2).lighting(heightTex: read(o1)).write(o0)\n"
+      "render(o0)\n");
+  REQUIRE(plan.executable);
+  REQUIRE(plan.chains.size() == 2U);
+  REQUIRE(std::get<noisemaker::graph::WriteStep>(plan.chains[0].steps.at(1)).surface.name == "o1");
+  REQUIRE(effect_step(plan.chains[1], 0).effect.id == "synth/noise");
+  const auto& lighting = effect_step(plan.chains[1], 1);
+  REQUIRE(lighting.effect.id == "filter/lighting");
+  REQUIRE(lighting.explicit_params == std::vector<std::string>({"heightTex"}));
+  const auto& height = param_value(lighting, "heightTex");
+  REQUIRE(height.kind == noisemaker::graph::PlanValue::Kind::surface);
+  REQUIRE(height.surface.kind == noisemaker::graph::SurfaceReference::Kind::named);
+  REQUIRE(height.surface.name == "o1");
+
+  const auto& samplers = lighting.passes.at(0).samplers;
+  REQUIRE(samplers.size() == 2U);
+  REQUIRE(samplers[0].name == "inputTex" && samplers[0].resource == "inputTex");
+  REQUIRE(samplers[1].name == "heightMap" && samplers[1].resource == "heightTex");
+}
+
 TEST(dsl_compiler_compiles_a_chain_argument_to_a_hidden_surface) {
   const auto plan = catalog_plan("search synth, mixer\nnoise(seed: 1).blendMode(tex: solid(color: #ff0000), mode: screen).write(o0)\nrender(o0)\n");
   const auto& blend = effect_step(plan.chains[0], 1);
