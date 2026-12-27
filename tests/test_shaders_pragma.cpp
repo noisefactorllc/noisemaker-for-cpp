@@ -109,6 +109,30 @@ TEST(shaders_pragma_rejects_invalid_versions_and_placement_with_p014) {
   REQUIRE(!noisemaker::graph::parse_shaders_pragma("2.0").has_value());
 }
 
+TEST(shader_edition_unsupported_location) {
+  const auto registry = fixture_registry();
+  const std::string source = "search fixture\nshaders 99\nbogus().write(o0)\n";
+  const auto expect_version_error = [](auto run) {
+    try {
+      run();
+      REQUIRE(false);
+    } catch (const DslError& error) {
+      REQUIRE(error.code.has_value() && *error.code == "P014");
+      REQUIRE(error.line == 2 && error.column == 9);
+      REQUIRE(error.location().line == error.line && error.location().column == error.column);
+    }
+  };
+  expect_version_error([&] { (void)noisemaker::dsl::parse(source); });
+  expect_version_error([&] { (void)noisemaker::dsl::compile(source, registry); });
+
+  try {
+    (void)noisemaker::dsl::compile("search fixture\nbogus().write(o0)\n", registry);
+    REQUIRE(false);
+  } catch (const DslError& error) {
+    REQUIRE(error.code.has_value() && *error.code == "S001");
+  }
+}
+
 TEST(shaders_identifier_call_is_not_treated_as_pragma) {
   const auto registry = fixture_registry();
   const auto plan = noisemaker::dsl::compile("search fixture\nshaders().write(o0)\n", registry);
