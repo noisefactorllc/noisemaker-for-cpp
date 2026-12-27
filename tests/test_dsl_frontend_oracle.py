@@ -120,6 +120,68 @@ class DslFrontendOracleTest(unittest.TestCase):
         self.assertEqual((write["kind"], write["surface"]), ("write", "o0"))
         self.assertEqual(plan["renderSurface"], "o0")
 
+    def _compile_catalog_record(self, name: str, source: str) -> dict:
+        cpu_root = require_cpu_root(self)
+        self.assertEqual(hash_file(cpu_root / "src/dsl/tokenize.js"), CPU_TOKENIZE_SHA256)
+        result = subprocess.run(
+            [str(resolve_compiler_oracle()), "--name", name, "--mode", "catalog_records",
+             "--source-name", name + ".dsl", "--source", source],
+            check=True, capture_output=True, text=True)
+        return json.loads(result.stdout)
+
+    def test_landscape_requires_a_volume_after_an_inline_solid(self) -> None:
+        source = ("search synth, synth3d, render\n"
+                  "noise3d(volumeSize: x16){}.renderLandscape3d().write(o0)\nrender(o0)\n")
+        direct = self._compile_catalog_record("landscape", source.format(""))
+        self.assertNotIn("error", direct)
+        plan = direct["plan"]
+        self.assertTrue(plan["executable"])
+        chain, = plan["chains"]
+        volume, landscape, write = chain["steps"]
+        self.assertEqual(volume["effectId"], "synth3d/noise3d")
+        self.assertEqual(landscape["effectId"], "render/renderLandscape3d")
+        self.assertEqual((write["kind"], write["surface"]), ("write", "o0"))
+        render, = landscape["passes"]
+        self.assertEqual({s["name"]: s["resource"] for s in render["samplers"]},
+                         {"volumeCache": "inputTex3d", "analyticalGeo": "inputGeo"})
+
+        replaced = self._compile_catalog_record("landscape-solid", source.format(".solid()"))
+        self.assertIn("error", replaced)
+        error = replaced["error"]
+        self.assertEqual((error["name"], error["line"], error["column"]), ("DslError", 2, 34))
+        self.assertIn("volume renderer render/renderLandscape3d requires a volume input", error["message"])
+
+    def test_particle_plan_keeps_render_defaults_across_an_inline_solid(self) -> None:
+        for middle in ("", ".solid()"):
+            with self.subTest(middle=middle):
+                source = ("search synth, render\n"
+                          f"noise().pointsEmit(stateSize: x64){middle}.pointsRender().write(o0)\nrender(o0)\n")
+                record = self._compile_catalog_record("particles", source)
+                self.assertNotIn("error", record)
+                plan = record["plan"]
+                self.assertTrue(plan["executable"])
+                chain, = plan["chains"]
+                noise, emitter, *between, renderer, write = chain["steps"]
+                self.assertEqual(noise["effectId"], "synth/noise")
+                self.assertEqual(emitter["effectId"], "render/pointsEmit")
+                self.assertEqual(renderer["effectId"], "render/pointsRender")
+                self.assertEqual((write["kind"], write["surface"]), ("write", "o0"))
+                if middle:
+                    solid, = between
+                    self.assertEqual(solid["effectId"], "synth/solid")
+                    self.assertTrue(solid["inlineStarter"])
+                else:
+                    self.assertEqual(between, [])
+                # These are the declared plan parameters, before runtime group sizing.
+                for step, size in ((emitter, 64), (renderer, 256)):
+                    values = [p["value"] for p in step["params"] if p["name"] == "stateSize"]
+                    self.assertEqual(values, [{"kind": "number", "value": f"number:{size}"}])
+                snapshot = plan["effects"][renderer["snapshotIndex"]]
+                self.assertEqual(snapshot["effectId"], renderer["effectId"])
+                inputs = [dict(p["inputs"]) for p in snapshot["definition"]["passes"]]
+                self.assertEqual([p for p in inputs if "xyzTex" in p],
+                                 [{"xyzTex": "global_xyz", "rgbaTex": "global_rgba"}] * 3)
+
     def test_checked_compiler_stream_matches_node_cpp_and_is_deterministic(self) -> None:
         cpu_root = require_cpu_root(self)
         self.assertTrue(cpu_root.is_absolute())
