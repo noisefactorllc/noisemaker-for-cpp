@@ -470,6 +470,46 @@ TEST(dsl_compiler_collapses_duplicate_named_arguments_to_the_last_before_ref_col
   REQUIRE(param_value(effect_step(plan.chains[0], 0), "seed").number == 2.0);
 }
 
+TEST(dsl_compiler_saved_arguments_keep_their_declared_bindings) {
+  const auto check_inline = [](const std::string& bindings, double octaves, double seed = 0.0) {
+    const auto plan = catalog_plan("search synth, mixer\n" + bindings + "solid().a().write(o0)\nrender(o0)\n");
+    const auto& inner = effect_step(effect_step(plan.chains[0], 1).inline_chains.at(0).chain, 0);
+    REQUIRE(inner.effect.id == "synth/noise");
+    REQUIRE(param_value(inner, "octaves").number == octaves);
+    if (seed != 0.0) REQUIRE(param_value(inner, "seed").number == seed);
+  };
+  check_inline("seed 7\nlet c = noise(octaves: 3)\nlet a = blendMode(blendTex: c())\n"
+               "let c = noise(octaves: 5)\n", 3.0, 83.0);
+  check_inline("seed 7\nlet n = noise\nlet a = blendMode(blendTex: n())\nlet n = perlin\n", 2.0, 61.0);
+  for (const bool rebind : {false, true}) {
+    check_inline(std::string("let c = noise(octaves: 3)\nlet a = blendMode(blendTex: c())\n") +
+                     (rebind ? "let c = noise(octaves: 5)\n" : ""), 3.0);
+    check_inline(std::string("let n = noise\nlet a = blendMode(blendTex: n())\n") +
+                     (rebind ? "let n = perlin\n" : ""), 2.0);
+    const auto plan = catalog_plan(std::string("search synth, mixer\nlet k = 3\nlet a = noise(octaves: k)\n") +
+                                   (rebind ? "let k = 5\n" : "") + "a().write(o0)\nrender(o0)\n");
+    REQUIRE(param_value(effect_step(plan.chains[0], 0), "octaves").number == 3.0);
+  }
+}
+
+TEST(dsl_compiler_saved_arguments_preserve_caller_overrides_and_copy_bindings) {
+  const auto plan = catalog_plan("search synth, mixer\nlet k = 3\nlet c = noise(octaves: k)\n"
+                                 "let a = blendMode(blendTex: c())\nlet b = a\nlet k = 5\n"
+                                 "let c = perlin()\nsolid().b().write(o0)\n"
+                                 "solid().a(blendTex: noise(octaves: k)).write(o1)\nrender(o0)\n");
+  const auto& saved = effect_step(effect_step(plan.chains[0], 1).inline_chains.at(0).chain, 0);
+  const auto& supplied = effect_step(effect_step(plan.chains[1], 1).inline_chains.at(0).chain, 0);
+  REQUIRE(saved.effect.id == "synth/noise");
+  REQUIRE(param_value(saved, "octaves").number == 3.0);
+  REQUIRE(param_value(supplied, "octaves").number == 5.0);
+
+  const auto merged = catalog_plan("search synth\nlet k = 3\nlet a = noise(octaves: k)\n"
+                                   "let k = 5\nlet b = a(scaleX: k)\nlet k = 7\nb().write(o0)\nrender(o0)\n");
+  const auto& effect = effect_step(merged.chains[0], 0);
+  REQUIRE(param_value(effect, "octaves").number == 3.0);
+  REQUIRE(param_value(effect, "scaleX").number == 5.0);
+}
+
 TEST(dsl_compiler_lets_resolve_partial_arguments_at_each_call) {
   const auto plan = catalog_plan("search synth\nlet p = noise(scaleX: x)\nlet q = p\nlet x = 10\nq().write(o0)\nlet x = 90\np().write(o1)\n");
   REQUIRE(param_value(effect_step(plan.chains[0], 0), "scaleX").number == 10.0);

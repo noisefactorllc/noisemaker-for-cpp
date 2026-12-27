@@ -493,6 +493,8 @@ struct Scope {
   std::optional<DrawScope> draws;
   mutable std::optional<EnumTables> enums;
   std::map<std::string, InternalBinding> bindings;
+  // A copied or merged partial keeps each argument's original source position.
+  std::map<std::pair<std::size_t, std::string>, InternalBinding> saved_bindings;
   const effects::EffectRegistry* registry = nullptr;
   std::vector<std::string> search;
   std::vector<graph::InlineChain>* pending = nullptr;
@@ -504,6 +506,13 @@ struct Scope {
   bool have_unavailable = false;
   bool legacy_1x_oracle = false;
 };
+
+auto* binding_at(auto& scope, const std::string& name, const SourceLocation& loc) {
+  const auto saved = scope.saved_bindings.find({loc.index, name});
+  if (saved != scope.saved_bindings.end()) return &saved->second;
+  const auto live = scope.bindings.find(name);
+  return live == scope.bindings.end() ? nullptr : &live->second;
+}
 
 [[noreturn]] void unassigned_variable(const std::string& name, const SourceLocation& loc) {
   std::string message = "Variable used before assignment";
@@ -919,17 +928,17 @@ PlanValue evaluate(const Value& value, Scope& scope, int osc_depth,
     }
     case Value::Kind::identifier: {
       const auto& identifier = value.identifier_value();
-      const auto found = scope.bindings.find(identifier.name);
-      if (found == scope.bindings.end()) {
+      auto* found = binding_at(scope, identifier.name, value.loc);
+      if (!found) {
         if (std::find(scope.pending_names.begin(), scope.pending_names.end(), identifier.name) != scope.pending_names.end()) {
           unassigned_variable(identifier.name, value.loc);
         }
         return PlanValue::string_value(identifier.name);
       }
-      if (std::holds_alternative<Partial>(found->second)) value_error("Effect partial \"" + identifier.name + "\" cannot be used as a value", value.loc);
+      if (std::holds_alternative<Partial>(*found)) value_error("Effect partial \"" + identifier.name + "\" cannot be used as a value", value.loc);
       // An effect alias used as a value stays the effect's bare name.
-      if (const auto* alias = std::get_if<Alias>(&found->second)) return PlanValue::string_value(alias->name);
-      auto& binding = std::get<LazyValue>(found->second);
+      if (const auto* alias = std::get_if<Alias>(found)) return PlanValue::string_value(alias->name);
+      auto& binding = std::get<LazyValue>(*found);
       if (binding.value.has_value()) {
         if (from_string != nullptr && binding.from_string) *from_string = true;
         return *binding.value;
@@ -1137,9 +1146,7 @@ const LazyValue* bound_chain_binding(const Value& value, const Scope& scope) {
   while (current->kind == Value::Kind::identifier) {
     const auto& name = current->identifier_value().name;
     if (!seen.insert(name).second) break;
-    const auto found = scope.bindings.find(name);
-    if (found == scope.bindings.end()) break;
-    const auto* binding = std::get_if<LazyValue>(&found->second);
+    const auto* binding = std::get_if<LazyValue>(binding_at(scope, name, current->loc));
     if (!binding) break;
     const auto* expr = std::get_if<Value>(&binding->expression);
     if (!expr) break;
@@ -1155,9 +1162,7 @@ const Value& bound_expression(const Value& value, const Scope& scope) {
   while (current->kind == Value::Kind::identifier) {
     const auto& name = current->identifier_value().name;
     if (!seen.insert(name).second) break;
-    const auto found = scope.bindings.find(name);
-    if (found == scope.bindings.end()) break;
-    const auto* binding = std::get_if<LazyValue>(&found->second);
+    const auto* binding = std::get_if<LazyValue>(binding_at(scope, name, current->loc));
     if (!binding) break;
     const auto* expr = std::get_if<Value>(&binding->expression);
     if (!expr) break;
@@ -1172,9 +1177,7 @@ SourceForm source_form(const Value& value, const Scope& scope) {
   while (current->kind == Value::Kind::identifier) {
     const auto& name = current->identifier_value().name;
     if (!seen.insert(name).second) break;
-    const auto found = scope.bindings.find(name);
-    if (found == scope.bindings.end()) break;
-    const auto* binding = std::get_if<LazyValue>(&found->second);
+    const auto* binding = std::get_if<LazyValue>(binding_at(scope, name, current->loc));
     if (!binding) break;
     if (binding->source.has_value()) return *binding->source;
     const auto* expression = std::get_if<Value>(&binding->expression);
@@ -1182,6 +1185,38 @@ SourceForm source_form(const Value& value, const Scope& scope) {
     current = expression;
   }
   return {current->kind, current->loc};
+}
+
+// Like bindCalls in the CPU compiler, bind only names already in scope where
+// the argument is written. An override at a later call has its own location.
+void save_argument_bindings(const Value& value, Scope& scope) {
+  const auto save = [&](const std::string& name, const SourceLocation& loc, bool callable) {
+    const auto found = scope.bindings.find(name);
+    if (found == scope.bindings.end()) return;
+    if (callable && std::holds_alternative<LazyValue>(found->second)) return;
+    scope.saved_bindings.try_emplace(std::pair{loc.index, name}, found->second);
+  };
+  const auto save_call = [&](const Call& call) {
+    save(call.name, call.loc, true);
+    for (const auto& arg : call.arguments) save_argument_bindings(arg.value, scope);
+  };
+  if (value.kind == Value::Kind::identifier) {
+    save(value.identifier_value().name, value.loc, false);
+  } else if (value.kind == Value::Kind::chain) {
+    for (const auto& item : value.chain().calls) {
+      if (const auto* call = std::get_if<Call>(&item)) save_call(*call);
+      else for (const auto& nested : std::get<Subchain>(item).body) save_call(nested);
+    }
+  } else if (value.kind == Value::Kind::call) {
+    for (const auto& arg : value.call().arguments) save_argument_bindings(arg.value, scope);
+  } else if (value.kind == Value::Kind::vector) {
+    for (const auto& item : value.vector().values) save_argument_bindings(item, scope);
+  } else if (value.kind == Value::Kind::unary) {
+    save_argument_bindings(*value.unary().argument, scope);
+  } else if (value.kind == Value::Kind::binary) {
+    save_argument_bindings(*value.binary().left, scope);
+    save_argument_bindings(*value.binary().right, scope);
+  }
 }
 
 void capture_literals(Call& call, const Scope& scope);
@@ -1283,8 +1318,7 @@ PlanValue resolve_arg_value(const Value& node, const Scope& scope, PlanValue val
   const bool negative_zero = value.number == 0.0 && std::signbit(value.number);
   if (std::isfinite(value.number) && !negative_zero) return value;
   if (node.kind != Value::Kind::identifier) return value;
-  const auto found = scope.bindings.find(node.identifier_value().name);
-  if (found == scope.bindings.end() || !std::holds_alternative<LazyValue>(found->second)) return value;
+  if (!std::get_if<LazyValue>(binding_at(scope, node.identifier_value().name, node.loc))) return value;
   // A value cloned through a let keeps its sign, including a negative zero
   // (upstream validator clone), so only non-finite values become null.
   *json_cloned = true;
@@ -1784,21 +1818,21 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
   for (std::size_t index = 0; index < calls.size(); ++index) {
     Call call = *calls[index];
     auto color_splat_limit = std::numeric_limits<std::size_t>::max();
-    const auto found_binding = scope.bindings.find(call.name);
+    const auto* found_binding = binding_at(scope, call.name, call.loc);
     std::string element_key;
-    if (found_binding != scope.bindings.end()) {
+    if (found_binding) {
       auto target = found_binding;
       // In an argument an alias follows a later partial of its target.
       // A statement calls the named effect itself.
-      for (int hops = 0; target != scope.bindings.end() && hops < 16; ++hops) {
-        const auto* alias = std::get_if<Alias>(&target->second);
+      for (int hops = 0; target && hops < 16; ++hops) {
+        const auto* alias = std::get_if<Alias>(target);
         if (!alias) break;
         call.name = alias->name;
         if (!inline_chain || !scope.draws) break;
-        target = scope.bindings.find(call.name);
+        const auto next = scope.bindings.find(call.name);
+        target = next == scope.bindings.end() ? nullptr : &next->second;
       }
-      const auto* partial = target == scope.bindings.end() ? nullptr : std::get_if<Partial>(&target->second);
-      if (partial) {
+      if (const auto* partial = std::get_if<Partial>(target)) {
         if (partial->draw) element_key = held_key(*partial->draw, call, scope, count);
         auto result = merge_partial(*partial, call);
         color_splat_limit = result.color_splat_limit;
@@ -1837,7 +1871,7 @@ ExecutionChain compile_chain(const Chain& source_chain, Scope& scope, bool inlin
     });
     const std::vector<std::string> namespaces = call.name_space.has_value() ? std::vector<std::string>{*call.name_space} : scope.search;
     const auto* definition = scope.registry->resolve(call.name, namespaces);
-    if (found_binding != scope.bindings.end() && std::holds_alternative<LazyValue>(found_binding->second) &&
+    if (std::get_if<LazyValue>(found_binding) &&
         definition == nullptr && call.name != "read" && call.name != "read3d") {
       throw DslError("Binding \"" + call.name + "\" is not callable", call.loc);
     }
@@ -2211,18 +2245,18 @@ void declare_binding(const Binding& binding, Scope& scope) {
   if (const auto* call = std::get_if<Call>(&binding.value)) {
     if (scope.draws && !scope.bindings.contains(call->name) && declare_drawn_value(binding, *call, scope)) return;
     if (call->name != "osc" && !unsupported_input_name(call->name)) {
-      // Other partial arguments keep their existing use-site resolution, but
-      // their unbound identifiers are tracked now, so declaration-time cycles
-      // are refused as the authority refuses them.
+      // Track still-unbound names for forward references and declaration cycles.
       const std::vector<std::string> resolving{binding.name};
       const SlotArgs slots = call_args_by_slot(*call);
       std::vector<std::vector<UnboundRef>> own_positional;
       std::map<std::string, std::vector<UnboundRef>> own_named;
       for (const auto* argument : slots.positional) {
         own_positional.push_back(collect_unbound_refs(argument->value, scope, resolving, true));
+        save_argument_bindings(argument->value, scope);
       }
       for (const auto& [name, argument] : slots.named) {
         own_named[name] = collect_unbound_refs(argument->value, scope, resolving, true);
+        save_argument_bindings(argument->value, scope);
       }
       Partial partial;
       partial.call = *call;
