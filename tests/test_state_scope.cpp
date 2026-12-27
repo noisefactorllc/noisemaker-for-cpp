@@ -167,6 +167,109 @@ TEST(catalog_particle_renderer_shares_emitter_state_across_an_inline_solid) {
   }
 }
 
+TEST(program_seed_draws_follow_particle_ids_and_preserve_owner_routes) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto check = [&](std::string directive, std::string emitter, int noise_seed,
+                         int emitter_seed, int matrix_seed, const std::string& suffix) {
+    const auto plan = noisemaker::dsl::compile(
+        "search synth, points, render\n" + directive + "noise().pointsEmit(" + emitter +
+            ").life().pointsRender().write(o0)\nrender(o0)\n",
+        registry);
+    const auto& steps = plan.chains.at(0).steps;
+    const auto value = [&](std::size_t index, std::string_view name) {
+      const auto& effect = std::get<noisemaker::graph::EffectStep>(steps.at(index));
+      for (const auto& param : effect.params) {
+        if (param.name == name) {
+          REQUIRE(param.value.kind == noisemaker::graph::PlanValue::Kind::number);
+          return param.value.number;
+        }
+      }
+      throw std::runtime_error("missing seed parameter");
+    };
+    REQUIRE(value(0, "seed") == noise_seed);
+    REQUIRE(value(1, "seed") == emitter_seed);
+    REQUIRE(value(2, "matrixSeed") == matrix_seed);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(scopes.size() == 4U);
+    for (const std::string texture : {"global_xyz", "global_vel", "global_rgba"}) {
+      const auto key = texture + suffix;
+      REQUIRE(find_key(scopes[1].own_state, texture) == key);
+      REQUIRE(find_key(scopes[2].shared_state, texture) == key);
+      if (texture != "global_vel") REQUIRE(find_key(scopes[3].shared_state, texture) == key);
+    }
+  };
+  check("", "", 1, 0, 42, "_chain_0_node_1");
+  check("seed 7\n", "", 8, 93, 210, "_chain_0_node_1");
+  check("seed 7\n", "_id: \"emit\"", 8, 39, 210, "_id_emit@render.pointsEmit");
+  check("seed 7\n", "seed: 12", 8, 12, 210, "_chain_0_node_1");
+  check("seed 0;\n", "", 88, 19, 950, "_chain_0_node_1");
+  check("seed 4294967295\n", "", 67, 100, 946, "_chain_0_node_1");
+}
+
+TEST(program_seed_matches_inherited_noise_fixture_through_render) {
+  const noisemaker::Renderer renderer;
+  auto plan = renderer.compile("search synth\nseed 9\nnoise().write(o0)\nrender(o0)");
+  auto& noise = std::get<noisemaker::graph::EffectStep>(plan.chains.at(0).steps.at(0));
+  REQUIRE(noise.explicit_params.empty());
+  REQUIRE(noise.inherited_seeds == std::vector<std::string>{"seed"});
+  REQUIRE(noisemaker::graph::validate_execution_plan(plan));
+  // seeded-agreement.json: synth.noise@noise_1/seed/inherit draws 1129961430.
+  noisemaker::RenderOptions opts;
+  opts.width = opts.height = 8U;
+  opts.seed = 17;
+  const auto inherited = renderer.render(plan, opts).to_rgba8();
+  REQUIRE(inherited == renderer.render("search synth\nnoise(seed: 31).write(o0)", opts).to_rgba8());
+  const auto unseeded = renderer.render("search synth\nnoise().write(o0)", opts).to_rgba8();
+  REQUIRE(unseeded == renderer.render("search synth\nnoise(seed: 17).write(o0)", opts).to_rgba8());
+  REQUIRE(inherited != unseeded);
+  REQUIRE(unseeded == renderer.render("search synth\nseed 9\nnoise(seed: 17).write(o0)", opts).to_rgba8());
+  noise.inherited_seeds.clear();
+  REQUIRE(!noisemaker::graph::validate_execution_plan(plan));
+}
+
+TEST(program_seed_reserves_labels_and_counts_repeated_calls) {
+  const noisemaker::Renderer renderer;
+  const auto check = [&](const std::string& calls, const std::string& code, int first, int second) {
+    const auto plan = renderer.compile("search synth\nseed 5\n" + calls + "\nnoise().write(o0)\n");
+    REQUIRE(plan.diagnostics.size() == 1U);
+    REQUIRE(plan.diagnostics.front().code == code);
+    std::vector<double> seeds;
+    for (const auto& chain : plan.chains) {
+      const auto& step = std::get<noisemaker::graph::EffectStep>(chain.steps.at(0));
+      for (const auto& param : step.params) {
+        if (param.name == "seed") seeds.push_back(param.value.number);
+      }
+    }
+    REQUIRE(seeds.size() == 3U);
+    REQUIRE(seeds[0] == first);
+    REQUIRE(seeds[1] == second);
+    REQUIRE(seeds[2] == 69);
+  };
+  check("noise().write(o1)\nnoise(_id: \"noise_1\").write(o2)", "S014", 64, 84);
+  check("noise(_id: \"one\").write(o1)\nnoise(_id: \"one\").write(o2)", "S010", 32, 42);
+}
+
+TEST(program_seed_rejects_invalid_values_and_placement_with_p011) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto reject = [&](const std::string& prefix, std::size_t line, std::size_t column) {
+    try {
+      static_cast<void>(noisemaker::dsl::compile(prefix + "\nnoise().write(o0)\n", registry));
+    } catch (const noisemaker::dsl::DslError& error) {
+      REQUIRE(error.code == "P011");
+      REQUIRE(error.line == line);
+      REQUIRE(error.column == column);
+      return;
+    }
+    throw std::runtime_error("expected invalid seed directive");
+  };
+  reject("seed 7\nsearch synth", 1, 1);
+  reject("search synth\nseed 1\nseed 2", 3, 1);
+  reject("search synth\nnoise().write(o1)\nseed 7", 3, 1);
+  reject("search synth\nseed 7.5", 2, 6);
+  reject("search synth\nseed -1", 2, 6);
+  reject("search synth\nseed 4294967296", 2, 6);
+}
+
 TEST(cellular_automata_2d_and_3d_render_with_isolated_state_in_one_program) {
   const noisemaker::Renderer renderer;
   noisemaker::RenderOptions opts;

@@ -2,6 +2,7 @@
 
 #include "noisemaker/dsl/error.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -171,6 +172,11 @@ struct ShadersPragma {
   SourceLocation loc{};
 };
 
+struct SeedDirective {
+  std::uint32_t value = 0;
+  SourceLocation loc{};
+};
+
 struct Program {
   std::vector<std::string> search;
   std::optional<ShadersPragma> shaders;
@@ -178,6 +184,7 @@ struct Program {
   std::vector<Chain> chains;
   std::optional<SurfaceValue> render;
   SourceLocation loc{};
+  std::optional<SeedDirective> seed{};
 };
 
 }  // namespace noisemaker::dsl

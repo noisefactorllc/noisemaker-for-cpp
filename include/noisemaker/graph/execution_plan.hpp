@@ -230,6 +230,7 @@ struct EffectStep {
   std::optional<std::string> media_texture_id{};
   bool inline_starter = false;
   std::vector<std::string> authored_inputs;
+  std::vector<std::string> inherited_seeds{};
 };
 using CompiledStep = std::variant<ReadStep, EffectStep, WriteStep, Write3DStep, Read3DStep>;
 

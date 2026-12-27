@@ -2,6 +2,7 @@
 #include "noisemaker/dsl/lexer.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -42,11 +43,33 @@ class Parser {
     return true;
   }
 
-  bool is_shaders_directive_start() const {
+  bool is_directive_start(std::string_view name) const {
     const Token& token = peek();
-    if (token.type != TokenType::identifier || token.lexeme != "shaders") return false;
+    if (token.type != TokenType::identifier || token.lexeme != name) return false;
     const Token& next = peek(1);
     return !(next.type == TokenType::punctuation && (next.lexeme == "(" || next.lexeme == "."));
+  }
+
+  void parse_seed_directive(Program& result, bool has_search) {
+    const Token& directive = tokens_[current_++];
+    if (result.seed) {
+      throw DslError("Only one seed directive is allowed per program", location(directive), "P011");
+    }
+    if (!result.chains.empty() || !result.bindings.empty() || result.render) {
+      throw DslError("'seed' directive must appear before other statements", location(directive), "P011");
+    }
+    if (!has_search) {
+      throw DslError("'seed' directive must follow the search directive", location(directive), "P011");
+    }
+    const Token& token = peek();
+    std::uint32_t value = 0;
+    const char* end = token.lexeme.data() + token.lexeme.size();
+    const auto [ptr, error] = std::from_chars(token.lexeme.data(), end, value);
+    if (token.type != TokenType::number || error != std::errc{} || ptr != end) {
+      throw DslError("The seed must be a whole number from 0 to 4294967295", location(token), "P011");
+    }
+    ++current_;
+    result.seed = SeedDirective{value, location(directive)};
   }
 
   void parse_shaders_directive(Program& result, bool has_search) {
@@ -99,7 +122,9 @@ class Parser {
     }
     while (!at_end()) {
       if (match(";")) continue;
-      if (is_shaders_directive_start()) {
+      if (is_directive_start("seed")) {
+        parse_seed_directive(result, has_search);
+      } else if (is_directive_start("shaders")) {
         parse_shaders_directive(result, has_search);
       } else if (match("let")) {
         auto declared = binding(previous());

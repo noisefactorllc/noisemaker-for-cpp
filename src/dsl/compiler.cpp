@@ -1,5 +1,6 @@
 #include "noisemaker/dsl/compiler.hpp"
 
+#include "noisemaker/dsl/migration.hpp"
 #include "noisemaker/dsl/parser.hpp"
 #include "noisemaker/numeric.hpp"
 
@@ -272,6 +273,10 @@ void step(CanonicalWriter& writer, const CompiledStep& input) {
       writer.token(current.effect.id); writer.token(current.effect.domain); writer.token(current.effect.kind); writer.size(current.snapshot_index);
       vector_values(writer, current.params, [](auto& out, const auto& item) { out.token(item.name); plan_value(out, item.value); });
       vector_values(writer, current.explicit_params, [](auto& out, const auto& item) { out.token(item); });
+      if (!current.inherited_seeds.empty()) {
+        writer.token("inheritedSeeds");
+        vector_values(writer, current.inherited_seeds, [](auto& out, const auto& item) { out.token(item); });
+      }
       vector_values(writer, current.passes, [](auto& out, const auto& item) { admission(out, item); });
       if (!current.inline_chains.empty()) {
         vector_values(writer, current.inline_chains, [](auto& out, const auto& item) { out.token(item.surface); chain_steps(out, item.chain); });
@@ -2104,6 +2109,54 @@ void declare_binding(const Binding& binding, Scope& scope) {
   scope.bindings.insert_or_assign(binding.name, std::move(lazy));
 }
 
+// The CPU DSL draws independently by key, with unsigned arithmetic throughout.
+std::uint32_t seed_draw(std::uint32_t seed, std::string_view key) {
+  const auto mix = [](std::uint32_t value) {
+    value += 0x9e3779b9U;
+    value = (value ^ (value >> 16)) * 0x21f0aaadU;
+    value = (value ^ (value >> 15)) * 0x735a2d97U;
+    return value ^ (value >> 15);
+  };
+  std::uint32_t hash = 0x811c9dc5U;
+  for (unsigned char byte : key) hash = (hash ^ byte) * 0x01000193U;
+  return mix(mix(seed) ^ hash);
+}
+
+bool is_seed_parameter(const effects::EffectDefinition& definition,
+                       const effects::ParameterDefinition& param) {
+  for (const auto& [key, value] : param.raw) {
+    if (key == "inheritsSeed" && value.kind == effects::ValueKind::boolean) return value.boolean;
+  }
+  // Older snapshots predate the inheritsSeed field (CPU random.js).
+  return param.inherits_seed || param.name == "seed" ||
+         (definition.id == "points/life" && param.name == "matrixSeed") ||
+         (definition.id == "classicNoisedeck/splat" && param.name == "speckSeed");
+}
+
+void inherit_seeds(graph::EffectStep& step, const effects::EffectDefinition& definition,
+                   std::uint32_t seed, const std::string& key) {
+  for (const auto& param : definition.parameters) {
+    if (!is_seed_parameter(definition, param) ||
+        std::find(step.explicit_params.begin(), step.explicit_params.end(), param.name) != step.explicit_params.end() ||
+        !param.min || !param.max || param.min->kind != effects::ValueKind::number ||
+        param.max->kind != effects::ValueKind::number ||
+        !std::isfinite(param.min->number) || !std::isfinite(param.max->number)) continue;
+    const auto [low, high] = std::minmax({std::ceil(param.min->number), std::floor(param.max->number)});
+    if (low < std::numeric_limits<std::int32_t>::min() || high > std::numeric_limits<std::int32_t>::max()) {
+      throw DslError("Inherited seed bounds must fit a signed 32-bit integer", step.loc);
+    }
+    const auto range = static_cast<std::int64_t>(high) - static_cast<std::int64_t>(low) + 1;
+    const auto name = draw_key_param_name(definition.name_space + "." + definition.function, param.name);
+    const auto draw = seed_draw(seed, key + "/" + name + "/inherit");
+    const auto value = PlanValue::number_value(low + draw % range);
+    const auto binding = std::find_if(step.params.begin(), step.params.end(),
+                                      [&](const auto& item) { return item.name == param.name; });
+    if (binding == step.params.end()) step.params.push_back({param.name, value});
+    else binding->value = value;
+    step.inherited_seeds.push_back(param.name);
+  }
+}
+
 }  // namespace
 
 ExecutionPlan compile(std::string_view source, const effects::EffectRegistry& registry,
@@ -2245,9 +2298,12 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
   // set and emits an S010 warning.
   std::vector<std::string> element_id_order;
   std::map<std::string, std::vector<graph::CompiledStep*>> element_id_groups;
+  std::vector<graph::EffectStep*> draw_order;
   std::function<void(ExecutionChain&)> collect_element_ids = [&](ExecutionChain& chain) {
     for (auto& compiled : chain.steps) {
       if (auto* effect = std::get_if<graph::EffectStep>(&compiled)) {
+        // Occurrences count the enclosing effect before its argument chains.
+        if (program.seed && !program.shaders && !options.legacy_1x) draw_order.push_back(effect);
         for (auto& inline_arg : effect->inline_chains) {
           collect_element_ids(inline_arg.chain);
         }
@@ -2275,6 +2331,28 @@ ExecutionPlan compile(const Program& program, const effects::EffectRegistry& reg
     }
   }
 
+  if (!draw_order.empty()) {
+    std::map<std::string, std::size_t> occurrences;
+    std::set<std::string> given_names;
+    for (auto* effect : draw_order) {
+      const auto& def = plan.effects.at(effect->snapshot_index).definition;
+      const auto op = draw_key_effect_name(def.name_space + "." + def.function);
+      const auto func = op.substr(op.rfind('.') + 1);
+      const auto occurrence = func + "_" + std::to_string(++occurrences[func]);
+      std::string name = occurrence;
+      if (effect->id && !given_names.contains(*effect->id)) {
+        name = *effect->id;
+      } else {
+        while (element_id_groups.contains(name) || given_names.contains(name)) name += "'";
+        if (name != occurrence) {
+          scope.diagnostics.push_back({"S014", "warning", "'" + occurrence +
+              "' is another element's _id:, so this element draws as '" + name + "'"});
+        }
+      }
+      given_names.insert(name);
+      inherit_seeds(*effect, def, program.seed->value, op + "@" + name);
+    }
+  }
   plan.diagnostics = std::move(scope.diagnostics);
   plan.media_steps.clear();
   std::size_t next_step_index = 0;

@@ -160,14 +160,17 @@ void for_each_chain(const ExecutionChain& chain, F&& visit) {
   return find_by_name(external_name);
 }
 
+[[nodiscard]] bool has_dsl_seed(const EffectStep& step, std::string_view name) {
+  return std::find(step.explicit_params.begin(), step.explicit_params.end(), name) != step.explicit_params.end() ||
+         std::find(step.inherited_seeds.begin(), step.inherited_seeds.end(), name) != step.inherited_seeds.end();
+}
+
 [[nodiscard]] EffectStep effective_parameters(const EffectStep& step,
                                               const effects::EffectDefinition& definition,
                                               const ExecutionInputs& inputs, bool legacy1x) {
   EffectStep resolved = step;
-  const bool has_explicit_seed = std::find(step.explicit_params.begin(), step.explicit_params.end(), "seed")
-                                 != step.explicit_params.end();
   for (auto& binding : resolved.params) {
-    if (binding.name == "seed" && !has_explicit_seed) binding.value = PlanValue::number_value(inputs.seed);
+    if (binding.name == "seed" && !has_dsl_seed(step, "seed")) binding.value = PlanValue::number_value(inputs.seed);
     if (!is_bound_value(binding.value)) continue;
     binding.value = resolve_bound_value(binding.value, binding.name, definition, inputs, legacy1x);
   }
@@ -2740,9 +2743,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
   // authority renders.
   if (abi.source_name == "seed") {
     const auto* seed_param = parameter(step, "seed");
-    const bool substituted = seed_param != nullptr &&
-        std::find(step.explicit_params.begin(), step.explicit_params.end(), "seed") ==
-            step.explicit_params.end();
+    const bool substituted = seed_param != nullptr && !has_dsl_seed(step, "seed");
     double value = substituted ? inputs.seed : static_cast<double>(noisemaker::f32(inputs.seed));
     if (abi.cpp_type == "std::int32_t" || abi.cpp_type == "std::uint32_t") {
       const double truncated = std::trunc(value);
@@ -2811,9 +2812,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
     // inherits the render seed just like the built-in `seed` parameter.
     if (context.definition != nullptr && context.inputs != nullptr) {
       for (const auto& declared : context.definition->parameters) {
-        if (declared.name == abi.source_name && declared.inherits_seed &&
-            std::find(step.explicit_params.begin(), step.explicit_params.end(), declared.name) ==
-                step.explicit_params.end()) {
+        if (declared.name == abi.source_name && declared.inherits_seed && !has_dsl_seed(step, declared.name)) {
           owned = PlanValue::number_value(context.inputs->seed);
           value = &owned;
           break;
@@ -2837,12 +2836,11 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kRawCompa
       }
     }
     // The authority's effectParams(): when the step owns a `seed` parameter
-    // and the DSL did not name it explicitly, the render seed replaces the
+    // and the DSL supplied no explicit or inherited seed, the render seed replaces the
     // parameter's own value. An absent parameter is a missing binding, not a
     // silent fallback. The substitution predicate lives in reserved_uniform,
     // where the raw-vs-f32 value rule is applied.
-    if (abi.source_name == "seed" && value != nullptr &&
-        std::find(step.explicit_params.begin(), step.explicit_params.end(), "seed") == step.explicit_params.end()) {
+    if (abi.source_name == "seed" && value != nullptr && !has_dsl_seed(step, "seed")) {
       return reserved_uniform({abi.name, abi.type, "reserved_runtime_state", "seed", {}, abi.cpp_type}, context, step, admission);
     }
   } else {
@@ -5562,25 +5560,13 @@ ExecutionResult GraphExecutor::execute(const ExecutionPlan& plan,
             // JS-falsy sentinel 0.0, matching `params.density` on an unbound
             // (`undefined`) parameter.
             //
-            // `seed` is NOT simply the effect's own parameter: the
-            // authority's `effectParams()` (renderer.js:313-315) substitutes
-            // the render-level seed whenever the step declares a `seed`
-            // parameter that the DSL call did not name explicitly --
-            // `!Object.hasOwn(step.params,'seed') || step.explicitParams.
-            // includes('seed')` keeps the step's own value; otherwise
-            // `{...step.params, seed: renderOptions.seed}`. This is the same
-            // substitution `bound_uniform_value()` above applies to ordinary
-            // pass uniforms sourced from `effect_parameter:seed`, applied
-            // here too since this resource is materialized outside that
-            // uniform-binding path.
+            // Resources outside the uniform path follow the same seed
+            // precedence as bound_uniform_value and CPU effectParams.
             const auto* seed_param = parameter(step, "seed");
             const auto* density_param = parameter(step, "density");
-            const bool seed_explicit =
-                std::find(step.explicit_params.begin(), step.explicit_params.end(), "seed") !=
-                step.explicit_params.end();
             double seed_value = 0.0;
             if (seed_param != nullptr && seed_param->kind == PlanValue::Kind::number) {
-              seed_value = seed_explicit ? seed_param->number : inputs.seed;
+              seed_value = has_dsl_seed(step, "seed") ? seed_param->number : inputs.seed;
             }
             const double density_value =
                 (density_param != nullptr && density_param->kind == PlanValue::Kind::number)
