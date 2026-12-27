@@ -160,6 +160,40 @@ TEST(cellular_automata_2d_and_3d_render_with_isolated_state_in_one_program) {
   REQUIRE(combined.to_rgba8().size() == 8U * 8U * 4U);
 }
 
+TEST(feedback_history_follows_label_across_inserted_output) {
+  const EffectRegistry registry(noisemaker::effects::effect_catalog());
+  const auto history = [&](const std::string& source, std::size_t index) {
+    const auto plan = noisemaker::dsl::compile(source, registry);
+    const auto scopes = noisemaker::graph::resolve_state_scopes(plan);
+    REQUIRE(!scopes.empty());
+    const auto& scope = scopes.back();
+    REQUIRE(scope.effect_id == "filter/feedback");
+    const auto& step = std::get<noisemaker::graph::EffectStep>(
+        plan.chains.at(scope.chain_index).steps.at(scope.step_index));
+    REQUIRE(step.step_index == index);
+    REQUIRE(step.state_key.has_value());
+    REQUIRE(step.state_key == scope.element_key);
+    const auto& passes = plan.effects.at(step.snapshot_index).definition.passes;
+    REQUIRE(passes.size() == 2U);
+    const auto read = find_key(passes[0].inputs, "selfTex");
+    const auto write = find_key(passes[1].outputs, "fragColor");
+    REQUIRE(read == "_selfTex");
+    REQUIRE(write == read);
+    return std::pair{*step.state_key, read};
+  };
+
+  const auto hero = history(
+      "search synth, filter\nnoise().feedback(_id: \"hero\").write(o0)\nrender(o0)\n", 1U);
+  const auto moved = history(
+      "search synth, filter\nnoise().write(o1)\nnoise().feedback(_id: \"hero\").write(o0)\nrender(o0)\n", 3U);
+  const auto other = history(
+      "search synth, filter\nnoise().write(o1)\nnoise().feedback(_id: \"other\").write(o0)\nrender(o0)\n", 3U);
+  REQUIRE(hero.first == "id_hero@filter.feedback");
+  REQUIRE(moved == hero);
+  REQUIRE(other.first == "id_other@filter.feedback");
+  REQUIRE(other != moved);
+}
+
 TEST(duplicate_element_id_keys_only_first_stateful_element) {
   const EffectRegistry registry(noisemaker::effects::effect_catalog());
 
