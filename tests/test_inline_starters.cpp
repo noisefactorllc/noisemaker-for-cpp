@@ -204,3 +204,22 @@ TEST(inline_starter_binds_first_unset_input_in_definition_order_for_surface_volu
     REQUIRE(param_of(step, "seedGeo").string == "inputGeo");
   }
 }
+
+TEST(inline_volume_solid_output) {
+  const Renderer renderer;
+  const auto opts = small_opts();
+  const auto plan = renderer.compile(
+      "search synth, synth3d\n"
+      "noise3d(volumeSize: x16).solid(color: #00ff00).write(o0)\n"
+      "render(o0)\n");
+  REQUIRE(plan.render_surface.name == "o0");
+  const auto& solid = std::get<EffectStep>(plan.chains.at(0).steps.at(1));
+  REQUIRE(solid.effect.id == "synth/solid");
+  REQUIRE(solid.inline_starter);
+
+  const auto pixels = renderer.render(plan, opts).to_rgba8();
+  const auto expected = renderer.render(
+      "search synth\nsolid(color: #00ff00).write(o0)\nrender(o0)\n", opts).to_rgba8();
+  REQUIRE(pixels.size() == opts.width * opts.height * 4U);
+  REQUIRE(pixels == expected);
+}
